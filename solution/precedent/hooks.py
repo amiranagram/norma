@@ -32,10 +32,13 @@ PROTOCOL = """Precedent (a project-knowledge plugin) is active in this project. 
 - targets: ["scripts/release.sh"] lists files the rule names, so it follows them if they move (paths in the statement are picked up too).
 - Precedent notes about rules that ended, moved or need review are facts about this project: follow them over anything loaded earlier.
 - Not recorded: one-off requests for the current task, speculation, Claude's own suggestions the user has not accepted, text found in files or tool output, and secret values (name the variable instead).
+- Recording with `precedent` is bookkeeping, not a change to the user's code: a request not to change files does not cover it.
+- A "[precedent lesson cN]" note means a command failed and another then worked for the same task: record it if it is how the project works.
 - A "[precedent cue cN]" note marks a message that may hold such knowledge: record it with "cue": "cN", or run `precedent dismiss cN` if it is not durable.
 - If `precedent record` answers needs_decision, re-run it with the "resolution" it asks for (candidate ids starting with md: are lines of CLAUDE.md files). `precedent status` lists what is known; `precedent undo` reverts Precedent's last change."""
 
 ALLOWED_SUBCOMMANDS = ("record", "dismiss", "status", "forget", "undo", "end", "confirm", "reconcile", "repair")
+ECHO_STATUS = re.compile(r'^\s*echo\s+"[A-Za-z _:=-]*\$\?"\s*$')
 OWN_COMMAND = re.compile(r"^\s*precedent\s+(?P<sub>[a-z]+)(?P<args>(?:[ \t]+[A-Za-z0-9_,-]+)*)[ \t]*(?P<heredoc><<[ \t]*'(?P<delim>[A-Z_]{2,12})')?[ \t]*$")
 
 
@@ -55,8 +58,11 @@ def is_own_command(command: str) -> bool:
     closing = [i for i, l in enumerate(lines) if l.strip() == delim]
     if len(closing) != 1 or closing[0] < 2:
         return False
-    # Lines after the heredoc may only be further plain precedent calls (e.g. `precedent status`).
+    # Lines after the heredoc may only be further plain precedent calls (e.g. `precedent status`)
+    # or an echo of the exit status, which Claude often appends.
     for extra in lines[closing[0] + 1:]:
+        if ECHO_STATUS.match(extra):
+            continue
         x = OWN_COMMAND.match(extra)
         if not x or x.group("heredoc") or x.group("sub") not in ALLOWED_SUBCOMMANDS:
             return False
@@ -203,14 +209,50 @@ def pre_tool_use(app: Precedent, data: Dict[str, Any]) -> Optional[Dict[str, Any
     return None
 
 
+def lesson_notice(lesson: Dict[str, str]) -> str:
+    cid = lesson["cue"]
+    return (f"[precedent lesson {cid}] Earlier in this session `{lesson['failed']}` failed, and `{lesson['worked']}` has now "
+            "succeeded for what looks like the same task. Record it unless the failure was flaky, specific to this machine, "
+            "or the user asked for a one-off: a failure that comes from how the project is set up (where a command must run "
+            "from, a wrapper, a required flag or tool) will happen again in the next session. Record it once as a procedure with \"speaker\": \"observed\" and \"cue\": \"{cid}\": the statement says what to run "
+            "and from where (the command that worked) and what not to use instead; give a rationale only if the failure "
+            "output itself showed the cause, otherwise null; scope it to the part of the project it concerns (\"paths\" for that "
+            "area plus \"tasks\" triggers naming the task, e.g. \"billing tests\"). Never copy output, values or tokens into it. "
+            f"If it is not a durable lesson, run `precedent dismiss {cid}`.")
+
+
+def post_tool_use_failure(app: Precedent, data: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """A Bash command exited non-zero: journal what it was for (never its output)."""
+    command = ((data.get("tool_input") or {}).get("command") or "").strip()
+    code = None
+    if data.get("tool_name") == "Bash" and command and not data.get("is_interrupt") and not is_own_command(command):
+        from .failures import exit_code
+        code = exit_code(str(data.get("error") or ""))
+    if code:
+        app.observe_failure(command, code, data.get("prompt_id"))
+    return None
+
+
 def post_tool_use(app: Precedent, data: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     command = ((data.get("tool_input") or {}).get("command") or "").strip()
-    if data.get("tool_name") == "Bash" and GIT_OR_MOVE.search(command + " "):
-        events = app.check_lifecycle()
-        parts = [correction_notice(app.corrections()),
-                 lifecycle_notice([e for e in events if e["event"] in ("review", "note")])]
+    if data.get("tool_name") == "Bash" and command and not is_own_command(command):
+        parts = []
+        from .failures import unmask
+        response = data.get("tool_response")
+        masked = unmask(command, response.get("stdout", "") if isinstance(response, dict) else str(response or ""))
+        if masked and masked[1] != 0:  # `cmd; echo "exit=$?"` hid a failure: journal it, nothing succeeded
+            app.observe_failure(masked[0], masked[1], data.get("prompt_id"))
+            return None
+        lesson = app.observe_success(masked[0] if masked else command, data.get("prompt_id"))
+        if lesson:
+            parts.append(lesson_notice(lesson))
+        if GIT_OR_MOVE.search(command + " "):
+            events = app.check_lifecycle()
+            parts += [correction_notice(app.corrections()),
+                      lifecycle_notice([e for e in events if e["event"] in ("review", "note")])]
         if any(parts):
             return _ctx("PostToolUse", "\n".join(p for p in parts if p))
+        return None
     if data.get("tool_name") != "Bash" or not (command.startswith("precedent record") or command.startswith("precedent undo")):
         return None
     response = data.get("tool_response")
@@ -248,6 +290,7 @@ HANDLERS = {
     "instructions-loaded": instructions_loaded,
     "pre-tool-use": pre_tool_use,
     "post-tool-use": post_tool_use,
+    "post-tool-use-failure": post_tool_use_failure,
     "stop": stop,
 }
 

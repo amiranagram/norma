@@ -15,6 +15,7 @@ import time
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
+from . import failures
 from . import instructions
 from . import lifecycle
 from . import items as domain
@@ -106,6 +107,10 @@ class Precedent:
                 if result["action"] == "added":
                     item = domain.find_item(new_items, result["item"])
                     item["watch"] = lifecycle.watch_list(repo, item)
+                    lesson = self._lesson_for_cue(record["cue"])
+                    if lesson:
+                        item["evidence"].update(how="a failed command, then a verified recovery in the same session",
+                                                failed=lesson["failed"], worked=lesson["worked"])
                     edit = self._plan_md_edit(result, item)
                     # Undo data first (secret-checked), then the store, then the person's file.
                     self._append_undo({"date": today, "added": item["id"],
@@ -459,16 +464,83 @@ class Precedent:
         if path is not None:
             write_json(path, ledger, self.guard)
 
-    def open_cue(self, label: str, prompt_id: Optional[str]) -> str:
+    def open_cue(self, label: str, prompt_id: Optional[str], lesson: Optional[Dict[str, str]] = None) -> str:
+        with locked(self.paths, self.guard):
+            return self._open_cue(label, prompt_id, lesson)
+
+    def _open_cue(self, label: str, prompt_id: Optional[str], lesson: Optional[Dict[str, str]] = None) -> str:
+        ledger = self._ledger()
+        n = ledger.get("next", 1)
+        cue = {"id": f"c{n}", "label": label, "prompt_id": (prompt_id or "")[:64], "created": int(time.time()),
+               "state": "open", "reminded": False}
+        if lesson:
+            cue["lesson"] = lesson
+        ledger.setdefault("cues", []).append(cue)
+        ledger["next"] = n + 1
+        self._save_ledger(ledger)
+        return cue["id"]
+
+    def _lesson_for_cue(self, cue_id: Optional[str]) -> Optional[Dict[str, str]]:
+        for c in self._ledger().get("cues", []) if cue_id else []:
+            if c["id"] == cue_id and c.get("lesson"):
+                return c["lesson"]
+        return None
+
+    # ---- failure journal (session ledger; metadata only, never output) -------------------------
+    def _safe_cmd(self, sig: Dict[str, Any]) -> str:
+        found = self.guard.findings(sig["cmd"])
+        if not found:
+            return sig["cmd"]
+        return (f"[command withheld: it matched {', '.join(sorted(set(found)))}] ("
+                + " ".join(sig["goal"] + sig["area"]) + ")")
+
+    def observe_failure(self, command: str, code: int, prompt_id: Optional[str] = None) -> None:
+        sig = failures.signature(command, self.root)
+        if sig is None:
+            return
+        sig["cmd"] = self._safe_cmd(sig)
         with locked(self.paths, self.guard):
             ledger = self._ledger()
-            n = ledger.get("next", 1)
-            cue = {"id": f"c{n}", "label": label, "prompt_id": (prompt_id or "")[:64], "created": int(time.time()),
-                   "state": "open", "reminded": False}
-            ledger.setdefault("cues", []).append(cue)
-            ledger["next"] = n + 1
+            journal = ledger.setdefault("failures", [])
+            for f in journal:
+                if f["cmd"] == sig["cmd"]:
+                    f["n"] += 1
+                    f["exit"] = code
+                    break
+            else:
+                journal.append({"cmd": sig["cmd"], "goal": sig["goal"], "area": sig["area"], "exit": code, "n": 1,
+                                "prompt_id": (prompt_id or "")[:64], "at": int(time.time())})
+            ledger["failures"] = journal[-failures.MAX_PENDING:]
             self._save_ledger(ledger)
-        return cue["id"]
+
+    @staticmethod
+    def _note_outcome(ledger: Dict[str, Any], cmd: str, outcome: str) -> None:
+        ledger["outcomes"] = (ledger.get("outcomes", []) + [{"cmd": cmd, "outcome": outcome}])[-failures.MAX_PENDING:]
+
+    def observe_success(self, command: str, prompt_id: Optional[str] = None) -> Optional[Dict[str, str]]:
+        """A command succeeded: clear a retried failure, or pair a recovery with its failure."""
+        sig = failures.signature(command, self.root)
+        if sig is None or not sig["verified"] or not self._ledger().get("failures"):
+            return None  # a success only counts when the exit status is the task step's own
+        sig["cmd"] = self._safe_cmd(sig)
+        with locked(self.paths, self.guard):
+            ledger = self._ledger()
+            journal = ledger.get("failures", [])
+            retried = [f for f in journal if f["cmd"] == sig["cmd"]]
+            if retried:  # the same command worked when run again: a transient failure, nothing to learn
+                ledger["failures"] = [f for f in journal if f not in retried]
+                self._note_outcome(ledger, sig["cmd"], f"worked on retry after {retried[0]['n']} failure(s): transient, nothing learned")
+                self._save_ledger(ledger)
+                return None
+            match = next((f for f in reversed(journal) if failures.same_task(f, sig)), None)
+            if match is None:
+                return None
+            ledger["failures"] = [f for f in journal if f is not match]
+            self._note_outcome(ledger, match["cmd"], f"recovered by {sig['cmd']}: lesson offered")
+            self._save_ledger(ledger)
+            lesson = {"failed": match["cmd"], "worked": sig["cmd"]}
+            cue_id = self._open_cue("lesson", prompt_id, lesson)
+        return dict(lesson, cue=cue_id)
 
     def _set_cue_state(self, cue_id: str, state: str) -> bool:
         ledger = self._ledger()

@@ -1,0 +1,150 @@
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from precedent import failures, hooks
+from precedent.secrets import SecretGuard
+from precedent.service import Precedent
+
+SECRET = "bsk_4Rt9wXq2Lm7Z"
+
+
+def project():
+    root = Path(tempfile.mkdtemp())
+    for d in ("packages/billing/test", "packages/shop/src", "scripts"):
+        (root / d).mkdir(parents=True)
+    (root / ".env").write_text(f"BILLING_SANDBOX_KEY={SECRET}\n")
+    return root
+
+
+def app(root, sid="s1"):
+    return Precedent(root, guard=SecretGuard(root, environ={}), session_id=sid)
+
+
+def fail(a, command, error="Exit code 1\nboom"):
+    return hooks.post_tool_use_failure(a, {"tool_name": "Bash", "tool_input": {"command": command}, "error": error,
+                                           "prompt_id": "p1"})
+
+
+def ok(a, command):
+    out = hooks.post_tool_use(a, {"tool_name": "Bash", "tool_input": {"command": command},
+                                  "tool_response": {"stdout": "fine"}, "prompt_id": "p1"})
+    return ((out or {}).get("hookSpecificOutput") or {}).get("additionalContext") or ""
+
+
+def plugin_bytes(root):
+    out = ""
+    for p in list((root / ".precedent").rglob("*")) + list((root / ".claude").rglob("*")):
+        if p.is_file():
+            out += p.read_text(errors="replace")
+    return out
+
+
+class Signatures(unittest.TestCase):
+    def test_goal_and_area(self):
+        root = project()
+        s = failures.signature("cd packages/billing && npm test", root)
+        self.assertEqual((s["goal"], s["area"]), (["test"], ["billing"]))
+        s = failures.signature("make test-billing", root)
+        self.assertEqual((s["goal"], s["area"]), (["test"], ["billing"]))
+        self.assertIsNone(failures.signature("git status", root))
+        self.assertIsNone(failures.signature("cat packages/billing/package.json | head", root))
+        self.assertIsNone(failures.signature("grep -r test packages/billing", root))
+
+
+class Steps(unittest.TestCase):
+    def test_task_step_is_extracted_and_verified_only_when_its_exit_status_counts(self):
+        root = project()
+        s = failures.signature(f"cd {root}/packages/billing && npm test 2>&1", root)
+        self.assertEqual((s["cmd"], s["verified"]), ("cd packages/billing && npm test", True))
+        s = failures.signature("node --test packages/billing/test/*.test.js 2>&1 | tail -12; echo done", root)
+        self.assertEqual((s["cmd"], s["verified"]), ("node --test packages/billing/test/*.test.js", False))
+
+    def test_masked_exit_codes_are_recovered(self):
+        self.assertEqual(failures.unmask('npm test 2>&1; echo "exit=$?"', "boom\nexit=1\n"), ("npm test 2>&1", 1))
+        self.assertEqual(failures.unmask("sh x.sh; echo EXIT CODE: $?", "ok\nEXIT CODE: 0"), ("sh x.sh", 0))
+        self.assertIsNone(failures.unmask("npm test", "exit=1"))
+
+
+class Recovery(unittest.TestCase):
+    def setUp(self):
+        self.root = project()
+        self.a = app(self.root)
+
+    def test_different_command_for_the_same_task_after_an_unrelated_success_is_a_lesson(self):
+        fail(self.a, "cd packages/billing && npm test", f"Exit code 1\nconfig: BILLING_SANDBOX_KEY={SECRET}\nENOENT test/fixtures")
+        self.assertEqual(ok(self.a, "make build-shop"), "")  # unrelated task
+        self.assertEqual(ok(self.a, "git status"), "")
+        text = ok(self.a, "make test-billing")
+        self.assertIn("[precedent lesson c1]", text)
+        self.assertIn("cd packages/billing && npm test", text)
+        self.assertIn("make test-billing", text)
+        self.assertEqual(ok(self.a, "make test-billing"), "")  # only once
+        self.assertNotIn(SECRET, plugin_bytes(self.root))
+        self.assertNotIn("ENOENT", plugin_bytes(self.root))  # raw output is never kept
+
+    def test_recorded_lesson_keeps_the_pair_as_evidence(self):
+        fail(self.a, "cd packages/billing && npm test")
+        ok(self.a, "make test-billing")
+        out = self.a.record(json.dumps({"kind": "procedure", "speaker": "observed", "cue": "c1",
+                                        "statement": "Run billing tests from the repo root with make test-billing",
+                                        "rationale": None, "scope": {"paths": ["packages/billing/**"],
+                                                                     "tasks": {"triggers": ["billing tests"]}}}))
+        self.assertEqual(out["result"], "recorded")
+        item = json.loads(self.a.paths.knowledge.read_text())["items"][0]
+        self.assertEqual(item["evidence"]["failed"], "cd packages/billing && npm test")
+        self.assertEqual(item["evidence"]["worked"], "make test-billing")
+        self.assertEqual(item["source"]["speaker"], "observed")
+
+    def test_retry_of_the_same_command_is_transient(self):
+        fail(self.a, "scripts/sync-rates.sh", "Exit code 1\nETIMEDOUT")
+        self.assertEqual(ok(self.a, "scripts/sync-rates.sh"), "")
+        self.assertEqual(self.a._ledger().get("failures", []), [])
+        self.assertIn("transient", self.a._ledger()["outcomes"][0]["outcome"])
+
+    def test_repeated_failures_without_a_fix_teach_nothing(self):
+        for _ in range(3):
+            fail(self.a, "make e2e-shop")
+        fail(self.a, "cd packages/shop && npm run e2e")
+        self.assertEqual(ok(self.a, "git status"), "")
+        self.assertEqual(ok(self.a, "make build-shop"), "")
+        self.assertFalse(self.a.paths.knowledge.exists())
+        self.assertEqual([c for c in self.a._ledger().get("cues", []) if c["label"] == "lesson"], [])
+        journal = self.a._ledger()["failures"]
+        self.assertEqual(sorted((f["cmd"], f["n"]) for f in journal),
+                         [("cd packages/shop && npm run e2e", 1), ("make e2e-shop", 3)])
+
+    def test_success_in_another_area_is_not_a_recovery(self):
+        fail(self.a, "cd packages/billing && npm test")
+        self.assertEqual(ok(self.a, "cd packages/shop && npm test"), "")
+
+    def test_failing_command_holding_a_secret_is_journaled_without_it(self):
+        fail(self.a, f"BILLING_SANDBOX_KEY={SECRET} npm test --prefix packages/billing")
+        self.assertNotIn(SECRET, plugin_bytes(self.root))
+        text = ok(self.a, "make test-billing")
+        self.assertIn("[precedent lesson", text)
+        self.assertNotIn(SECRET, text)
+
+    def test_masked_failure_then_retry_is_transient(self):
+        out = hooks.post_tool_use(self.a, {"tool_name": "Bash", "tool_input": {"command": 'scripts/sync-rates.sh; echo "exit=$?"'},
+                                           "tool_response": {"stdout": "error: ETIMEDOUT\nexit=1"}})
+        self.assertIsNone(out)
+        self.assertEqual([f["cmd"] for f in self.a._ledger()["failures"]], ["scripts/sync-rates.sh"])
+        self.assertEqual(ok(self.a, "scripts/sync-rates.sh"), "")
+        self.assertEqual(self.a._ledger()["failures"], [])
+
+    def test_unverifiable_success_is_not_a_recovery(self):
+        fail(self.a, "cd packages/billing && npm test")
+        self.assertEqual(ok(self.a, "node --test packages/billing/test/*.test.js | tail -5"), "")
+        self.assertIn("[precedent lesson", ok(self.a, "node --test packages/billing/test/*.test.js"))
+
+    def test_own_commands_and_interrupts_are_ignored(self):
+        fail(self.a, "precedent status")
+        hooks.post_tool_use_failure(self.a, {"tool_name": "Bash", "tool_input": {"command": "make test-billing"},
+                                             "error": "Interrupted", "is_interrupt": True})
+        self.assertEqual(self.a._ledger().get("failures", []), [])
+
+
+if __name__ == "__main__":
+    unittest.main()
