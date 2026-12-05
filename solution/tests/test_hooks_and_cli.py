@@ -219,3 +219,25 @@ class TaskAndCommandRecall(unittest.TestCase):
         self.prompt("Let's ship 1.4.0 today")
         hooks.session_start(self.a, {"session_id": "s-test", "source": "compact"})
         self.assertIn("make release", self.prompt("Let's ship 1.4.0 today"))
+
+
+class AreaPlacement(unittest.TestCase):
+    def setUp(self):
+        self.a = app()
+        self.a.record(json.dumps({"kind": "convention", "statement": "Put billing hooks in packages/billing/src/hooks/",
+                                  "scope": {"paths": ["packages/billing/**"], "tasks": {"triggers": ["hook", "billing"]}}}))
+
+    def prompt(self, text):
+        out = hooks.user_prompt_submit(self.a, {"prompt": text, "prompt_id": "p"})
+        return (out or {}).get("hookSpecificOutput", {}).get("additionalContext", "")
+
+    def test_generic_trigger_outside_the_area_delivers_nothing(self):
+        self.assertNotIn("billing hooks", self.prompt("Add a hook useCartTotal to the shop package"))
+
+    def test_naming_the_area_is_enough_even_without_a_trigger(self):
+        self.assertIn("billing hooks", self.prompt("The billing package needs a useOverdueInvoices helper"))
+
+    def test_area_request_gets_it_and_the_gate_does_not_hold_again(self):
+        self.assertIn("billing hooks", self.prompt("Add a hook useOverdueInvoices to the billing package"))
+        out = hooks.pre_tool_use(self.a, {"tool_name": "Write", "tool_input": {"file_path": str(self.a.root / "packages/billing/src/hooks/useX.js")}})
+        self.assertIsNone(out)

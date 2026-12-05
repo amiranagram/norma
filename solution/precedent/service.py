@@ -16,7 +16,7 @@ from typing import Any, Callable, Dict, List, Optional
 
 from . import items as domain
 from . import projector
-from .scope import command_matches, matches_any, task_matches
+from .scope import area_mentioned, area_words, command_matches, matches_any, task_matches
 from .secrets import SecretGuard
 from .store import (Paths, SecretRejected, StoreCorrupt, load_knowledge, locked, persist, read_json, remove, repair,
                     save_knowledge, write_json)
@@ -291,7 +291,7 @@ class Precedent:
                 if not paths or name is None or name in loaded or not matches_any(paths, rel):
                     continue
                 key = f"{item['id']}@{item['rev']}"  # once delivered by the gate, the item is in context
-                if key in deferred:
+                if key in deferred or key in ledger.get("injected", []):
                     continue
                 deferred.append(key)
                 due.append(item)
@@ -316,7 +316,7 @@ class Precedent:
             due = []
             for item in domain.active(items):
                 key = f"{item['id']}@{item['rev']}"
-                if key in injected or files.get(item["id"]) in loaded or not wanted(item):
+                if key in injected or key in ledger.get("deferred", []) or files.get(item["id"]) in loaded or not wanted(item):
                     continue
                 injected.append(key)
                 due.append(item)
@@ -325,8 +325,14 @@ class Precedent:
         return due
 
     def deliver_for_prompt(self, prompt: str) -> List[Dict[str, Any]]:
-        return self._deliver(lambda i: bool((i.get("scope") or {}).get("tasks"))
-                             and task_matches(i["scope"]["tasks"], prompt))
+        def wanted(i: Dict[str, Any]) -> bool:
+            scope = i.get("scope") or {}
+            paths = scope.get("paths", [])
+            if paths and area_words(paths) and area_mentioned(paths, prompt):
+                return True  # the request names the item's area: deliver before a destination is chosen
+            return (bool(scope.get("tasks")) and task_matches(scope["tasks"], prompt)
+                    and area_mentioned(paths, prompt))
+        return self._deliver(wanted)
 
     def deliver_for_command(self, command: str) -> List[Dict[str, Any]]:
         return self._deliver(lambda i: bool((i.get("scope") or {}).get("commands"))

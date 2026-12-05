@@ -70,3 +70,19 @@ class Commands(unittest.TestCase):
         self.assertFalse(command_matches(["npm version"], "npm run version-check"))
         self.assertFalse(command_matches(["npm version"], "echo npm version"))
         self.assertFalse(command_matches([], "npm version"))
+
+
+from precedent.scope import area_mentioned, area_words
+
+
+class Areas(unittest.TestCase):
+    def test_area_words_skip_generic_segments(self):
+        self.assertEqual(area_words(["packages/billing/**"]), {"billing"})
+        self.assertEqual(area_words(["apps/admin-portal/src/**/*.ts"]), {"admin", "portal"})
+        self.assertEqual(area_words(["src/**"]), set())
+
+    def test_prompt_must_name_the_area(self):
+        self.assertTrue(area_mentioned(["packages/billing/**"], "Add a hook to the billing package"))
+        self.assertTrue(area_mentioned(["packages/billing/**"], "Billing needs an overdue-invoices hook"))
+        self.assertFalse(area_mentioned(["packages/billing/**"], "Add a hook to the shop package"))
+        self.assertTrue(area_mentioned(["src/**"], "anything"))  # no distinctive area: no extra condition

@@ -161,3 +161,27 @@ def command_matches(patterns: Iterable[str], command: str) -> bool:
             if len(argv) >= len(pat) and all(fnmatch.fnmatchcase(a, p) for a, p in zip(argv, pat)):
                 return True
     return False
+
+
+# ---- areas: the distinctive words of a path scope ------------------------------------------------
+GENERIC_SEGMENTS = {"packages", "package", "apps", "app", "src", "lib", "libs", "source", "services", "modules",
+                    "components", "internal", "pkg", "cmd", "test", "tests", "spec", "docs", "public", "assets",
+                    "hooks", "utils", "common", "shared", "core", "main", "index", "js", "ts"}
+
+
+def area_words(paths: Iterable[str]) -> set:
+    words = set()
+    for p in paths:
+        for seg in p.split("/"):
+            if any(ch in seg for ch in "*?{["):
+                continue
+            for w in re.findall(r"[a-z0-9]+", seg.lower()):
+                if w not in GENERIC_SEGMENTS and not w.isdigit() and len(w) > 2:
+                    words.add(w)
+    return words
+
+
+def area_mentioned(paths: Iterable[str], prompt: str) -> bool:
+    """A path-scoped item reaches a prompt only if the prompt names its area (when it has one)."""
+    area = {stem(w) for w in area_words(paths)}
+    return not area or bool(area & set(_words(prompt)))
