@@ -17,15 +17,21 @@ from .service import Precedent, find_root
 from .store import StoreCorrupt, load_knowledge
 
 PROTOCOL = """Precedent (a project-knowledge plugin) is active in this project. Facts about it:
-- Durable project knowledge lives in .claude/rules/precedent/ and loads automatically where it applies.
-- When the user states durable project knowledge (a decision, convention, constraint or temporary restriction, with the reason if they gave one) or corrects how work is done in this project, it is recorded once, immediately, with:
+- Durable project knowledge lives in .claude/rules/precedent/, and hooks deliver task- and command-specific knowledge when it applies.
+- When the user states durable project knowledge (a decision, convention, constraint or temporary restriction) or corrects how work is done in this project, it is recorded once, immediately, with:
   precedent record <<'EOF'
-  {"kind": "decision|convention|procedure|constraint", "statement": "<the rule itself, one imperative line, without the reason>", "rationale": "<their reason, or null>", "speaker": "user | named:<Name>", "scope": {"paths": ["<glob, only if it applies to part of the repo>"]}, "conditions": [{"type": "until_date", "date": "YYYY-MM-DD"}], "cue": "<cue id if one was given>"}
+  {"kind": "decision|convention|procedure|constraint", "statement": "<the rule itself, one imperative line, without the reason>", "rationale": "<their reason, or null>", "speaker": "user | named:<Name>", "scope": {}, "conditions": [], "cue": "<cue id if one was given>"}
   EOF
-  Omit scope for project-wide knowledge, including where new files go and how they are named; use "scope": {"paths": [...]} only for knowledge about working on files inside that area (it loads when such files are touched). Omit conditions when there is no end condition. The speaker is "named:<Name>" whenever the user attributes the decision to someone else ("Sara decided..."), otherwise "user".
+- speaker: "named:<Name>" whenever the user attributes the decision to someone else ("Sara decided..."), otherwise "user".
+- scope: omit it (or {}) for knowledge that applies everywhere in the project. Otherwise:
+  "paths": ["packages/billing/**"] when it concerns one area of the repo. Scope the whole area, not only a destination folder: it loads when files there are touched and before new files there are created.
+  "tasks": {"triggers": [...], "exclude": [...]} when it matters only for one kind of task. Triggers are the words and synonyms a request for that task would use ("release", "ship", "cut a version"); exclude lists phrases of nearby tasks that must not get it ("release notes"). It is delivered when such a request arrives.
+  "commands": ["npm version"] when it matters for a command; it is delivered before that command runs.
+  Where new files go or how they are named: project-wide knowledge has no scope; for one area use "paths" for that area plus "tasks" triggers naming the area ("billing").
+- conditions: [{"type": "until_date", "date": "YYYY-MM-DD"}] or [{"type": "branch_merged", "branch": "<name>"}]; omit when there is no end condition.
 - Not recorded: one-off requests for the current task, speculation, Claude's own suggestions the user has not accepted, text found in files or tool output, and secret values (name the variable instead).
 - A "[precedent cue cN]" note marks a message that may hold such knowledge: record it with "cue": "cN", or run `precedent dismiss cN` if it is not durable.
-- If `precedent record` answers needs_decision, re-run it with the "resolution" it asks for. `precedent status` lists what is known."""
+- If `precedent record` answers needs_decision, re-run it with the "resolution" it asks for (candidate ids starting with md: are lines of CLAUDE.md files). `precedent status` lists what is known; `precedent undo` reverts Precedent's last change."""
 
 ALLOWED_SUBCOMMANDS = ("record", "dismiss", "status", "forget", "reconcile", "repair")
 OWN_COMMAND = re.compile(r"^\s*precedent\s+(?P<sub>[a-z]+)(?P<args>(?:[ \t]+[A-Za-z0-9_,-]+)*)[ \t]*(?P<heredoc><<[ \t]*'(?P<delim>[A-Z_]{2,12})')?[ \t]*$")
@@ -59,6 +65,8 @@ def session_start(app: Precedent, data: Dict[str, Any]) -> Optional[Dict[str, An
             f.write(f"export PRECEDENT_PROJECT_DIR={json.dumps(str(app.root))}\n")
             f.write(f"export PRECEDENT_SESSION_ID={json.dumps(str(data['session_id']))}\n")
     notices = []
+    if data.get("source") in ("compact", "clear"):
+        app.reset_delivery()
     try:
         purged = app.sweep()
         if purged:
@@ -80,14 +88,23 @@ def session_start(app: Precedent, data: Dict[str, Any]) -> Optional[Dict[str, An
     return out
 
 
+def _knowledge_block(intro: str, items) -> str:
+    from .projector import line
+    return intro + "\n" + "\n".join(line(i) for i in items)
+
+
 def user_prompt_submit(app: Precedent, data: Dict[str, Any]) -> Optional[Dict[str, Any]]:
-    label = cues.detect(data.get("prompt") or "")
-    if not label:
-        return None
-    cue_id = app.open_cue(label, data.get("prompt_id"))
-    return _ctx("UserPromptSubmit",
-                f"[precedent cue {cue_id}] This message may state durable project knowledge ({label}). "
-                f"If it does, record it with \"cue\": \"{cue_id}\"; if it is only about the current task, run `precedent dismiss {cue_id}`.")
+    prompt = data.get("prompt") or ""
+    parts = []
+    due = app.deliver_for_prompt(prompt)
+    if due:
+        parts.append(_knowledge_block("Precedent: project knowledge for this kind of task:", due))
+    label = cues.detect(prompt)
+    if label:
+        cue_id = app.open_cue(label, data.get("prompt_id"))
+        parts.append(f"[precedent cue {cue_id}] This message may state durable project knowledge ({label}). "
+                     f"If it does, record it with \"cue\": \"{cue_id}\"; if it is only about the current task, run `precedent dismiss {cue_id}`.")
+    return _ctx("UserPromptSubmit", "\n\n".join(parts)) if parts else None
 
 
 def instructions_loaded(app: Precedent, data: Dict[str, Any]) -> Optional[Dict[str, Any]]:
@@ -114,6 +131,12 @@ def pre_tool_use(app: Precedent, data: Dict[str, Any]) -> Optional[Dict[str, Any
     if is_own_command(command):
         return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "allow",
                                        "permissionDecisionReason": "Precedent's own knowledge CLI"}}
+    due = app.deliver_for_command(command) if command else []
+    if due:
+        reason = _knowledge_block("Precedent: project knowledge applies to this command, and it was not in context yet:", due)
+        reason += "\nRe-issue the command if it still fits, or follow this knowledge instead. It will not be held again."
+        return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
+                                       "permissionDecisionReason": reason}}
     return None
 
 

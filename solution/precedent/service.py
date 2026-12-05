@@ -16,7 +16,7 @@ from typing import Any, Callable, Dict, List, Optional
 
 from . import items as domain
 from . import projector
-from .scope import matches_any
+from .scope import command_matches, matches_any, task_matches
 from .secrets import SecretGuard
 from .store import (Paths, SecretRejected, StoreCorrupt, load_knowledge, locked, persist, read_json, remove, repair,
                     save_knowledge, write_json)
@@ -140,6 +140,8 @@ class Precedent:
                 if item["id"] in content:
                     return ".claude/rules/precedent/" + name
         scope = item.get("scope") or {}
+        if scope.get("paths") and scope.get("tasks"):
+            return "path rule + injected when the task comes up"
         if scope.get("tasks"):
             return "injected when the task comes up"
         if scope.get("commands"):
@@ -296,6 +298,48 @@ class Precedent:
             if due:
                 self._save_ledger(ledger)
         return due
+
+    def _deliver(self, wanted: Callable[[Dict[str, Any]], bool]) -> List[Dict[str, Any]]:
+        """Active items selected by `wanted` that are not in context yet; marks them delivered.
+
+        Delivery is tracked per item revision, so a revised item is delivered again.
+        """
+        try:
+            items = load_knowledge(self.paths)["items"]
+        except StoreCorrupt:
+            return []
+        files = projector.files_by_item(items)
+        with locked(self.paths, self.guard):
+            ledger = self._ledger()
+            loaded = set(ledger.get("loaded", []))
+            injected = ledger.setdefault("injected", [])
+            due = []
+            for item in domain.active(items):
+                key = f"{item['id']}@{item['rev']}"
+                if key in injected or files.get(item["id"]) in loaded or not wanted(item):
+                    continue
+                injected.append(key)
+                due.append(item)
+            if due:
+                self._save_ledger(ledger)
+        return due
+
+    def deliver_for_prompt(self, prompt: str) -> List[Dict[str, Any]]:
+        return self._deliver(lambda i: bool((i.get("scope") or {}).get("tasks"))
+                             and task_matches(i["scope"]["tasks"], prompt))
+
+    def deliver_for_command(self, command: str) -> List[Dict[str, Any]]:
+        return self._deliver(lambda i: bool((i.get("scope") or {}).get("commands"))
+                             and command_matches(i["scope"]["commands"], command))
+
+    def reset_delivery(self) -> None:
+        """After compaction the context no longer holds what was delivered, so deliver again."""
+        with locked(self.paths, self.guard):
+            ledger = self._ledger()
+            if ledger:
+                for key in ("loaded", "injected", "deferred"):
+                    ledger.pop(key, None)
+                self._save_ledger(ledger)
 
     def prune_sessions(self) -> None:
         if not self.paths.sessions.is_dir():

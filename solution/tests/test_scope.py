@@ -33,3 +33,40 @@ class Globs(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+from precedent.scope import command_matches, task_matches
+
+RELEASE = {"triggers": ["release", "ship", "cut a version", "publish"], "exclude": ["release notes", "changelog", "shipping cost"]}
+
+
+class Tasks(unittest.TestCase):
+    def test_paraphrases_and_inflections_match(self):
+        for prompt in ["Let's ship 1.4.0 today", "Please cut a new version", "We're releasing tomorrow, prepare it",
+                       "Publish the packages", "Time to Release!"]:
+            with self.subTest(prompt=prompt):
+                self.assertTrue(task_matches(RELEASE, prompt))
+
+    def test_nearby_tasks_with_similar_words_do_not(self):
+        for prompt in ["Draft the release notes for 1.4", "Add an entry to the changelog", "Fix the shipping cost bug",
+                       "Rename the publisher field", "Write the release-notes page"]:
+            with self.subTest(prompt=prompt):
+                self.assertFalse(task_matches(RELEASE, prompt))
+
+    def test_exclusion_only_vetoes_the_overlapping_mention(self):
+        self.assertTrue(task_matches(RELEASE, "Ship 1.4 and then draft the release notes"))
+
+    def test_standalone_exclusion_vetoes_the_prompt(self):
+        self.assertFalse(task_matches({"triggers": ["deploy"], "exclude": ["staging"]}, "deploy to staging"))
+        self.assertTrue(task_matches({"triggers": ["deploy"], "exclude": ["staging"]}, "deploy to production"))
+
+
+class Commands(unittest.TestCase):
+    def test_argv_prefix_matching(self):
+        self.assertTrue(command_matches(["npm version"], "npm version patch"))
+        self.assertTrue(command_matches(["npm version"], "cd app && npm version minor --no-git-tag-version"))
+        self.assertTrue(command_matches(["git push*"], "GIT_TRACE=1 git push origin main"))
+        self.assertTrue(command_matches(["docker compose up"], "docker compose up -d"))
+        self.assertFalse(command_matches(["npm version"], "npm run version-check"))
+        self.assertFalse(command_matches(["npm version"], "echo npm version"))
+        self.assertFalse(command_matches([], "npm version"))

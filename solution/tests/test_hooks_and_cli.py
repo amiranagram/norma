@@ -184,3 +184,38 @@ class FirstWriteGate(unittest.TestCase):
         b = Precedent(self.a.root, guard=self.a.guard, session_id="s-other")
         out = hooks.pre_tool_use(b, {"tool_name": "Write", "tool_input": {"file_path": str(self.a.root / "src/hooks/existing.js")}})
         self.assertIsNone(out)
+
+
+class TaskAndCommandRecall(unittest.TestCase):
+    def setUp(self):
+        self.a = app()
+        self.a.record(json.dumps({"kind": "procedure", "statement": "Cut releases only with make release VERSION=x.y.z, never npm version",
+                                  "rationale": "the Makefile also updates the changelog",
+                                  "scope": {"tasks": {"triggers": ["release", "ship", "cut a version"], "exclude": ["release notes"]},
+                                            "commands": ["npm version"]}}))
+
+    def prompt(self, text):
+        out = hooks.user_prompt_submit(self.a, {"prompt": text, "prompt_id": "p"})
+        return (out or {}).get("hookSpecificOutput", {}).get("additionalContext", "")
+
+    def test_task_item_is_not_projected(self):
+        self.assertFalse((self.a.paths.rules / "global.md").exists())
+
+    def test_paraphrased_task_gets_it_once(self):
+        self.assertIn("make release", self.prompt("Let's ship 1.4.0 today"))
+        self.assertNotIn("make release", self.prompt("ok, ship it"))  # already in context
+
+    def test_nearby_task_gets_nothing(self):
+        self.assertNotIn("make release", self.prompt("Draft the release notes for 1.4"))
+
+    def test_command_is_held_once_with_the_knowledge(self):
+        cmd = {"tool_name": "Bash", "tool_input": {"command": "npm version patch"}}
+        out = hooks.pre_tool_use(self.a, cmd)
+        self.assertEqual(out["hookSpecificOutput"]["permissionDecision"], "deny")
+        self.assertIn("make release", out["hookSpecificOutput"]["permissionDecisionReason"])
+        self.assertIsNone(hooks.pre_tool_use(self.a, cmd))
+
+    def test_compaction_resets_delivery(self):
+        self.prompt("Let's ship 1.4.0 today")
+        hooks.session_start(self.a, {"session_id": "s-test", "source": "compact"})
+        self.assertIn("make release", self.prompt("Let's ship 1.4.0 today"))

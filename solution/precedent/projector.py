@@ -29,7 +29,11 @@ def body_hash(body: str) -> str:
 
 def projectable(item: Dict[str, Any]) -> bool:
     scope = item.get("scope") or {}
-    return item.get("status") == "active" and not scope.get("tasks") and not scope.get("commands")
+    if item.get("status") != "active":
+        return False
+    # Path-scoped items load natively (even if they also have task triggers); task- or
+    # command-only items are delivered by hooks so they never load out of scope.
+    return bool(scope.get("paths")) or not (scope.get("tasks") or scope.get("commands"))
 
 
 def who(source: Dict[str, Any]) -> str:
