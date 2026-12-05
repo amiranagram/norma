@@ -87,6 +87,16 @@ def render(items: List[Dict[str, Any]]) -> Dict[str, str]:
     return files
 
 
+def files_by_item(items: List[Dict[str, Any]]) -> Dict[str, str]:
+    """Which projection file delivers each active item."""
+    out = {}
+    for name, content in render(items).items():
+        for item in items:
+            if f"; {item['id']})_" in content:
+                out[item["id"]] = name
+    return out
+
+
 def inspect(path: Path) -> str:
     """'ours' (unchanged generated file), 'edited' (generated, then changed by hand) or 'foreign'."""
     text = path.read_text(encoding="utf-8", errors="replace")

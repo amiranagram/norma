@@ -16,6 +16,7 @@ from typing import Any, Callable, Dict, List, Optional
 
 from . import items as domain
 from . import projector
+from .scope import matches_any
 from .secrets import SecretGuard
 from .store import (Paths, SecretRejected, StoreCorrupt, load_knowledge, locked, read_json, remove, repair,
                     save_knowledge, write_json)
@@ -247,6 +248,54 @@ class Precedent:
             if ledger:
                 self._save_ledger(ledger)
         return remind
+
+    # ---- delivery ledger and the first-write gate ----------------------------------------------
+    def mark_loaded(self, file_path: str) -> None:
+        path = Path(file_path)
+        if path.parent != self.paths.rules:
+            return
+        with locked(self.paths, self.guard):
+            ledger = self._ledger()
+            loaded = ledger.setdefault("loaded", [])
+            if path.name not in loaded:
+                loaded.append(path.name)
+                self._save_ledger(ledger)
+
+    def first_write_gate(self, abs_path: str) -> List[Dict[str, Any]]:
+        """Path-scoped items that apply to a new file whose rule file has not loaded yet.
+
+        Each item revision is deferred at most once per session; this is context
+        delivery, never a violation.
+        """
+        try:
+            rel = Path(abs_path).resolve().relative_to(self.root.resolve()).as_posix()
+        except ValueError:
+            return []
+        if Path(abs_path).exists():
+            return []
+        try:
+            items = load_knowledge(self.paths)["items"]
+        except StoreCorrupt:
+            return []
+        files = projector.files_by_item(items)
+        with locked(self.paths, self.guard):
+            ledger = self._ledger()
+            loaded = set(ledger.get("loaded", []))
+            deferred = ledger.setdefault("deferred", [])
+            due = []
+            for item in domain.active(items):
+                paths = (item.get("scope") or {}).get("paths")
+                name = files.get(item["id"])
+                if not paths or name is None or name in loaded or not matches_any(paths, rel):
+                    continue
+                key = f"{item['id']}@{item['rev']}"  # once delivered by the gate, the item is in context
+                if key in deferred:
+                    continue
+                deferred.append(key)
+                due.append(item)
+            if due:
+                self._save_ledger(ledger)
+        return due
 
     def prune_sessions(self) -> None:
         if not self.paths.sessions.is_dir():

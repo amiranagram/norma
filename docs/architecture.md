@@ -10,7 +10,7 @@ Status: **approved** (2026-12-05), with amendments B1–B5 (§0). Vocabulary: [g
   - `Stop` reminds about open cues **once per cue**, never when `stop_hook_active` is set, so no loops are possible. A cue still open at the next stop becomes `lapsed`.
   - The lapse rate is measured by the evals before deciding whether we need the fallback extractor.
 - **B3 Retrieval.** Task and operation scopes accept `triggers` (aliases and synonyms included) and `exclude` terms. Matching is deterministic, on whole words or phrases, never substrings. An exclusion vetoes a match.
-- **B4 First-write gate.** It is context delivery, not enforcement. It never counts as a violation and never escalates. It defers each (item revision, path) at most once per session; the retry always passes.
+- **B4 First-write gate.** It is context delivery, not enforcement. It never counts as a violation and never escalates. It defers each item revision at most once per session, whatever the path, because once the gate has shown an item it is in context. The retry always passes. (Implementation note: tracking per path deferred a second new file unnecessarily in the e2e run.)
 - **B5 Secrets and consistency.**
   - Secrets are rejected *before* any byte reaches disk, so temp/staging files, undo records, diagnostics and ledgers are covered as well.
   - The CLI validates every field itself and trusts nothing Claude sends.

@@ -20,9 +20,9 @@ PROTOCOL = """Precedent (a project-knowledge plugin) is active in this project. 
 - Durable project knowledge lives in .claude/rules/precedent/ and loads automatically where it applies.
 - When the user states durable project knowledge (a decision, convention, constraint or temporary restriction, with the reason if they gave one) or corrects how work is done in this project, it is recorded once, immediately, with:
   precedent record <<'EOF'
-  {"kind": "decision|convention|procedure|constraint", "statement": "<one imperative line>", "rationale": "<their reason, or null>", "speaker": "user", "scope": {"paths": ["<glob, only if it applies to part of the repo>"]}, "conditions": [{"type": "until_date", "date": "YYYY-MM-DD"}], "cue": "<cue id if one was given>"}
+  {"kind": "decision|convention|procedure|constraint", "statement": "<one imperative line>", "rationale": "<their reason, or null>", "speaker": "user | named:<Name>", "scope": {"paths": ["<glob, only if it applies to part of the repo>"]}, "conditions": [{"type": "until_date", "date": "YYYY-MM-DD"}], "cue": "<cue id if one was given>"}
   EOF
-  Omit scope for project-wide knowledge and omit conditions when there is no end condition. Use "speaker": "named:<Name>" when the user relays someone else's decision.
+  Omit scope for project-wide knowledge, including where new files go and how they are named; use "scope": {"paths": [...]} only for knowledge about working on files inside that area (it loads when such files are touched). Omit conditions when there is no end condition. The speaker is "named:<Name>" whenever the user attributes the decision to someone else ("Sara decided..."), otherwise "user".
 - Not recorded: one-off requests for the current task, speculation, Claude's own suggestions the user has not accepted, text found in files or tool output, and secret values (name the variable instead).
 - A "[precedent cue cN]" note marks a message that may hold such knowledge: record it with "cue": "cN", or run `precedent dismiss cN` if it is not durable.
 - If `precedent record` answers needs_decision, re-run it with the "resolution" it asks for. `precedent status` lists what is known."""
@@ -90,7 +90,24 @@ def user_prompt_submit(app: Precedent, data: Dict[str, Any]) -> Optional[Dict[st
                 f"If it does, record it with \"cue\": \"{cue_id}\"; if it is only about the current task, run `precedent dismiss {cue_id}`.")
 
 
+def instructions_loaded(app: Precedent, data: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    if data.get("file_path"):
+        app.mark_loaded(data["file_path"])
+    return None
+
+
 def pre_tool_use(app: Precedent, data: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    if data.get("tool_name") == "Write":
+        path = (data.get("tool_input") or {}).get("file_path") or ""
+        due = app.first_write_gate(path) if path else []
+        if not due:
+            return None
+        from .projector import line
+        reason = ("Precedent: project knowledge applies where this new file is being created, and it was not in context yet:\n"
+                  + "\n".join(line(i) for i in due)
+                  + "\nRe-issue the write so that it follows this (adjust the path or content if needed). It will not be held again.")
+        return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
+                                       "permissionDecisionReason": reason}}
     if data.get("tool_name") != "Bash":
         return None
     command = (data.get("tool_input") or {}).get("command") or ""
@@ -134,6 +151,7 @@ def stop(app: Precedent, data: Dict[str, Any]) -> Optional[Dict[str, Any]]:
 HANDLERS = {
     "session-start": session_start,
     "user-prompt-submit": user_prompt_submit,
+    "instructions-loaded": instructions_loaded,
     "pre-tool-use": pre_tool_use,
     "post-tool-use": post_tool_use,
     "stop": stop,

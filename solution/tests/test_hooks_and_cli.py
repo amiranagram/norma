@@ -141,3 +141,33 @@ class CommandLine(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FirstWriteGate(unittest.TestCase):
+    def setUp(self):
+        self.a = app()
+        self.a.record(json.dumps({"kind": "convention", "statement": "Name hook files use-<name>.js in kebab-case",
+                                  "scope": {"paths": ["src/hooks/**"]}}))
+        self.rule_file = next(self.a.paths.rules.glob("src-hooks-*.md"))
+
+    def write(self, rel):
+        return hooks.pre_tool_use(self.a, {"tool_name": "Write", "tool_input": {"file_path": str(self.a.root / rel), "content": "x"}})
+
+    def test_new_file_in_unloaded_scope_is_deferred_once_with_the_rule(self):
+        out = self.write("src/hooks/useWidth.js")
+        decision = out["hookSpecificOutput"]
+        self.assertEqual(decision["permissionDecision"], "deny")
+        self.assertIn("Name hook files use-<name>.js", decision["permissionDecisionReason"])
+        self.assertIsNone(self.write("src/hooks/useWidth.js"))  # the retry always passes
+        self.assertIsNone(self.write("src/hooks/useOther.js"))  # the rule is in context now
+        self.assertNotIn("violations", self.a._ledger())  # context delivery, never a violation
+
+    def test_no_gate_when_rule_already_loaded_or_out_of_scope_or_existing(self):
+        hooks.instructions_loaded(self.a, {"file_path": str(self.rule_file), "load_reason": "path_glob_match"})
+        self.assertIsNone(self.write("src/hooks/useWidth.js"))
+        self.assertIsNone(self.write("src/components/Thing.js"))
+        (self.a.root / "src" / "hooks").mkdir(parents=True, exist_ok=True)
+        (self.a.root / "src" / "hooks" / "existing.js").write_text("x")
+        b = Precedent(self.a.root, guard=self.a.guard, session_id="s-other")
+        out = hooks.pre_tool_use(b, {"tool_name": "Write", "tool_input": {"file_path": str(self.a.root / "src/hooks/existing.js")}})
+        self.assertIsNone(out)
