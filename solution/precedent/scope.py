@@ -185,3 +185,18 @@ def area_mentioned(paths: Iterable[str], prompt: str) -> bool:
     """A path-scoped item reaches a prompt only if the prompt names its area (when it has one)."""
     area = {stem(w) for w in area_words(paths)}
     return not area or bool(area & set(_words(prompt)))
+
+
+# Words that say where or how, not what a rule is about.
+PLACEMENT_WORDS = {"put", "place", "keep", "go", "goes", "belong", "belongs", "live", "lives", "add", "create", "new",
+                   "under", "into", "inside", "in", "on", "of", "for", "to", "and", "or", "not", "never", "always",
+                   "only", "all", "any", "with", "from", "use", "must", "should", "file", "files", "folder", "directory",
+                   "packages", "package", "apps", "app", "src", "lib", "libs", "source", "module", "modules"}
+
+
+def topic_words(statement: str, triggers: Iterable[str], paths: Iterable[str]) -> set:
+    """What a path-scoped rule is about: its statement and trigger words, minus its area, path
+    fragments and placement words ("Put billing hooks in packages/billing/..." -> {"hook"})."""
+    ignore = {stem(w) for w in area_words(paths) | PLACEMENT_WORDS}
+    text = " ".join([re.sub(r"\S*/\S*", " ", statement)] + list(triggers))
+    return {w for w in _words(text) if w not in ignore and not w.isdigit()}

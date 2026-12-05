@@ -236,8 +236,13 @@ class AreaPlacement(unittest.TestCase):
     def test_generic_trigger_outside_the_area_delivers_nothing(self):
         self.assertNotIn("billing hooks", self.prompt("Add a hook useCartTotal to the shop package"))
 
-    def test_naming_the_area_is_enough_even_without_a_trigger(self):
-        self.assertIn("billing hooks", self.prompt("The billing package needs a useOverdueInvoices helper"))
+    def test_area_and_subject_deliver_even_without_a_trigger(self):
+        self.assertIn("billing hooks", self.prompt("The billing package needs new hooks for overdue invoices"))
+
+    def test_naming_the_area_alone_delivers_nothing(self):
+        for prompt in ["Fix a typo in the billing README", "Billing totals are off by a cent, investigate"]:
+            with self.subTest(prompt=prompt):
+                self.assertNotIn("billing hooks", self.prompt(prompt))
 
     def test_area_request_gets_it_and_the_gate_does_not_hold_again(self):
         self.assertIn("billing hooks", self.prompt("Add a hook useOverdueInvoices to the billing package"))

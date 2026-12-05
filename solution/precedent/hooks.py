@@ -24,10 +24,10 @@ PROTOCOL = """Precedent (a project-knowledge plugin) is active in this project. 
   EOF
 - speaker: "named:<Name>" whenever the user attributes the decision to someone else ("Sara decided..."), otherwise "user".
 - scope: omit it (or {}) for knowledge that applies everywhere in the project. Otherwise:
-  "paths": ["packages/billing/**"] when it concerns one area of the repo. Scope the whole area, not only a destination folder: it loads when files there are touched and before new files there are created.
+  "paths": ["packages/billing/**"] when it concerns one area of the repo: it loads when files there are touched and before new files there are created. For where code goes or how code is written, scope the area's source tree ("packages/billing/src/**"): not the whole package (its README and configs do not need it) and not only the destination folder.
   "tasks": {"triggers": [...], "exclude": [...]} when it matters only for one kind of task. Triggers are the words and synonyms a request for that task would use ("release", "ship", "cut a version"); exclude lists phrases of nearby tasks that must not get it ("release notes"). Triggers must be specific to that task or area: never single generic words like "hook", "test", "component" or "fix". It is delivered when such a request arrives.
   "commands": ["npm version"] when it matters for a command; it is delivered before that command runs.
-  Where new files go or how they are named: project-wide knowledge has no scope; for one area use "paths" for that area plus "tasks" triggers naming the area ("billing").
+  Where new files go or how they are named: project-wide knowledge has no scope; for one area use "paths" for that area plus "tasks" triggers naming what it is about ("billing hook"), not the area alone.
 - conditions: [{"type": "until_date", "date": "YYYY-MM-DD"}] or [{"type": "branch_merged", "branch": "<name>"}]; omit when there is no end condition.
 - Not recorded: one-off requests for the current task, speculation, Claude's own suggestions the user has not accepted, text found in files or tool output, and secret values (name the variable instead).
 - A "[precedent cue cN]" note marks a message that may hold such knowledge: record it with "cue": "cN", or run `precedent dismiss cN` if it is not durable.

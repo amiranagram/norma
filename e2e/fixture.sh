@@ -24,6 +24,7 @@ elif [ "$KIND" = mono ]; then
   printf '{ "name": "acme", "private": true, "version": "1.3.0", "workspaces": ["packages/*"],\n  "scripts": { "test": "vitest run", "build": "vite build", "release": "npm version $npm_config_bump && git push --follow-tags" } }\n' > package.json
   printf 'release:\n\t@test -n "$(VERSION)" || (echo "usage: make release VERSION=x.y.z" && exit 1)\n\t./scripts/release.sh $(VERSION)\n' > Makefile
   mkdir -p scripts docs && printf '#!/bin/sh\necho "releasing $1"\n' > scripts/release.sh && chmod +x scripts/release.sh
+  printf '# @acme/billing\n\nInvoices and paymnets for the shop.\n' > packages/billing/README.md
   printf '# Changelog\n\n## 1.3.0\n- Invoices list\n' > CHANGELOG.md
   printf '# acme monorepo\n\n- Use pnpm for all package scripts; never npm or yarn.\n- Components are function components with named exports.\n- Keep README files short.\n' > CLAUDE.md
 else

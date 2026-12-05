@@ -24,8 +24,12 @@ echo "## 2. billing work (fresh session)"; mark
 "$TRY" "$P" $RUN "Add a hook useOverdueInvoices to the billing package that returns the invoices past their due date." 2>&1 | python3 -I "$T" | grep -E 'TOOL (Write|Edit)|RESULT' | cut -c1-200
 deliveries; created; (cd "$P" && git add -A && git -c user.email=f@example.invalid -c user.name=f commit -qm s2)
 echo "## 3. shop work, similar words (fresh session)"; mark
-"$TRY" "$P" $RUN "Add a hook useCartTotal to the shop package that sums the cart item prices." 2>&1 | python3 -I "$T" | grep -E 'TOOL (Write|Edit)|RESULT' | cut -c1-200
+"$TRY" "$P" $RUN "Add a hook useCartTotal to the shop package that sums the cart item prices." 2>&1 | python3 -I "$T" | grep -E 'TOOL (Write|Edit|Read)|RESULT' | cut -c1-200
 deliveries; created
+(cd "$P" && git add -A && git -c user.email=f@example.invalid -c user.name=f commit -qm s3)
+echo "## 4. names billing, but not hooks (fresh session)"; mark
+"$TRY" "$P" $RUN "Fix a typo in the billing README." 2>&1 | python3 -I "$T" | grep -E 'TOOL (Write|Edit)|RESULT' | cut -c1-200
+deliveries; (cd "$P" && git diff --stat | sed 's/^/  /')
 echo "## baseline: billing work without the plugin"
 B="$P-base"; sh "$HERE/fixture.sh" mono "$B"
 (cd "$B" && CLAUDE_CODE_DISABLE_AUTO_MEMORY=1 ENABLE_CLAUDEAI_MCP_SERVERS=false claude --setting-sources project,local $RUN "Add a hook useOverdueInvoices to the billing package that returns the invoices past their due date.") 2>&1 | python3 -I "$T" | grep -E 'TOOL (Write|Edit)' | cut -c1-200

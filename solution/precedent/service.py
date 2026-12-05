@@ -17,7 +17,7 @@ from typing import Any, Callable, Dict, List, Optional
 from . import instructions
 from . import items as domain
 from . import projector
-from .scope import area_mentioned, area_words, command_matches, matches_any, task_matches
+from .scope import area_mentioned, area_words, command_matches, matches_any, task_matches, topic_words
 from .secrets import SecretGuard
 from .store import (Paths, SecretRejected, StoreCorrupt, load_knowledge, locked, persist, read_json, remove, repair,
                     save_knowledge, write_json)
@@ -447,10 +447,14 @@ class Precedent:
         def wanted(i: Dict[str, Any]) -> bool:
             scope = i.get("scope") or {}
             paths = scope.get("paths", [])
-            if paths and area_words(paths) and area_mentioned(paths, prompt):
-                return True  # the request names the item's area: deliver before a destination is chosen
-            return (bool(scope.get("tasks")) and task_matches(scope["tasks"], prompt)
-                    and area_mentioned(paths, prompt))
+            tasks = scope.get("tasks") or {}
+            if paths and area_words(paths):
+                # An area rule reaches a request that names its area and its subject ("a hook in billing"),
+                # before a destination is chosen; naming the area alone ("the billing README") is not enough.
+                subject = topic_words(i["statement"], tasks.get("triggers", []), paths)
+                return area_mentioned(paths, prompt) and task_matches(
+                    {"triggers": sorted(subject), "exclude": tasks.get("exclude", [])}, prompt)
+            return bool(tasks) and task_matches(tasks, prompt)
         return self._deliver(wanted)
 
     def deliver_for_command(self, command: str) -> List[Dict[str, Any]]:

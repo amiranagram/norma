@@ -86,3 +86,12 @@ class Areas(unittest.TestCase):
         self.assertTrue(area_mentioned(["packages/billing/**"], "Billing needs an overdue-invoices hook"))
         self.assertFalse(area_mentioned(["packages/billing/**"], "Add a hook to the shop package"))
         self.assertTrue(area_mentioned(["src/**"], "anything"))  # no distinctive area: no extra condition
+
+
+from precedent.scope import topic_words
+
+
+class Topics(unittest.TestCase):
+    def test_subject_words_leave_out_the_area_paths_and_filler(self):
+        self.assertEqual(topic_words("Put billing hooks in packages/billing/src/hooks/, not src/lib.",
+                                     ["billing", "billing hook"], ["packages/billing/**"]), {"hook"})
