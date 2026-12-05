@@ -222,10 +222,12 @@ class Precedent:
         if action == "duplicate":
             return {"result": "duplicate", "item": result["item"], "message": f"Already known as {result['item']}; nothing added."}
         if action == "needs_decision":
+            first = result["candidates"][0]["id"]
             return {"result": "needs_decision", "candidates": result["candidates"],
-                    "message": "Similar knowledge exists. Re-run the same record with \"resolution\": "
-                               "{\"supersedes\": [\"<id>\"]} if it replaces one, {\"narrows\": \"<id>\"} if it is an exception "
-                               "to one, or {\"new\": true} if it is unrelated."}
+                    "message": "Similar knowledge exists. Re-run the same record (same heredoc form, as its own command) adding one of: "
+                               f"\"resolution\": {{\"supersedes\": [\"{first}\"]}} if the new knowledge replaces that candidate; "
+                               f"\"resolution\": {{\"narrows\": \"{first}\"}} if it is an exception to it (needs a narrower scope); "
+                               "\"resolution\": {\"new\": true} if it is unrelated. Use another candidate's id the same way."}
         item = domain.find_item(items, result["item"])
         where = self.where(item)
         out = {"result": "recorded", "item": item["id"], "statement": item["statement"], "delivered_via": where,

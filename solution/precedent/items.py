@@ -176,7 +176,10 @@ def validate_record(raw: Any) -> Dict[str, Any]:
     resolution = raw.get("resolution") or {}
     if not isinstance(resolution, dict) or set(resolution) - RESOLUTION_FIELDS:
         raise Invalid("resolution", "must be an object with only supersedes, narrows, new")
-    supersedes = _str_list(resolution.get("supersedes"), "resolution.supersedes", 5, 220, REF)
+    supersedes_raw = resolution.get("supersedes")
+    if isinstance(supersedes_raw, str):
+        supersedes_raw = [supersedes_raw]  # a single id is accepted as a one-element list
+    supersedes = _str_list(supersedes_raw, "resolution.supersedes", 5, 220, REF)
     if sum(1 for r in supersedes if r.startswith("md:")) > 1:
         raise Invalid("resolution.supersedes", "can replace at most one CLAUDE.md line at a time")
     narrows = resolution.get("narrows")

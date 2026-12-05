@@ -83,6 +83,10 @@ class Consolidation(unittest.TestCase):
         self.assertEqual(old["rev"], 2)
         self.assertEqual(self.items[0]["status"], "active")  # input not mutated
 
+    def test_single_supersedes_id_is_accepted(self):
+        r = rec(statement="Use npm for package scripts from now on", resolution={"supersedes": self.first})
+        self.assertEqual(r["resolution"]["supersedes"], [self.first])
+
     def test_supersede_unknown_is_rejected(self):
         with self.assertRaises(Invalid):
             apply_record(rec(resolution={"supersedes": ["k-ffffff"]}), self.items, TODAY, NOW, None)

@@ -51,7 +51,14 @@ def is_own_command(command: str) -> bool:
         return len(lines) == 1
     delim = m.group("delim")
     closing = [i for i, l in enumerate(lines) if l.strip() == delim]
-    return closing == [len(lines) - 1] and len(lines) >= 3
+    if len(closing) != 1 or closing[0] < 2:
+        return False
+    # Lines after the heredoc may only be further plain precedent calls (e.g. `precedent status`).
+    for extra in lines[closing[0] + 1:]:
+        x = OWN_COMMAND.match(extra)
+        if not x or x.group("heredoc") or x.group("sub") not in ALLOWED_SUBCOMMANDS:
+            return False
+    return True
 
 
 def _ctx(event: str, text: str) -> Dict[str, Any]:
