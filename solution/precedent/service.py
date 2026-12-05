@@ -7,6 +7,7 @@ projections, so the canonical store and the generated instruction files never dr
 from __future__ import annotations
 
 import datetime as _dt
+import hashlib
 import json
 import os
 import re
@@ -15,7 +16,7 @@ import time
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
-from . import failures
+from . import enforce, failures
 from . import instructions
 from . import lifecycle
 from . import items as domain
@@ -418,6 +419,14 @@ class Precedent:
             item["rev"] += 1
             item["revisions"].append({"rev": item["rev"], "date": today, "change": "confirmed after review"})
         done = self._set_status(item_id, ("needs-review",), apply)
+        if not done:  # an active lesson Precedent observed: the user confirms it, so it may guard
+
+            def confirm_observed(item: Dict[str, Any], today: str) -> None:
+                if item["source"]["speaker"] == "observed" and not item.get("confirmed"):
+                    item["confirmed"] = today
+                    item["rev"] += 1
+                    item["revisions"].append({"rev": item["rev"], "date": today, "change": "confirmed by the user"})
+            done = self._set_status(item_id, ("active",), confirm_observed)
         return {"result": "confirmed", "item": item_id} if done else {"result": "rejected", "reason": f"{item_id} is not waiting for review"}
 
     def end(self, item_id: str) -> Dict[str, Any]:
@@ -686,6 +695,98 @@ class Precedent:
                 self._save_ledger(ledger)
         return due
 
+    # ---- guards: deterministic enforcement (docs/architecture.md section 9) ----------------------
+    ATTEMPTS_TO_BLOCK = 2
+
+    @staticmethod
+    def _h(text: str) -> str:
+        return hashlib.sha1(text.encode()).hexdigest()[:12]
+
+    def check_guards(self, tool_name: str, tool_input: Dict[str, Any], cwd: Any, prompt_id: Optional[str] = None,
+                     tool_use_id: Optional[str] = None) -> Optional[Dict[str, Any]]:
+        """Decide on a tool call that breaks an enforceable rule: remind (allowed) or block.
+
+        The first distinct attempt is a reminder; the second escalates the rule to blocking (a
+        Revision on the item). A repeated hook event for the same tool call, or the same action
+        again within one prompt, is not a new attempt; a blocked action never counts. Only hashes
+        and counts are kept, locally, never the command.
+        """
+        act = enforce.action(tool_name, tool_input or {}, cwd, self.root)
+        if act is None or not (act["commands"] or act["writes"]):
+            return None
+        try:
+            if not enforce.violations(load_knowledge(self.paths)["items"], act, self.root):
+                return None
+        except StoreCorrupt:
+            return None
+        today = self.now().date().isoformat()
+        event = self._h("event|" + tool_use_id) if tool_use_id else None
+        attempts_path = self.paths.local / "attempts.json"
+        with self._lock():
+            data = load_knowledge(self.paths)
+            attempts = read_json(attempts_path, {})
+            result: Optional[Dict[str, Any]] = None
+            escalated = False
+            for item in enforce.violations(data["items"], act, self.root):
+                rec = attempts.setdefault(item["id"], {"count": 0, "keys": [], "events": {}})
+                if event and event in rec["events"]:
+                    decision = rec["events"][event]  # the same tool call, seen again: same answer, no count
+                elif item.get("enforcement") == "block" or self.read_only:
+                    decision = "block" if item.get("enforcement") == "block" else "remind"
+                else:
+                    key = self._h(f"{item['id']}|{act['key']}|{prompt_id or ''}")
+                    if key not in rec["keys"]:
+                        rec["keys"] = (rec["keys"] + [key])[-50:]
+                        rec["count"] += 1
+                    decision = "remind"
+                    if rec["count"] >= self.ATTEMPTS_TO_BLOCK:
+                        item["enforcement"] = "block"
+                        item["rev"] += 1
+                        item["revisions"].append({"rev": item["rev"], "date": today,
+                                                  "change": f"escalated to blocking after {rec['count']} distinct attempts"})
+                        escalated = True
+                        decision = "block"
+                if event and not self.read_only:
+                    rec["events"][event] = decision
+                    rec["events"] = dict(list(rec["events"].items())[-50:])
+                found = {"decision": decision, "item": item, "attempt": rec["count"], "action": act["kind"]}
+                if result is None or (decision == "block" and result["decision"] != "block"):
+                    result = found
+            if not self.read_only:
+                write_json(attempts_path, attempts, self.guard)
+                if escalated:
+                    save_knowledge(self.paths, data, self.guard)
+                    projector.reconcile(self.paths, data["items"], self.guard)
+                if result and result["decision"] == "remind":  # the reminder puts the rule in context
+                    ledger = self._ledger()
+                    key = f"{result['item']['id']}@{result['item']['rev']}"
+                    if key not in ledger.setdefault("injected", []):
+                        ledger["injected"].append(key)
+                    ledger.setdefault("seen", {})[result["item"]["id"]] = result["item"]["rev"]
+                    self._save_ledger(ledger)
+        return result
+
+    def enforce(self, item_id: str) -> Dict[str, Any]:
+        """The user asked for a guarded rule to block from now on (this also confirms an observed one)."""
+        try:
+            item = domain.find_item(load_knowledge(self.paths)["items"], item_id)
+        except StoreCorrupt as e:
+            return {"result": "error", "reason": str(e)}
+        if item is None or item["status"] != "active":
+            return {"result": "rejected", "reason": f"{item_id} is not an active item"}
+        if not item.get("guard"):
+            return {"result": "rejected", "reason": f"{item_id} has no guard: record it again with \"guard\" "
+                    "({\"commands\": [...]} or {\"paths\": [...]}) and \"block\": true"}
+
+        def apply(it: Dict[str, Any], today: str) -> None:
+            it["enforcement"] = "block"
+            if it["source"]["speaker"] == "observed":
+                it["confirmed"] = today
+            it["rev"] += 1
+            it["revisions"].append({"rev": it["rev"], "date": today, "change": "blocking at the user's request"})
+        self._set_status(item_id, ("active",), apply)
+        return {"result": "enforced", "item": item_id}
+
     def _deliver(self, wanted: Callable[[Dict[str, Any]], bool]) -> List[Dict[str, Any]]:
         """Active items selected by `wanted` that are not in context yet; marks them delivered.
 
@@ -726,9 +827,13 @@ class Precedent:
             return bool(tasks) and task_matches(tasks, prompt)
         return self._deliver(wanted)
 
-    def deliver_for_command(self, command: str) -> List[Dict[str, Any]]:
-        return self._deliver(lambda i: bool((i.get("scope") or {}).get("commands"))
-                             and command_matches(i["scope"]["commands"], command))
+    def deliver_for_command(self, command: str, cwd: Any = None) -> List[Dict[str, Any]]:
+        act = enforce.action("Bash", {"command": command}, cwd, self.root)
+
+        def wanted(i: Dict[str, Any]) -> bool:
+            patterns = (i.get("scope") or {}).get("commands")
+            return bool(patterns) and (command_matches(patterns, command) or enforce.command_matches(patterns, act, self.root))
+        return self._deliver(wanted)
 
     def reset_delivery(self) -> None:
         """After compaction the context no longer holds what was delivered, so deliver again."""

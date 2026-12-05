@@ -14,7 +14,8 @@ USAGE = """usage: precedent <command>
   forget <k-id>     retire an item at the user's request
   undo [k-id]       revert Precedent's last change (or the one about k-id)
   end <k-id>        end a temporary rule because its condition is met
-  confirm <k-id>    keep a rule that needs review, as written
+  confirm <k-id>    keep a rule that needs review, as written (or confirm an observed lesson)
+  enforce <k-id>    block actions that break a guarded rule from now on (only when the user asks)
   reconcile [--force]  regenerate .claude/rules/precedent/ from the store
   repair            restore .precedent/knowledge.json from the last good copy
   hook <event>      (used by Claude Code hooks)"""
@@ -45,11 +46,11 @@ def main(argv: List[str]) -> int:
         result = app.forget(args[0])
         print(json.dumps(result))
         return 0 if result["result"] == "retired" else 1
-    if cmd in ("end", "confirm"):
+    if cmd in ("end", "confirm", "enforce"):
         if len(args) != 1 or not ITEM_ID.match(args[0]):
             print(json.dumps({"result": "rejected", "reason": f"usage: precedent {cmd} <k-id>"}))
             return 2
-        result = app.end(args[0]) if cmd == "end" else app.confirm(args[0])
+        result = {"end": app.end, "confirm": app.confirm, "enforce": app.enforce}[cmd](args[0])
         print(json.dumps(result))
         return 0 if result["result"] != "rejected" else 1
     if cmd == "undo":

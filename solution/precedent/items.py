@@ -151,8 +151,10 @@ def validate_conditions(raw: Any) -> List[Dict[str, str]]:
 def validate_guard(raw: Any) -> Optional[Dict[str, Any]]:
     if raw is None:
         return None
-    if not isinstance(raw, dict) or set(raw) - {"paths", "commands", "alternative"}:
-        raise Invalid("guard", "must be an object with only paths, commands, alternative")
+    if not isinstance(raw, dict) or set(raw) - {"paths", "commands", "alternative", "block"}:
+        raise Invalid("guard", "must be an object with only paths, commands, alternative, block")
+    if not isinstance(raw.get("block", False), bool):
+        raise Invalid("guard.block", "must be true or false")
     paths = [_path_glob(p, "guard.paths") for p in _str_list(raw.get("paths"), "guard.paths", 10, 120, GLOB)]
     commands = _str_list(raw.get("commands"), "guard.commands", 10, 80)
     if not paths and not commands:
@@ -160,7 +162,16 @@ def validate_guard(raw: Any) -> Optional[Dict[str, Any]]:
     guard: Dict[str, Any] = {"paths": paths, "commands": commands}
     if raw.get("alternative"):
         guard["alternative"] = _text(raw["alternative"], "guard.alternative", 3, 200)
+    if raw.get("block"):
+        guard["block"] = True
     return guard
+
+
+def _checked_guard(raw: Any, speaker: str) -> Dict[str, Any]:
+    guard = validate_guard(raw)
+    if guard and guard.get("block") and speaker == "observed":
+        raise Invalid("guard.block", "only a rule the user stated can block at once; an observed lesson stays advisory")
+    return {"guard": guard}
 
 
 def validate_record(raw: Any) -> Dict[str, Any]:
@@ -204,9 +215,9 @@ def validate_record(raw: Any) -> Dict[str, Any]:
         "rationale": rationale,
         "speaker": speaker,
         "scope": validate_scope(raw.get("scope")),
+        **_checked_guard(raw.get("guard"), speaker),
         "conditions": validate_conditions(raw.get("conditions")),
         "targets": [_path_glob(t, "targets") if "/" in t else t for t in _str_list(raw.get("targets"), "targets", 10, 120)],
-        "guard": validate_guard(raw.get("guard")),
         "cue": cue,
         "resolution": {"supersedes": supersedes, "narrows": narrows, "new": new},
     }
@@ -316,6 +327,8 @@ def build_item(record: Dict[str, Any], item_id: str, today: str, commit: Optiona
     evidence: Dict[str, Any] = {"how": "stated in conversation" if record["speaker"] != "observed" else "observed"}
     if commit:
         evidence["commit"] = commit
+    guard = {k: v for k, v in record["guard"].items() if k != "block"} if record["guard"] else None
+    block = bool((record["guard"] or {}).get("block"))
     item = {
         "id": item_id,
         "kind": record["kind"],
@@ -326,11 +339,11 @@ def build_item(record: Dict[str, Any], item_id: str, today: str, commit: Optiona
         "conditions": record["conditions"],
         "targets": record["targets"],
         "evidence": evidence,
-        "guard": record["guard"],
-        "enforcement": "remind" if record["guard"] else None,
+        "guard": guard,
+        "enforcement": ("block" if block else "remind") if guard else None,
         "status": "active",
         "rev": 1,
-        "revisions": [{"rev": 1, "date": today, "change": "created"}],
+        "revisions": [{"rev": 1, "date": today, "change": "created" + (", blocking at the user's request" if block else "")}],
     }
     if record["resolution"]["supersedes"]:
         item["supersedes"] = list(record["resolution"]["supersedes"])

@@ -33,7 +33,17 @@ def projectable(item: Dict[str, Any]) -> bool:
         return False
     # Path-scoped items load natively (even if they also have task triggers); task- or
     # command-only items are delivered by hooks so they never load out of scope.
-    return bool(scope.get("paths")) or not (scope.get("tasks") or scope.get("commands"))
+    return bool(projection_paths(item)) or not (scope.get("tasks") or scope.get("commands"))
+
+
+def projection_paths(item: Dict[str, Any]) -> List[str]:
+    """Where an item loads: its scope paths, or for an unscoped rule that guards files, those files."""
+    scope = item.get("scope") or {}
+    if scope.get("paths"):
+        return sorted(scope["paths"])
+    if not (scope.get("tasks") or scope.get("commands")):
+        return sorted((item.get("guard") or {}).get("paths") or [])
+    return []
 
 
 def who(source: Dict[str, Any]) -> str:
@@ -63,6 +73,8 @@ def line(item: Dict[str, Any]) -> str:
     ends = [until(c) for c in item.get("conditions") or []]
     if ends:
         text += " Applies until " + " or ".join(ends) + "."
+    if item.get("enforcement") == "block" and (item["source"]["speaker"] != "observed" or item.get("confirmed")):
+        text += " Precedent blocks actions that break it."
     text += f" _({who(item['source'])}, {item['source']['date']}; {item['id']})_"
     return text
 
@@ -106,7 +118,7 @@ def render(items: List[Dict[str, Any]], md_present: Optional[set] = None) -> Dic
         if parent is not None and projectable(parent):
             exceptions.setdefault(parent["id"], []).append(item)
             continue
-        paths = sorted((item.get("scope") or {}).get("paths", []))
+        paths = projection_paths(item)
         name = "global.md" if not paths else slug(paths) + ".md"
         groups.setdefault(name, {"paths": paths, "items": []})["items"].append(item)
     files = {}

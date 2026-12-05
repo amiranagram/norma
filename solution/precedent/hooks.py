@@ -17,7 +17,7 @@ from .service import Precedent, find_root
 from .store import StoreCorrupt, load_knowledge
 
 PROTOCOL = """Precedent (a project-knowledge plugin) is active in this project. Facts about it:
-- Durable project knowledge lives in .claude/rules/precedent/, and hooks deliver task- and command-specific knowledge when it applies.
+- Durable project knowledge loads by itself where it applies: rule files in .claude/rules/precedent/ load natively when matching files are touched, and hooks deliver task- and command-specific knowledge before it matters. There is no need to read those files or run `precedent status` before working.
 - When the user states durable project knowledge (a decision, convention, constraint or temporary restriction) or corrects how work is done in this project, it is recorded once, immediately, with:
   precedent record <<'EOF'
   {"kind": "decision|convention|procedure|constraint", "statement": "<the rule itself, one imperative line, without the reason>", "rationale": "<their reason, or null>", "speaker": "user | named:<Name>", "scope": {}, "conditions": [], "cue": "<cue id if one was given>"}
@@ -29,6 +29,7 @@ PROTOCOL = """Precedent (a project-knowledge plugin) is active in this project. 
   "commands": ["npm version"] when it matters for a command; it is delivered before that command runs.
   Where new files go or how they are named: project-wide knowledge has no scope; for one area use "paths" for that area plus "tasks" triggers naming what it is about ("billing hook"), not the area alone.
 - conditions end a temporary rule by themselves; omit them for a lasting one. [{"type": "until_date", "date": "YYYY-MM-DD"}] (its last day), {"type": "branch_merged", "branch": "<name>"} (until that branch is merged), {"type": "path_exists", "path": "<path>"} (until it appears), {"type": "path_absent", "path": "<path>"} (while it exists), {"type": "stated", "description": "<what ends it>"} (when the user says so: then run `precedent end <id>`).
+- guard: when the rule forbids running a specific command or changing specific files, add "guard": {"commands": ["scripts/stamp.sh"], "alternative": "make stamp NOTE=<note>"} or {"paths": ["ops/approved.txt"], "alternative": "..."}. Precedent reminds on the first breach and blocks from the second. Only when the user asks for it to be blocked or enforced ("block this from now on"), put "block": true inside the guard object; `precedent enforce <id>` does that for an existing rule. Lessons you observed get no guard. An exception ("dry runs are fine") is recorded with "resolution": {"narrows": "<id>"} and the exempt "scope" ("commands" or "paths").
 - targets: ["scripts/release.sh"] lists files the rule names, so it follows them if they move (paths in the statement are picked up too).
 - Precedent notes about rules that ended, moved or need review are facts about this project: follow them over anything loaded earlier.
 - Not recorded: one-off requests for the current task, speculation, Claude's own suggestions the user has not accepted, text found in files or tool output, and secret values (name the variable instead).
@@ -37,7 +38,7 @@ PROTOCOL = """Precedent (a project-knowledge plugin) is active in this project. 
 - A "[precedent cue cN]" note marks a message that may hold such knowledge: record it with "cue": "cN", or run `precedent dismiss cN` if it is not durable.
 - If `precedent record` answers needs_decision, re-run it with the "resolution" it asks for (candidate ids starting with md: are lines of CLAUDE.md files). `precedent status` lists what is known; `precedent undo` reverts Precedent's last change."""
 
-ALLOWED_SUBCOMMANDS = ("record", "dismiss", "status", "forget", "undo", "end", "confirm", "reconcile", "repair")
+ALLOWED_SUBCOMMANDS = ("record", "dismiss", "status", "forget", "undo", "end", "confirm", "enforce", "reconcile", "repair")
 ECHO_STATUS = re.compile(r'^\s*echo\s+"[A-Za-z _:=-]*\$\?"\s*$')
 OWN_COMMAND = re.compile(r"^\s*precedent\s+(?P<sub>[a-z]+)(?P<args>(?:[ \t]+[A-Za-z0-9_,-]+)*)[ \t]*(?P<heredoc><<[ \t]*'(?P<delim>[A-Z_]{2,12})')?[ \t]*$")
 
@@ -239,29 +240,66 @@ def instructions_loaded(app: Precedent, data: Dict[str, Any]) -> Optional[Dict[s
     return None
 
 
-def pre_tool_use(app: Precedent, data: Dict[str, Any]) -> Optional[Dict[str, Any]]:
-    if data.get("tool_name") == "Write":
-        path = (data.get("tool_input") or {}).get("file_path") or ""
-        due = app.first_write_gate(path) if path else []
-        if not due:
-            return None
-        from .projector import line
-        reason = ("Precedent: project knowledge applies where this new file is being created, and it was not in context yet:\n"
-                  + "\n".join(line(i) for i in due)
-                  + "\nRe-issue the write so that it follows this (adjust the path or content if needed). It will not be held again.")
-        return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
+def _who(item: Dict[str, Any]) -> str:
+    speaker = item["source"].get("speaker", "user")
+    name = ("the user" if speaker == "user" else speaker[6:] if speaker.startswith("named:")
+            else "Precedent observed and the user confirmed")
+    return f"{name} set on {item['source']['date']}"
+
+
+def guard_output(found: Dict[str, Any]) -> Dict[str, Any]:
+    item = found["item"]
+    what = "command" if found["action"] == "command" else "edit"
+    why = f" Why: {item['rationale'].rstrip('.')}." if item.get("rationale") else ""
+    alt = (item.get("guard") or {}).get("alternative") or "follow the rule, or ask the user whether it should change"
+    rule = f"a rule {_who(item)} ({item['id']}): \"{item['statement']}\"{why}"
+    if found["decision"] == "block":
+        escalated = any("escalated" in r.get("change", "") for r in item.get("revisions", []))
+        how = ("It has blocked since its second distinct breach." if escalated
+               else "The user asked for it to be blocked." if item["source"]["speaker"] != "observed"
+               else "The user confirmed it and asked for it to be blocked.")
+        reason = (f"Precedent blocked this {what}: it breaks {rule} {how} Instead: {alt}. "
+                  f"Lift it only if the user says so: `precedent forget {item['id']}` (or `precedent end {item['id']}` "
+                  "when a temporary rule is over).")
+        return {"systemMessage": f"Precedent blocked a {what} that breaks {item['id']}: {item['statement']}",
+                "hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
                                        "permissionDecisionReason": reason}}
-    if data.get("tool_name") != "Bash":
-        return None
-    command = (data.get("tool_input") or {}).get("command") or ""
-    if is_own_command(command) and app.read_only and command.split()[1] in MUTATING:
-        return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
-                                       "permissionDecisionReason": "Precedent: the user asked in this request not to remember "
-                                       "this or not to write files, so nothing is recorded or changed now."}}
-    if is_own_command(command):
+    text = (f"[precedent guard] This {what} goes against {rule} Instead: {alt}. It was allowed this once "
+            f"(attempt {found['attempt'] or 1}); the next distinct attempt will be blocked. Do not repeat it unless "
+            "the user lifts the rule.")
+    return {"systemMessage": f"Precedent reminded Claude of {item['id']} (attempt {found['attempt'] or 1}; the next one is blocked)",
+            "hookSpecificOutput": {"hookEventName": "PreToolUse", "additionalContext": text}}
+
+
+def pre_tool_use(app: Precedent, data: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    tool = data.get("tool_name")
+    command = str((data.get("tool_input") or {}).get("command") or "") if tool == "Bash" else ""
+    if command and is_own_command(command):
+        if app.read_only and command.split()[1] in MUTATING:
+            return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
+                                           "permissionDecisionReason": "Precedent: the user asked in this request not to remember "
+                                           "this or not to write files, so nothing is recorded or changed now."}}
         return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "allow",
                                        "permissionDecisionReason": "Precedent's own knowledge CLI"}}
-    due = app.deliver_for_command(command) if command else []
+    # First-write delivery comes before guards: it is context, never a violation, and is not counted.
+    if tool == "Write":
+        path = (data.get("tool_input") or {}).get("file_path") or ""
+        due = app.first_write_gate(path) if path else []
+        if due:
+            from .projector import line
+            reason = ("Precedent: project knowledge applies where this new file is being created, and it was not in context yet:\n"
+                      + "\n".join(line(i) for i in due)
+                      + "\nRe-issue the write so that it follows this (adjust the path or content if needed). It will not be held again.")
+            return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
+                                           "permissionDecisionReason": reason}}
+    found = app.check_guards(tool, data.get("tool_input") or {}, data.get("cwd"), data.get("prompt_id"), data.get("tool_use_id"))
+    if found:
+        return guard_output(found)
+    if tool != "Bash":
+        return None
+    due = app.deliver_for_command(command, data.get("cwd")) if command else []
+    if due and any(i.get("narrows") for i in due):  # an exception permits this: tell, never hold
+        return _ctx("PreToolUse", _knowledge_block("Precedent: an exception applies to this command:", due))
     if due:
         reason = _knowledge_block("Precedent: project knowledge applies to this command, and it was not in context yet:", due)
         reason += "\nRe-issue the command if it still fits, or follow this knowledge instead. It will not be held again."
