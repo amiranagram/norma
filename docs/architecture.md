@@ -91,8 +91,8 @@ solution/
 | `InstructionsLoaded` | sync, cheap | Mark which projection files loaded (the delivery ledger), so we never inject what Claude Code already delivered. | none |
 | `UserPromptSubmit` | sync | 1. Prompt-cue detection (lexical: decision, correction, temporary or "remember" wording).<br>2. Task-scope match against item trigger words.<br>3. Record cues in the session ledger. Never persist the prompt. | `additionalContext`: task items not yet delivered, plus a one-line cue hint when a cue fired |
 | `PreToolUse` (`Bash\|Edit\|Write\|MultiEdit\|NotebookEdit`) | sync | 1. Our own CLI → `allow`, so the user sees no permission prompt.<br>2. Normalise the **Action**.<br>3. Evaluate **Guards**: a 1st distinct violation gets a reminder (`additionalContext`, allowed); a 2nd, or an escalated guard, is `deny` with the rule, why, who/when and the alternative.<br>4. Operation-scope injection.<br>5. **First-touch gate:** a Write to a new file under an active path-scoped item whose projection hasn't loaded yet → `deny` once with the rule; Claude retries knowing it (spike S4). | `permissionDecision`, `additionalContext` |
-| `PostToolUseFailure` | sync, cheap | Classify the failure: transient, interrupt, or self-inflicted → ignore. Otherwise put the normalised command, exit code and error class into the session journal (guarded; never the output). | none |
-| `PostToolUse` (`Bash`) | sync, cheap | Pair a success with a pending **Failure** of the same goal family → a **Lesson** cue. After git-changing commands (`merge`, `pull`, `checkout`, `rebase`), re-check **Conditions**. | `additionalContext`: the lesson cue, or "rule X ended" |
+| `PostToolUseFailure` | sync, cheap | Ignore interrupts, Precedent's own commands and inspection commands (`cat`, `ls`, `git` …). Otherwise journal the task step (leading `cd` plus the command carrying the task, made relative; replaced by a placeholder if it holds a secret), its goal words, area words and exit code in the session ledger, merging repeats. Never the output. `cmd; echo "exit=$?"` is unmasked in `PostToolUse` the same way. | none |
+| `PostToolUse` (`Bash`) | sync, cheap | A success whose exit status is the task step's own (not piped or `;`-chained): the same command → transient, the failure is dropped and nothing is learned; a different command with an overlapping goal and a compatible area → a **Lesson** cue, once. After git-changing commands (`merge`, `pull`, `checkout`, `rebase`), re-check **Conditions**. | `additionalContext`: the lesson cue, or "rule X ended" |
 | `Stop` | sync | Safety net: if cues from this turn are still unresolved and `stop_hook_active` is false → one `additionalContext` nudge. Claude records synchronously before the session can end (spike S6). | `additionalContext` (at most once per turn) |
 | `SessionEnd` | — | Not used for anything important (1.5 s budget; plugin timeouts don't raise it). | — |
 
@@ -118,7 +118,8 @@ solution/
 5. **Lesson extraction:**
    - The pairing is deterministic: same goal family (package-manager script, build/test/lint verb, or the same executable), within the same session.
    - The wording comes from Claude, who sees both commands and their output in context.
-   - Transient classes (network, DNS, rate limit, timeout, interrupt) and failures right after Claude's own edits are filtered before cueing.
+   - Transient failures are recognised by outcome, not by error text (which is never kept): the same command later succeeding means a retry fixed it, so nothing is cued. Interrupts are ignored. Failures with no verified recovery stay in the session ledger (at most 20, pruned with it) and never become knowledge.
+   - The cue asks Claude to record a cause only when the failure output itself showed it; the CLI attaches the failed/worked pair as evidence.
 6. **Recursion and cost:**
    - No side-model calls in the MVP.
    - Where one is needed later (E3 replay), the child runs as `claude -p --settings '{"disableAllHooks":true}'` with `PRECEDENT_CHILD=1`, and every hook exits at once when that variable is set. Both guards were verified (S7).

@@ -1,6 +1,6 @@
 # Precedent
 
-A Claude Code plugin that gives Claude a project memory it can trust. While you work, Precedent records the decisions and conventions you state in passing, with who said them, when and why. It brings each one back only where it applies, replaces outdated lines in `CLAUDE.md` instead of piling on contradicting ones, and retires rules when their condition is met or the code they name has moved.
+A Claude Code plugin that gives Claude a project memory it can trust. While you work, Precedent records the decisions and conventions you state in passing, with who said them, when and why, and the working procedure when a command fails and another one fixes it. It brings each one back only where it applies, replaces outdated lines in `CLAUDE.md` instead of piling on contradicting ones, and retires rules when their condition is met or the code they name has moved.
 
 ## Install
 
@@ -19,10 +19,11 @@ A Claude Code plugin that gives Claude a project memory it can trust. While you 
 | Remember what was agreed, and why | When you state a decision, convention, constraint or temporary restriction, Claude records it with `precedent record`: the statement, the reason, who said it (`user`, or the person you name, such as "Sara decided…") and the date. A hook flags messages that look like such knowledge, and Claude is reminded once if it neither records nor dismisses them. |
 | Apply a rule only where it belongs | Rules scoped to paths become `.claude/rules/precedent/*.md` files with `paths:` frontmatter, which Claude Code loads natively when those files are touched. Before Claude creates a new file in such an area, the rule is delivered once. Task rules (triggers, aliases, exclusions such as "release" but not "release notes") are injected when a matching request arrives. Command rules are delivered before a matching command runs. An area rule ("billing hooks go in `packages/billing/src/hooks/`") reaches a request that names both its area and its subject, and nothing else. |
 | Keep the instructions clean | Before adding a rule, Precedent compares it with existing rules and with the lines people wrote in `CLAUDE.md` files. A replacement rewrites the outdated line in place. An exception keeps the broader line and adds a scoped exception. Similar wording never becomes a duplicate. `precedent undo` reverts a change line by line and keeps unrelated edits made since. |
-| Know when a rule stops applying | Temporary rules end on their own: after a date, when a branch is merged, when a path appears or disappears, or when you say so. Claude is told once that a rule ended, even mid-session. Deleting an unmerged branch does not end the rule. When a file a rule names is moved, the reference is updated if the move is certain (git rename or identical content). If the move is ambiguous or the file is gone, the rule goes to review and is not applied until you confirm it. A rule forbidding a file stays while that file is absent. |
+| Learn from a failure and its fix | When a command fails and a different command then succeeds for the same task in the same part of the project (even with other work in between), Claude is asked once to judge it and, if it is how the project works, records the working procedure with `"speaker": "observed"`. The failed and working command lines are kept as evidence; the failure output never is. A cause is recorded only when the failure output showed it. The same command succeeding on retry is treated as transient and teaches nothing; failures with no verified fix stay as session-local metadata and never become rules. A command line that contains a secret is replaced by a placeholder. |
+| Know when a rule stops applying | Temporary rules end on their own: after a date, when a branch is merged, when a path appears or disappears, or when you say so. Every session that had the rule in context is told once that it ended or changed, whichever session caused it; sessions that never saw it are not told. Undo will not bring back a rule whose end condition still holds. Deleting an unmerged branch does not end the rule. When a file a rule names is moved, the reference is updated if the move is certain (git rename or identical content). If the move is ambiguous or the file is gone, the rule goes to review and is not applied until you confirm it. A rule forbidding a file stays while that file is absent. |
 | Never keep a secret | Every byte Precedent writes is checked first against the values in your `.env*` files, secret-named environment variables and known token formats. A match is refused before anything reaches disk, and the error names the field, never the value. At each session start, a sweep removes anything that has since become a known secret from every copy Precedent controls. |
 
-Not built yet: learning from failures, and blocking a rule after repeated violations. Both are planned.
+Not built yet: blocking a rule after repeated violations. It is planned.
 
 Useful commands, which Claude runs for you as well: `precedent status`, `precedent undo [id]`, `precedent forget <id>`, `precedent end <id>`, `precedent confirm <id>`, `precedent reconcile [--force]`, `precedent repair`.
 
@@ -33,7 +34,7 @@ Useful commands, which Claude runs for you as well: `precedent status`, `precede
 | `.precedent/knowledge.json` | yes, if you commit it | The canonical store: each rule's statement, reason, who said it and when, scope, conditions, watched files (path plus a short content hash), status and revision history. It holds only references to evidence, never raw text. |
 | `.claude/rules/precedent/*.md` | yes, if you commit it | Generated from the store. Each file carries a hash header, so hand edits are detected and kept, never overwritten. |
 | `CLAUDE.md` (any level) | yours | Changed only when a rule explicitly replaces one of its lines: one line, in place. Code blocks, comments and tag blocks such as `<work-log>` are never touched. |
-| `.precedent/local/` | no (its own `.gitignore`) | A lock, the last good copy of the store, per-session ledgers (cue ids and which rules were delivered, never prompt text), and the undo log. Session ledgers are pruned after 7 days. |
+| `.precedent/local/` | no (its own `.gitignore`) | A lock, the last good copy of the store, per-session ledgers (cue ids, which rule revisions are in the session's context, and failed task commands with exit codes awaiting a fix; never prompt text or command output), and the undo log. Session ledgers are pruned after 7 days. |
 
 Nothing else is written. Prompts, transcripts, command output and secret values are never stored.
 
@@ -43,7 +44,7 @@ None. Precedent makes no network requests and no model calls of its own: the Cla
 
 ## How it works
 
-Hooks (`SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `InstructionsLoaded` and `Stop`) call the `precedent` command in `solution/bin`. Every hook fails open, so Precedent can never block your work by crashing. Design notes are in `docs/architecture.md` and decisions in `docs/adr/`.
+Hooks (`SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `PostToolUseFailure`, `InstructionsLoaded` and `Stop`) call the `precedent` command in `solution/bin`. Every hook fails open, so Precedent can never block your work by crashing. Design notes are in `docs/architecture.md` and decisions in `docs/adr/`.
 
 ## Development
 
@@ -52,7 +53,7 @@ cd solution && python3 -m unittest discover -s tests      # unit and integration
 e2e/lifecycle.sh haiku                                     # end-to-end checks through ./try-plugin (real Claude)
 ```
 
-The other end-to-end checks are `e2e/cross-session.sh`, `task-recall.sh`, `command-recall.sh`, `area-placement.sh`, `claude-md.sh` and `sweep-check.sh`.
+The other end-to-end checks are `e2e/failure-lesson.sh`, `two-sessions.sh`, `cross-session.sh`, `task-recall.sh`, `command-recall.sh`, `area-placement.sh`, `claude-md.sh` and `sweep-check.sh`.
 
 ## License
 
