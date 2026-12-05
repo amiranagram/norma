@@ -12,7 +12,7 @@ from __future__ import annotations
 import hashlib
 import re
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 from .secrets import SecretGuard
 from .store import Paths, persist, remove
@@ -43,6 +43,8 @@ def who(source: Dict[str, Any]) -> str:
 
 def line(item: Dict[str, Any]) -> str:
     text = "- " + item["statement"]
+    if item.get("narrows_text"):
+        text = f"- Exception to \"{item['narrows_text']}\" ({item.get('narrows_file', 'CLAUDE.md')}): {item['statement']}"
     if item.get("rationale"):
         text += " Why: " + item["rationale"].rstrip(".") + "."
     text += f" _({who(item['source'])}, {item['source']['date']}; {item['id']})_"
@@ -54,8 +56,30 @@ def slug(paths: List[str]) -> str:
     return base + "-" + hashlib.sha1("|".join(paths).encode()).hexdigest()[:4]
 
 
-def render(items: List[Dict[str, Any]]) -> Dict[str, str]:
-    """Map of file name -> full content for the active projectable items."""
+def in_claude_md(root: Path, items: List[Dict[str, Any]]) -> set:
+    """Ids of active items whose CLAUDE.md line is present (those are not rendered into rule files)."""
+    from .instructions import managed_line_for
+    present = set()
+    for item in items:
+        proj = item.get("projection")
+        if item.get("status") == "active" and proj:
+            try:
+                text = (Path(root) / proj["file"]).read_text(encoding="utf-8")
+            except OSError:
+                continue
+            if managed_line_for(text, item["id"]):
+                present.add(item["id"])
+    return present
+
+
+def render(items: List[Dict[str, Any]], md_present: Optional[set] = None) -> Dict[str, str]:
+    """Map of file name -> full content for the active projectable items.
+
+    Items that live in a CLAUDE.md line (`md_present`) are skipped; if that line went missing
+    they fall back to a rule file, so knowledge is never silently lost.
+    """
+    md_present = md_present or set()
+    items = [i for i in items if i["id"] not in md_present]
     by_id = {i["id"]: i for i in items}
     groups: Dict[str, Dict[str, Any]] = {}
     exceptions: Dict[str, List[Dict[str, Any]]] = {}
@@ -91,10 +115,10 @@ def render(items: List[Dict[str, Any]]) -> Dict[str, str]:
     return files
 
 
-def files_by_item(items: List[Dict[str, Any]]) -> Dict[str, str]:
+def files_by_item(items: List[Dict[str, Any]], md_present: Optional[set] = None) -> Dict[str, str]:
     """Which projection file delivers each active item."""
     out = {}
-    for name, content in render(items).items():
+    for name, content in render(items, md_present).items():
         for item in items:
             if f"; {item['id']})_" in content:
                 out[item["id"]] = name
@@ -116,7 +140,7 @@ def inspect(path: Path) -> str:
 
 def reconcile(paths: Paths, items: List[Dict[str, Any]], guard: SecretGuard, force: bool = False) -> Dict[str, List[str]]:
     """Make .claude/rules/precedent/ match the store. Never overwrites hand edits unless forced."""
-    desired = render(items)
+    desired = render(items, in_claude_md(paths.root, items))
     report: Dict[str, List[str]] = {"written": [], "removed": [], "conflicts": []}
     existing = {p.name: p for p in paths.rules.glob("*.md")} if paths.rules.is_dir() else {}
     for name, content in desired.items():

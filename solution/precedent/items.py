@@ -18,6 +18,8 @@ RESOLUTION_FIELDS = {"supersedes", "narrows", "new"}
 SPEAKER = re.compile(r"^(user|observed|named:[A-Za-z][A-Za-z .'-]{0,39})$")
 DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 ITEM_ID = re.compile(r"^k-[0-9a-f]{6,12}$")
+MD_REF = re.compile(r"^md:[A-Za-z0-9_./ -]{1,200}#[0-9a-f]{8}$")
+REF = re.compile(ITEM_ID.pattern[:-1] + "|" + MD_REF.pattern[1:])
 CUE_ID = re.compile(r"^c[0-9]{1,4}$")
 CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f]")
 MARKUP = re.compile(r"<!--|-->|^\s*#|^\s*---")
@@ -174,10 +176,12 @@ def validate_record(raw: Any) -> Dict[str, Any]:
     resolution = raw.get("resolution") or {}
     if not isinstance(resolution, dict) or set(resolution) - RESOLUTION_FIELDS:
         raise Invalid("resolution", "must be an object with only supersedes, narrows, new")
-    supersedes = _str_list(resolution.get("supersedes"), "resolution.supersedes", 5, 20, ITEM_ID)
+    supersedes = _str_list(resolution.get("supersedes"), "resolution.supersedes", 5, 220, REF)
+    if sum(1 for r in supersedes if r.startswith("md:")) > 1:
+        raise Invalid("resolution.supersedes", "can replace at most one CLAUDE.md line at a time")
     narrows = resolution.get("narrows")
-    if narrows is not None and (not isinstance(narrows, str) or not ITEM_ID.match(narrows)):
-        raise Invalid("resolution.narrows", "must be an item id")
+    if narrows is not None and (not isinstance(narrows, str) or not REF.match(narrows)):
+        raise Invalid("resolution.narrows", "must be an item id or a md: line id")
     new = resolution.get("new", False)
     if not isinstance(new, bool):
         raise Invalid("resolution.new", "must be true or false")
@@ -249,26 +253,30 @@ def find_item(items: List[Dict[str, Any]], item_id: str) -> Optional[Dict[str, A
     return None
 
 
-def consolidation(record: Dict[str, Any], items: List[Dict[str, Any]]) -> Dict[str, Any]:
-    """Decide what a record means against the current knowledge.
+def consolidation(record: Dict[str, Any], items: List[Dict[str, Any]],
+                  lines: Optional[List[Dict[str, Any]]] = None) -> Dict[str, Any]:
+    """Decide what a record means against current knowledge and human-written instruction lines.
 
-    Returns {"action": "duplicate", "item": id} | {"action": "needs_decision", "candidates": [...]}
-    | {"action": "add"} | raises Invalid for impossible resolutions.
+    `lines` are CLAUDE.md lines as pseudo-items (id "md:<file>#<hash>"). Returns
+    {"action": "duplicate", "item": id} | {"action": "needs_decision", "candidates": [...]}
+    | {"action": "add"}; raises Invalid for impossible resolutions.
     """
+    pool = list(items) + list(lines or [])
     res = record["resolution"]
     for sid in res["supersedes"]:
-        target = find_item(items, sid)
+        target = find_item(pool, sid)
         if target is None or target["status"] != "active":
-            raise Invalid("resolution.supersedes", f"{sid} is not an active item")
+            raise Invalid("resolution.supersedes", f"{sid} is not an active item or a current CLAUDE.md line "
+                          "(the file may have changed: re-run without resolution to see current candidates)")
     if res["narrows"]:
-        parent = find_item(items, res["narrows"])
+        parent = find_item(pool, res["narrows"])
         if parent is None or parent["status"] != "active":
-            raise Invalid("resolution.narrows", f"{res['narrows']} is not an active item")
+            raise Invalid("resolution.narrows", f"{res['narrows']} is not an active item or a current CLAUDE.md line")
         if not record["scope"]:
             raise Invalid("scope", "an exception needs a narrower scope than its parent")
     explicit = bool(res["supersedes"] or res["narrows"] or res["new"])
     scored = []
-    for item in active(items):
+    for item in active(pool):
         if item["id"] in res["supersedes"] or item["id"] == res["narrows"]:
             continue
         sim = similarity(record["statement"], item["statement"])
@@ -278,8 +286,13 @@ def consolidation(record: Dict[str, Any], items: List[Dict[str, Any]]) -> Dict[s
             scored.append((sim, item))
     if scored and not explicit:
         scored.sort(key=lambda x: -x[0])
-        return {"action": "needs_decision",
-                "candidates": [{"id": i["id"], "statement": i["statement"], "scope": i["scope"]} for _, i in scored[:5]]}
+        cands = []
+        for _, i in scored[:5]:
+            c = {"id": i["id"], "statement": i["statement"], "scope": i["scope"]}
+            if i["id"].startswith("md:"):
+                c["where"] = f"{i['file']} line {i['lineno']} (written by a person)"
+            cands.append(c)
+        return {"action": "needs_decision", "candidates": cands}
     return {"action": "add"}
 
 
@@ -319,18 +332,48 @@ def retire(item: Dict[str, Any], reason: str, today: str, by: Optional[str] = No
     item["revisions"].append({"rev": item["rev"], "date": today, "change": "retired: " + reason})
 
 
+def restore(item: Dict[str, Any], today: str) -> None:
+    item["status"] = "active"
+    item.pop("status_reason", None)
+    item.pop("superseded_by", None)
+    item["rev"] += 1
+    item["revisions"].append({"rev": item["rev"], "date": today, "change": "restored by undo"})
+
+
 def apply_record(record: Dict[str, Any], items: List[Dict[str, Any]], today: str, now_iso: str,
-                 commit: Optional[str]) -> Tuple[Dict[str, Any], List[Dict[str, Any]]]:
-    """Return (result, new_items). Does not mutate `items`."""
+                 commit: Optional[str], lines: Optional[List[Dict[str, Any]]] = None
+                 ) -> Tuple[Dict[str, Any], List[Dict[str, Any]]]:
+    """Return (result, new_items). Does not mutate `items`.
+
+    For an added item the result may carry "md_line" (a CLAUDE.md line it replaces) and
+    "takeover" (an item whose CLAUDE.md line it takes over); the caller performs those edits.
+    """
     import copy
 
     items = copy.deepcopy(items)
-    decision = consolidation(record, items)
+    lines = lines or []
+    decision = consolidation(record, items, lines)
     if decision["action"] != "add":
         return decision, items
     item_id = new_item_id(record["statement"], now_iso, {i["id"] for i in items})
     item = build_item(record, item_id, today, commit)
+    result: Dict[str, Any] = {"action": "added", "item": item_id, "superseded": []}
     for sid in record["resolution"]["supersedes"]:
-        retire(find_item(items, sid), "superseded", today, by=item_id)
+        if sid.startswith("md:"):
+            result["md_line"] = find_item(lines, sid)
+        else:
+            old = find_item(items, sid)
+            retire(old, "superseded", today, by=item_id)
+            if old.get("projection"):
+                result["takeover"] = old["id"]
+                item["projection"] = dict(old["projection"])
+        result["superseded"].append(sid)
+    narrows = record["resolution"]["narrows"]
+    if narrows and narrows.startswith("md:"):
+        parent = find_item(lines, narrows)
+        item["narrows_text"] = parent["statement"]
+        item["narrows_file"] = parent["file"]
+    if result.get("md_line"):
+        item["projection"] = {"file": result["md_line"]["file"]}
     items.append(item)
-    return {"action": "added", "item": item_id, "superseded": record["resolution"]["supersedes"]}, items
+    return result, items

@@ -10,6 +10,7 @@ USAGE = """usage: precedent <command>
   dismiss <cN>...   mark cue(s) as not durable
   status            list what Precedent knows
   forget <k-id>     retire an item at the user's request
+  undo [k-id]       revert Precedent's last change (or the one about k-id)
   reconcile [--force]  regenerate .claude/rules/precedent/ from the store
   repair            restore .precedent/knowledge.json from the last good copy
   hook <event>      (used by Claude Code hooks)"""
@@ -40,6 +41,10 @@ def main(argv: List[str]) -> int:
         result = app.forget(args[0])
         print(json.dumps(result))
         return 0 if result["result"] == "retired" else 1
+    if cmd == "undo":
+        result = app.undo(args[0] if args else None)
+        print(json.dumps(result))
+        return 0 if result["result"] == "undone" else 1
     if cmd == "reconcile":
         print(json.dumps(app.reconcile(force="--force" in args)))
         return 0

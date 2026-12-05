@@ -14,6 +14,7 @@ import time
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
+from . import instructions
 from . import items as domain
 from . import projector
 from .scope import area_mentioned, area_words, command_matches, matches_any, task_matches
@@ -86,17 +87,31 @@ class Precedent:
         except domain.Invalid as e:
             return {"result": "rejected", "field": e.field, "reason": e.message}
         now = self.now()
+        today = now.date().isoformat()
         try:
             with locked(self.paths, self.guard):
                 data = load_knowledge(self.paths)
-                result, new_items = domain.apply_record(record, data["items"], now.date().isoformat(),
-                                                        now.isoformat(timespec="seconds"), git_head(self.root))
+                lines = instructions.candidate_lines(self.root)
+                result, new_items = domain.apply_record(record, data["items"], today,
+                                                        now.isoformat(timespec="seconds"), git_head(self.root), lines)
                 if result["action"] == "added":
+                    item = domain.find_item(new_items, result["item"])
+                    edit = self._plan_md_edit(result, item)
+                    # Undo data first (secret-checked), then the store, then the person's file.
+                    self._append_undo({"date": today, "added": item["id"],
+                                       "retired": [r for r in result["superseded"] if r.startswith("k-")],
+                                       "md": {k: edit[k] for k in ("file", "before", "after")} if edit else None})
                     data["items"] = new_items
                     save_knowledge(self.paths, data, self.guard)
+                    if edit:
+                        persist(self.root / edit["file"], edit["new_text"], self.guard, check=edit["after"])
+                        result["md_file"] = edit["file"]
                     projector.reconcile(self.paths, data["items"], self.guard)
                 if result["action"] in ("added", "duplicate") and record["cue"]:
                     self._set_cue_state(record["cue"], "resolved")
+        except instructions.LineChanged:
+            return {"result": "rejected", "field": "resolution",
+                    "reason": "that CLAUDE.md line changed since it was offered; nothing was changed. Re-run without resolution to see the current lines."}
         except domain.Invalid as e:
             return {"result": "rejected", "field": e.field, "reason": e.message}
         except SecretRejected as e:
@@ -104,6 +119,92 @@ class Precedent:
         except StoreCorrupt as e:
             return {"result": "error", "reason": str(e) + ". Nothing was changed; run `precedent repair` to restore the last good copy."}
         return self._describe(result, data["items"], record)
+
+    # ---- surgical CLAUDE.md edits and undo ----------------------------------------------------
+    def _plan_md_edit(self, result: Dict[str, Any], item: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+        new_line = projector.line(item)[2:]
+        if result.get("md_line"):
+            target = result["md_line"]
+            path = self.root / target["file"]
+            text = path.read_text(encoding="utf-8")
+            after = (target["prefix"] or "- ") + new_line
+            return {"file": target["file"], "before": target["raw"], "after": after,
+                    "new_text": instructions.replace_line(text, target["raw"], after)}
+        if result.get("takeover"):
+            rel = item["projection"]["file"]
+            text = (self.root / rel).read_text(encoding="utf-8")
+            before = instructions.managed_line_for(text, result["takeover"])
+            if before is None:
+                item.pop("projection", None)  # the old line is gone: fall back to a rule file
+                return None
+            m = instructions.PREFIX.match(before)
+            after = (m.group("prefix") if m else "- ") + new_line
+            return {"file": rel, "before": before, "after": after,
+                    "new_text": instructions.replace_line(text, before, after)}
+        return None
+
+    def _undo_entries(self) -> List[Dict[str, Any]]:
+        if not self.paths.undo.exists():
+            return []
+        out = []
+        for l in self.paths.undo.read_text(encoding="utf-8").splitlines():
+            try:
+                out.append(json.loads(l))
+            except ValueError:
+                continue
+        return out
+
+    def _append_undo(self, entry: Dict[str, Any]) -> int:
+        entries = self._undo_entries()
+        if "undo_of" not in entry:
+            entry = dict(entry, op=1 + max([e.get("op", 0) for e in entries] or [0]))
+        entries.append(entry)
+        persist(self.paths.undo, "".join(json.dumps(e, ensure_ascii=False) + "\n" for e in entries[-200:]), self.guard)
+        return entry.get("op", 0)
+
+    def undo(self, target: Optional[str] = None) -> Dict[str, Any]:
+        """Revert one Precedent change (the last one, or the one that added/retired `target`).
+
+        A CLAUDE.md edit is reverted line by line, so edits made to the file afterwards are kept;
+        if the line Precedent wrote was changed by hand, nothing is undone.
+        """
+        today = self.now().date().isoformat()
+        with locked(self.paths, self.guard):
+            entries = self._undo_entries()
+            done = {e["undo_of"] for e in entries if "undo_of" in e}
+            todo = [e for e in entries if "op" in e and e["op"] not in done
+                    and (target is None or target in [e.get("added")] + e.get("retired", []))]
+            if not todo:
+                return {"result": "rejected", "reason": "nothing to undo"}
+            entry = todo[-1]
+            md = entry.get("md")
+            new_text = None
+            if md:
+                path = self.root / md["file"]
+                text = path.read_text(encoding="utf-8")
+                try:
+                    if md["after"] is None:
+                        new_text = instructions.insert_after(text, md.get("anchor"), md["before"], md.get("following"))
+                    else:
+                        new_text = instructions.replace_line(text, md["after"], md["before"])
+                except instructions.LineChanged as e:
+                    return {"result": "rejected", "reason": f"cannot undo in {md['file']}: {e}; nothing was undone"}
+            data = load_knowledge(self.paths)
+            if entry.get("added"):
+                item = domain.find_item(data["items"], entry["added"])
+                if item and item["status"] == "active":
+                    domain.retire(item, "undone", today)
+            for rid in entry.get("retired", []):
+                item = domain.find_item(data["items"], rid)
+                if item and item["status"] == "retired":
+                    domain.restore(item, today)
+            self._append_undo({"undo_of": entry["op"], "date": today})
+            save_knowledge(self.paths, data, self.guard)
+            if md and new_text is not None:
+                persist(self.root / md["file"], new_text, self.guard, check=md["before"])
+            projector.reconcile(self.paths, data["items"], self.guard)
+        return {"result": "undone", "op": entry["op"], "item": entry.get("added"), "restored": entry.get("retired", []),
+                "file": md["file"] if md else None}
 
     def _field_with(self, raw: Any, text: str, prefix: str = "") -> str:
         if isinstance(raw, dict):
@@ -135,6 +236,8 @@ class Precedent:
         return out
 
     def where(self, item: Dict[str, Any]) -> str:
+        if item.get("projection") and item["id"] in projector.in_claude_md(self.root, [item]):
+            return item["projection"]["file"] + " (replaced the outdated line)"
         if projector.projectable(item):
             for name, content in projector.render([i for i in load_knowledge(self.paths)["items"]]).items():
                 if item["id"] in content:
@@ -156,8 +259,22 @@ class Precedent:
             item = domain.find_item(data["items"], item_id)
             if item is None or item["status"] != "active":
                 return {"result": "rejected", "reason": f"{item_id} is not an active item"}
+            md, new_text = None, None
+            if item.get("projection"):
+                rel = item["projection"]["file"]
+                text = (self.root / rel).read_text(encoding="utf-8")
+                raw = instructions.managed_line_for(text, item_id)
+                if raw is not None:
+                    lines = text.split("\n")
+                    idx = lines.index(raw)
+                    md = {"file": rel, "before": raw, "after": None, "anchor": lines[idx - 1] if idx > 0 else None,
+                          "following": lines[idx + 1] if idx + 1 < len(lines) else None}
+                    new_text = instructions.replace_line(text, raw, None)
+            self._append_undo({"date": today, "added": None, "retired": [item_id], "md": md})
             domain.retire(item, "forgotten at the user's request", today)
             save_knowledge(self.paths, data, self.guard)
+            if md:
+                persist(self.root / md["file"], new_text, self.guard, check="")
             projector.reconcile(self.paths, data["items"], self.guard)
         return {"result": "retired", "item": item_id}
 

@@ -33,7 +33,7 @@ PROTOCOL = """Precedent (a project-knowledge plugin) is active in this project. 
 - A "[precedent cue cN]" note marks a message that may hold such knowledge: record it with "cue": "cN", or run `precedent dismiss cN` if it is not durable.
 - If `precedent record` answers needs_decision, re-run it with the "resolution" it asks for (candidate ids starting with md: are lines of CLAUDE.md files). `precedent status` lists what is known; `precedent undo` reverts Precedent's last change."""
 
-ALLOWED_SUBCOMMANDS = ("record", "dismiss", "status", "forget", "reconcile", "repair")
+ALLOWED_SUBCOMMANDS = ("record", "dismiss", "status", "forget", "undo", "reconcile", "repair")
 OWN_COMMAND = re.compile(r"^\s*precedent\s+(?P<sub>[a-z]+)(?P<args>(?:[ \t]+[A-Za-z0-9_,-]+)*)[ \t]*(?P<heredoc><<[ \t]*'(?P<delim>[A-Z_]{2,12})')?[ \t]*$")
 
 
@@ -142,7 +142,7 @@ def pre_tool_use(app: Precedent, data: Dict[str, Any]) -> Optional[Dict[str, Any
 
 def post_tool_use(app: Precedent, data: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     command = ((data.get("tool_input") or {}).get("command") or "").strip()
-    if data.get("tool_name") != "Bash" or not command.startswith("precedent record"):
+    if data.get("tool_name") != "Bash" or not (command.startswith("precedent record") or command.startswith("precedent undo")):
         return None
     response = data.get("tool_response")
     stdout = response.get("stdout", "") if isinstance(response, dict) else str(response or "")
@@ -150,6 +150,8 @@ def post_tool_use(app: Precedent, data: Dict[str, Any]) -> Optional[Dict[str, An
         result = json.loads(stdout)
     except ValueError:
         return None
+    if result.get("result") == "undone":
+        return {"systemMessage": f"Precedent undid change {result['op']}" + (f" (restored the line in {result['file']})" if result.get("file") else "")}
     if result.get("result") == "recorded":
         msg = f"Precedent kept {result['item']}: {result['statement']} -> {result['delivered_via']}"
         if result.get("superseded"):

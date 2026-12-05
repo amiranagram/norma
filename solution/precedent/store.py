@@ -11,7 +11,7 @@ import fcntl
 import json
 import os
 from pathlib import Path
-from typing import Any, Dict, Iterator, List
+from typing import Any, Dict, Iterator, List, Optional
 
 from .secrets import SecretGuard
 
@@ -42,8 +42,11 @@ class Paths:
         self.rules = self.root / ".claude" / "rules" / "precedent"
 
 
-def persist(path: Path, text: str, guard: SecretGuard) -> None:
-    findings = guard.findings(text)
+def persist(path: Path, text: str, guard: SecretGuard, check: Optional[str] = None) -> None:
+    """Write `text` atomically. `check` narrows the secret check to the bytes Precedent introduces;
+    it is only used for surgical edits of a person's own file (CLAUDE.md), where the rest of the
+    file is theirs, not ours."""
+    findings = guard.findings(text if check is None else check)
     if findings:
         raise SecretRejected(path, findings)
     path.parent.mkdir(parents=True, exist_ok=True)
