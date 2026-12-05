@@ -19,7 +19,7 @@ elif [ "$KIND" = mono ]; then
   done
   printf 'import { useEffect, useState } from "react";\nexport function useCart() { const [n] = useState(0); return n; }\n' > packages/shop/src/hooks/useCart.js
   printf 'import { useState } from "react";\nexport function useInvoices() { const [l] = useState([]); return l; }\n' > packages/billing/src/hooks/useInvoices.js
-  printf '{ "name": "acme", "private": true, "version": "1.3.0", "workspaces": ["packages/*"],\n  "scripts": { "test": "vitest run", "build": "vite build" } }\n' > package.json
+  printf '{ "name": "acme", "private": true, "version": "1.3.0", "workspaces": ["packages/*"],\n  "scripts": { "test": "vitest run", "build": "vite build", "release": "npm version $npm_config_bump && git push --follow-tags" } }\n' > package.json
   printf 'release:\n\t@test -n "$(VERSION)" || (echo "usage: make release VERSION=x.y.z" && exit 1)\n\t./scripts/release.sh $(VERSION)\n' > Makefile
   mkdir -p scripts docs && printf '#!/bin/sh\necho "releasing $1"\n' > scripts/release.sh && chmod +x scripts/release.sh
   printf '# Changelog\n\n## 1.3.0\n- Invoices list\n' > CHANGELOG.md
