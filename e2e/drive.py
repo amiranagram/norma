@@ -1,44 +1,54 @@
-# Drives ONE live Claude session (one process) through several turns, running shell commands
-# between turns, so mid-session changes reach the plugin's UserPromptSubmit hook as they would
-# in an interactive session.
-#   python3 e2e/drive.py <try-plugin> <project> <model> 'say:<prompt>' 'run:<shell>' ...
-# Prints the session id, tool calls and each turn's result.
-import json, subprocess, sys
+# Drives live Claude sessions (one process each) through turns, running shell commands between
+# turns, so changes made mid-session reach the plugin's hooks as they would in interactive use.
+#   python3 e2e/drive.py <try-plugin> <project> <model> 'say:<prompt>' 'run:<shell>' 'B:say:<prompt>' ...
+# A step may name its session ("A:", "B:", ...; default A); each session starts on its first turn.
+# Prints, per turn, the session id, tool calls and result.
+import json, os, re, subprocess, sys
 
 try_plugin, project, model, steps = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4:]
-proc = subprocess.Popen([try_plugin, project, "-p", "--model", model, "--permission-mode", "acceptEdits",
-                         "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--max-turns", "12"],
-                        stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, bufsize=1)
-said = False
+procs = {}
 
 
-def until_result():
-    for line in proc.stdout:
+def start(name):
+    procs[name] = subprocess.Popen([try_plugin, project, "-p", "--model", model, "--permission-mode", "acceptEdits",
+                                    "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
+                                    "--max-turns", "12"] + (["--allowedTools", *os.environ["E2E_ALLOWED_TOOLS"].split(), "--"]
+                                                            if os.environ.get("E2E_ALLOWED_TOOLS") else []),
+                                   stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, bufsize=1)
+
+
+def until_result(name):
+    for line in procs[name].stdout:
         try:
             ev = json.loads(line)
         except ValueError:
             continue
         if ev.get("type") == "system" and ev.get("subtype") == "init":
-            print("SESSION", ev.get("session_id"), flush=True)
+            print(f"SESSION {name} {ev.get('session_id')}", flush=True)
         if ev.get("type") == "assistant":
             for c in ev["message"].get("content", []):
                 if c.get("type") == "tool_use":
                     i = c["input"]
-                    print("TOOL", c["name"], (i.get("command") or i.get("file_path") or json.dumps(i))[:240].replace("\n", "\\n"), flush=True)
+                    print(f"TOOL[{name}]", c["name"], (i.get("command") or i.get("file_path") or json.dumps(i))[:240].replace("\n", "\\n"), flush=True)
         if ev.get("type") == "result":
-            print("RESULT", (ev.get("result") or "")[:400].replace("\n", " "), flush=True)
+            print(f"RESULT[{name}]", (ev.get("result") or "")[:400].replace("\n", " "), flush=True)
             return
 
 
 for step in steps:
-    kind, _, arg = step.partition(":")
+    m = re.match(r"^([A-Z]):(say|run):(.*)$", step, re.S) or re.match(r"^()(say|run):(.*)$", step, re.S)
+    name, kind, arg = (m.group(1) or "A"), m.group(2), m.group(3)
     if kind == "say":
-        print("## turn:", arg, flush=True)
-        proc.stdin.write(json.dumps({"type": "user", "message": {"role": "user", "content": arg}}) + "\n")
-        proc.stdin.flush()
-        until_result()
-    elif kind == "run":
+        if name not in procs:
+            start(name)
+        print(f"## turn [{name}]:", arg, flush=True)
+        procs[name].stdin.write(json.dumps({"type": "user", "message": {"role": "user", "content": arg}}) + "\n")
+        procs[name].stdin.flush()
+        until_result(name)
+    else:
         print("## between turns, in another terminal:", arg, flush=True)
         subprocess.run(arg, shell=True, cwd=project, check=True)
-proc.stdin.close()
-proc.wait(timeout=120)
+for p in procs.values():
+    p.stdin.close()
+for p in procs.values():
+    p.wait(timeout=120)

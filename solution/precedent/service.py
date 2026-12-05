@@ -9,6 +9,7 @@ from __future__ import annotations
 import datetime as _dt
 import json
 import os
+import re
 import subprocess
 import time
 from pathlib import Path
@@ -24,6 +25,7 @@ from .store import (Paths, SecretRejected, StoreCorrupt, load_knowledge, locked,
                     save_knowledge, write_json)
 
 SESSION_TTL_DAYS = 7
+MANAGED_ID = re.compile(r"; (k-[0-9a-f]{6,12})\)_\s*$", re.M)
 
 
 def utc_now() -> _dt.datetime:
@@ -198,6 +200,15 @@ class Precedent:
                 except instructions.LineChanged as e:
                     return {"result": "rejected", "reason": f"cannot undo in {md['file']}: {e}; nothing was undone"}
             data = load_knowledge(self.paths)
+            repo = lifecycle.Repo(self.root)
+            for rid in entry.get("retired", []):
+                item = domain.find_item(data["items"], rid)
+                if item and item["status"] == "retired":
+                    probe = json.loads(json.dumps(item))
+                    ended = lifecycle.check_conditions(repo, probe, today)
+                    if ended and ended["event"] == "ended":
+                        return {"result": "rejected", "reason": f"{rid} cannot be restored: {ended['reason']}, so it would end "
+                                "again at once. If it should still apply, record it again with a new condition."}
             if entry.get("added"):
                 item = domain.find_item(data["items"], entry["added"])
                 if item and item["status"] == "active":
@@ -495,15 +506,61 @@ class Precedent:
 
     # ---- delivery ledger and the first-write gate ----------------------------------------------
     def mark_loaded(self, file_path: str) -> None:
+        """An instruction file entered this session's context: note it and the rules in it."""
         path = Path(file_path)
-        if path.parent != self.paths.rules:
+        try:
+            text = path.read_text(encoding="utf-8")
+        except OSError:
+            text = ""
+        ids = set(MANAGED_ID.findall(text))
+        if path.parent != self.paths.rules and not ids:
             return
+        try:
+            revs = {i["id"]: i["rev"] for i in load_knowledge(self.paths)["items"] if i["id"] in ids}
+        except StoreCorrupt:
+            revs = {}
         with locked(self.paths, self.guard):
             ledger = self._ledger()
-            loaded = ledger.setdefault("loaded", [])
-            if path.name not in loaded:
-                loaded.append(path.name)
+            if path.parent == self.paths.rules and path.name not in ledger.setdefault("loaded", []):
+                ledger["loaded"].append(path.name)
+            seen = ledger.setdefault("seen", {})
+            for item_id, rev in revs.items():
+                seen[item_id] = max(rev, seen.get(item_id, 0))
+            self._save_ledger(ledger)
+
+    def corrections(self) -> List[Dict[str, Any]]:
+        """Rules this session had in context that have since ended, changed or become uncertain.
+
+        Each change is reported once, to each session that saw the rule, whichever session or
+        command caused it; a session that never saw the rule is not told anything.
+        """
+        try:
+            items = load_knowledge(self.paths)["items"]
+        except StoreCorrupt:
+            return []
+        out = []
+        with locked(self.paths, self.guard):
+            ledger = self._ledger()
+            seen = ledger.get("seen") or {}
+            for item_id, rev in list(seen.items()):
+                item = domain.find_item(items, item_id)
+                if item is None or item["rev"] <= rev:
+                    continue
+                change = {"item": item_id, "statement": item["statement"], "status": item["status"],
+                          "reason": item.get("status_reason", ""), "line": projector.line(item)}
+                if item.get("superseded_by"):
+                    new = domain.find_item(items, item["superseded_by"])
+                    if new is not None and new["status"] == "active":
+                        change["replacement"] = projector.line(new)
+                        seen[new["id"]] = new["rev"]
+                out.append(change)
+                if item["status"] == "active":
+                    seen[item_id] = item["rev"]
+                else:
+                    del seen[item_id]
+            if out:
                 self._save_ledger(ledger)
+        return out
 
     def first_write_gate(self, abs_path: str) -> List[Dict[str, Any]]:
         """Path-scoped items that apply to a new file whose rule file has not loaded yet.
@@ -536,6 +593,7 @@ class Precedent:
                 if key in deferred or key in ledger.get("injected", []):
                     continue
                 deferred.append(key)
+                ledger.setdefault("seen", {})[item["id"]] = item["rev"]
                 due.append(item)
             if due:
                 self._save_ledger(ledger)
@@ -561,6 +619,7 @@ class Precedent:
                 if key in injected or key in ledger.get("deferred", []) or files.get(item["id"]) in loaded or not wanted(item):
                     continue
                 injected.append(key)
+                ledger.setdefault("seen", {})[item["id"]] = item["rev"]
                 due.append(item)
             if due:
                 self._save_ledger(ledger)
@@ -589,7 +648,7 @@ class Precedent:
         with locked(self.paths, self.guard):
             ledger = self._ledger()
             if ledger:
-                for key in ("loaded", "injected", "deferred"):
+                for key in ("loaded", "injected", "deferred", "seen"):
                     ledger.pop(key, None)
                 self._save_ledger(ledger)
 

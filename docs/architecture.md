@@ -153,6 +153,7 @@ solution/
 As built in M3 (`solution/precedent/lifecycle.py`):
 
 - **When:** at `SessionStart` (conditions and targets), at every `UserPromptSubmit` (conditions only, and only if an active item has any), and after Bash commands that run git or move or delete files (conditions and targets). Each event changes the store once, so it is explained to Claude once. The notice says the rule no longer applies, even if it was loaded earlier in the session.
+- **Corrections (who is told):** each session's ledger records which item revisions are in its context: rule files it loaded, `CLAUDE.md` lines, injections and first-write deliveries. Whichever session or command ends, revises or flags an item, every session that had it in context gets one correction on its next prompt (or after its next git command). A session that never saw the item is told nothing; the person sees the change as a system message where it happened. Undo refuses to restore an item whose end condition still holds.
 - **Conditions** end an item when they become true:
   - `until_date` (the last day it applies; a date already past is rejected at record time);
   - `branch_merged{branch, into}`: `into` defaults to the default branch. At record time the branch must exist, and its tip is kept (12 hex). The rule ends once the tip, seen unmerged at least once, is an ancestor of `into`; this also works after the merged branch is deleted. Deleting an unmerged branch does **not** end the rule: Claude gets a one-time note, and the user can end it with `precedent end <id>`. Squash merges are not detected.

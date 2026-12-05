@@ -79,11 +79,21 @@ class DateExpiry(unittest.TestCase):
         r = rec(self.a, statement="Do not edit CHANGELOG.md", conditions=[{"type": "until_date", "date": "2026-12-01"}])
         self.assertEqual(r["result"], "rejected")
 
-    def test_ended_rule_can_be_brought_back_with_undo(self):
+    def test_undo_cannot_revive_a_rule_whose_end_condition_still_holds(self):
         r = rec(self.a, statement="Do not edit CHANGELOG.md during the code freeze",
                 conditions=[{"type": "until_date", "date": "2026-12-06"}])
         self.clock.value = DAY + dt.timedelta(days=1)
         self.a.check_lifecycle()
+        out = self.a.undo(r["item"])
+        self.assertEqual(out["result"], "rejected")
+        self.assertIn("2026-12-06", out["reason"])
+        self.assertEqual(item(self.a, r["item"])["status"], "retired")
+        self.assertNotIn("code freeze", rule_text(self.a))
+
+    def test_undo_of_forget_still_restores(self):
+        r = rec(self.a, statement="Do not edit CHANGELOG.md during the code freeze",
+                conditions=[{"type": "until_date", "date": "2026-12-09"}])
+        self.a.forget(r["item"])
         self.assertEqual(self.a.undo(r["item"])["result"], "undone")
         self.assertEqual(item(self.a, r["item"])["status"], "active")
 
@@ -218,6 +228,8 @@ class StatedEnd(unittest.TestCase):
 
 
 class Hooks(unittest.TestCase):
+    """Each session is corrected about the rules it had in context, once; others are not bothered."""
+
     def setUp(self):
         self.root = repo()
         git(self.root, "checkout", "-qb", "billing-rewrite")
@@ -227,27 +239,64 @@ class Hooks(unittest.TestCase):
         self.a = app_for(self.root)
         self.r = rec(self.a, statement="Do not edit src/invoice.js until the billing rewrite lands",
                      scope={"paths": ["src/**"]}, conditions=[{"type": "branch_merged", "branch": "billing-rewrite"}])
+        self.rule_file = str(next(self.a.paths.rules.glob("*.md")))
 
-    def test_prompt_after_mid_session_merge_explains_expiry_once(self):
-        self.assertIsNone(hooks.user_prompt_submit(self.a, {"prompt": "edit it", "prompt_id": "p1"}))
-        git(self.root, "merge", "-q", "--no-ff", "-m", "merge", "billing-rewrite")
-        out = hooks.user_prompt_submit(self.a, {"prompt": "try again", "prompt_id": "p2"})
-        text = out["hookSpecificOutput"]["additionalContext"]
-        self.assertIn(self.r["item"], text)
-        self.assertIn("no longer applies", text)
-        self.assertIsNone(hooks.user_prompt_submit(self.a, {"prompt": "and again", "prompt_id": "p3"}))
+    def session(self, sid):
+        return Precedent(self.root, guard=SecretGuard(self.root, environ={}), now=Clock(DAY), session_id=sid)
 
-    def test_git_command_triggers_the_check(self):
-        git(self.root, "merge", "-q", "--no-ff", "-m", "merge", "billing-rewrite")
-        out = hooks.post_tool_use(self.a, {"tool_name": "Bash", "tool_input": {"command": "git merge billing-rewrite"},
-                                           "tool_response": {"stdout": ""}})
-        self.assertIn("no longer applies", out["hookSpecificOutput"]["additionalContext"])
+    def ctx(self, out):
+        return ((out or {}).get("hookSpecificOutput") or {}).get("additionalContext") or ""
 
-    def test_session_start_reports_events(self):
+    def merge(self):
         git(self.root, "merge", "-q", "--no-ff", "-m", "merge", "billing-rewrite")
-        out = hooks.session_start(self.a, {"session_id": "s2", "source": "startup"})
-        self.assertIn("no longer applies", out["hookSpecificOutput"]["additionalContext"])
-        self.assertIn(self.r["item"], out["systemMessage"])
+
+    def test_session_that_loaded_the_rule_is_corrected_once_after_another_session_retired_it(self):
+        a = self.session("A")
+        hooks.instructions_loaded(a, {"file_path": self.rule_file})
+        self.assertEqual(self.ctx(hooks.user_prompt_submit(a, {"prompt": "edit invoice.js", "prompt_id": "p1"})), "")
+        self.merge()
+        b = self.session("B")  # B starts later and is the one that retires the rule
+        out_b = hooks.session_start(b, {"session_id": "B", "source": "startup"})
+        self.assertNotIn("no longer applies", self.ctx(out_b))  # B never had it in context
+        self.assertIn(self.r["item"], out_b.get("systemMessage", ""))  # the person is told
+        first = self.ctx(hooks.user_prompt_submit(a, {"prompt": "try again", "prompt_id": "p2"}))
+        self.assertIn(self.r["item"], first)
+        self.assertIn("no longer applies", first)
+        self.assertEqual(self.ctx(hooks.user_prompt_submit(a, {"prompt": "and again", "prompt_id": "p3"})), "")
+
+    def test_session_that_never_saw_the_rule_gets_nothing(self):
+        self.merge()
+        c = self.session("C")
+        self.assertNotIn("no longer applies", self.ctx(hooks.session_start(c, {"session_id": "C", "source": "startup"})))
+        self.assertEqual(self.ctx(hooks.user_prompt_submit(c, {"prompt": "edit invoice.js", "prompt_id": "p1"})), "")
+
+    def test_session_that_retires_it_itself_is_corrected_once(self):
+        a = self.session("A")
+        hooks.instructions_loaded(a, {"file_path": self.rule_file})
+        self.merge()
+        first = self.ctx(hooks.user_prompt_submit(a, {"prompt": "try again", "prompt_id": "p2"}))
+        self.assertEqual(first.count("no longer applies"), 1)
+        self.assertEqual(self.ctx(hooks.user_prompt_submit(a, {"prompt": "x", "prompt_id": "p3"})), "")
+
+    def test_git_command_in_the_session_triggers_the_correction(self):
+        a = self.session("A")
+        hooks.instructions_loaded(a, {"file_path": self.rule_file})
+        self.merge()
+        out = hooks.post_tool_use(a, {"tool_name": "Bash", "tool_input": {"command": "git merge billing-rewrite"},
+                                      "tool_response": {"stdout": ""}})
+        self.assertIn("no longer applies", self.ctx(out))
+
+    def test_revised_rule_is_corrected_with_its_new_text(self):
+        r = rec(self.a, kind="procedure", statement="Cut releases with scripts/release.sh")
+        a = self.session("A")
+        for f in self.a.paths.rules.glob("*.md"):
+            hooks.instructions_loaded(a, {"file_path": str(f)})
+        git(self.root, "mv", "scripts/release.sh", "scripts/publish.sh")
+        git(self.root, "commit", "-qm", "rename")
+        out = self.ctx(hooks.post_tool_use(a, {"tool_name": "Bash", "tool_input": {"command": "git mv a b"},
+                                               "tool_response": {"stdout": ""}}))
+        self.assertIn(r["item"], out)
+        self.assertIn("scripts/publish.sh", out)
 
 
 if __name__ == "__main__":

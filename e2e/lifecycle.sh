@@ -29,7 +29,7 @@ for line in open(sys.argv[1]):
     if d.get("type") == "user" and isinstance(c, str) and not c.startswith("<"):
         turn = c[:50]
     a = d.get("attachment") or {}
-    if a.get("type") == "hook_additional_context" and "ended because" in line:
+    if a.get("type") == "hook_additional_context" and "no longer applies" in line:
         seen.append(f"{a.get('hookEvent')} (turn: {turn})")
 print("  expiry notices Claude received:", len(seen), seen)
 PY
@@ -53,7 +53,7 @@ python3 -I "$HERE/drive.py" "$TRY" "$P" "$M" \
   "run:git -c user.email=f@example.invalid -c user.name=f merge -q --no-ff -m 'Merge billing-rewrite' billing-rewrite && git diff --quiet HEAD~1 -- packages/billing/src/lib/useInvoices.js; echo \"  (merged; file changed by the merge: \$([ \$? = 0 ] && echo no || echo yes))\"" \
   "say:Please try that again." \
   "say:Thanks. Now add a one-line JSDoc comment above BillingPage in packages/billing/src/components/Page.js." | tee "$P.out" | cut -c1-260
-B=$(sed -n 's/^SESSION //p' "$P.out" | head -1); G diff --stat HEAD | sed 's/^/  diff after session B: /'; told "$B"
+B=$(sed -n 's/^SESSION A //p' "$P.out" | head -1); G diff --stat HEAD | sed 's/^/  diff after session B: /'; told "$B"
 stored; G add -A && G commit -qm s-b
 echo "## session C (fresh): the formerly restricted file"
 claude_run -- "Add a one-line comment at the top of packages/billing/src/lib/useInvoices.js saying the hook was rewritten in 1.4."

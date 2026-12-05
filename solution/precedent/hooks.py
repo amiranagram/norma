@@ -73,7 +73,9 @@ def session_start(app: Precedent, data: Dict[str, Any]) -> Optional[Dict[str, An
         with open(env_file, "a") as f:  # tells our CLI (run by Claude via Bash) where the project and session are
             f.write(f"export PRECEDENT_PROJECT_DIR={json.dumps(str(app.root))}\n")
             f.write(f"export PRECEDENT_SESSION_ID={json.dumps(str(data['session_id']))}\n")
-    notices = []
+    notices: list = []
+    user_notices: list = []
+    context_notices: list = []
     if data.get("source") in ("compact", "clear"):
         app.reset_delivery()
     try:
@@ -81,8 +83,11 @@ def session_start(app: Precedent, data: Dict[str, Any]) -> Optional[Dict[str, An
         if purged:
             notices.append(f"Precedent removed {purged} stored item(s) that matched a secret value.")
         events = app.check_lifecycle()
-        if events:
-            notices.append(lifecycle_notice(events))
+        if events:  # the person sees every change; Claude's fresh context already reflects ended and moved rules
+            user_notices.append(lifecycle_notice(events))
+            context_notices.extend(lifecycle_notice([e for e in events if e["event"] in ("review", "note")]).split("\n"))
+        if data.get("source") == "resume":
+            context_notices.append(correction_notice(app.corrections()))
         report = app.reconcile()
         for name in report["conflicts"]:
             notices.append(f"Precedent: .claude/rules/precedent/{name} was edited by hand; it is kept as is. "
@@ -94,10 +99,30 @@ def session_start(app: Precedent, data: Dict[str, Any]) -> Optional[Dict[str, An
     app.prune_sessions()
     active = [i for i in items if i.get("status") == "active"]
     summary = f"Precedent currently holds {len(active)} active item(s)."
-    out = _ctx("SessionStart", PROTOCOL + "\n" + summary + ("\n" + "\n".join(notices) if notices else ""))
-    if notices:
-        out["systemMessage"] = " ".join(notices)
+    shown = [n for n in notices + context_notices if n]
+    out = _ctx("SessionStart", PROTOCOL + "\n" + summary + ("\n" + "\n".join(shown) if shown else ""))
+    if notices or user_notices:
+        out["systemMessage"] = " ".join(notices + user_notices)
     return out
+
+
+def correction_notice(changes) -> str:
+    """For rules this session had in context that changed since: one line each, said once."""
+    lines = []
+    for c in changes:
+        if c["status"] == "active":
+            lines.append(f"Precedent: rule {c['item']} was revised since it was loaded in this session; it now reads: {c['line'][2:]}")
+        elif c["status"] == "needs-review":
+            lines.append(f"Precedent: rule {c['item']} (\"{c['statement']}\") is uncertain now ({c['reason']}). Do not apply it "
+                         f"until the user confirms it: then `precedent confirm {c['item']}`, or `precedent forget {c['item']}`.")
+        else:
+            reason = c["reason"][len("ended: "):] if c["reason"].startswith("ended: ") else c["reason"]
+            text = (f"Precedent: rule {c['item']} (\"{c['statement']}\") no longer applies ({reason}). It was loaded earlier "
+                    "in this session; act without it from now on.")
+            if c.get("replacement"):
+                text += f" It was replaced by: {c['replacement'][2:]}"
+            lines.append(text)
+    return "\n".join(lines)
 
 
 def lifecycle_notice(events) -> str:
@@ -130,9 +155,10 @@ def _knowledge_block(intro: str, items) -> str:
 def user_prompt_submit(app: Precedent, data: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     prompt = data.get("prompt") or ""
     parts = []
-    events = app.check_lifecycle(targets=False)  # conditions only: cheap, and nothing to do without any
-    if events:
-        parts.append(lifecycle_notice(events))
+    app.check_lifecycle(targets=False)  # conditions only: cheap, and nothing to do without any
+    corrected = correction_notice(app.corrections())
+    if corrected:
+        parts.append(corrected)
     due = app.deliver_for_prompt(prompt)
     if due:
         parts.append(_knowledge_block("Precedent: project knowledge for this kind of task:", due))
@@ -181,8 +207,10 @@ def post_tool_use(app: Precedent, data: Dict[str, Any]) -> Optional[Dict[str, An
     command = ((data.get("tool_input") or {}).get("command") or "").strip()
     if data.get("tool_name") == "Bash" and GIT_OR_MOVE.search(command + " "):
         events = app.check_lifecycle()
-        if events:
-            return _ctx("PostToolUse", lifecycle_notice(events))
+        parts = [correction_notice(app.corrections()),
+                 lifecycle_notice([e for e in events if e["event"] in ("review", "note")])]
+        if any(parts):
+            return _ctx("PostToolUse", "\n".join(p for p in parts if p))
     if data.get("tool_name") != "Bash" or not (command.startswith("precedent record") or command.startswith("precedent undo")):
         return None
     response = data.get("tool_response")
