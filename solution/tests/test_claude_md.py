@@ -60,6 +60,13 @@ class Replacement(unittest.TestCase):
         self.assertTrue(out["candidates"][0]["id"].startswith("md:CLAUDE.md#"))
         self.assertIn("written by a person", out["candidates"][0]["where"])
 
+    def test_contradiction_with_mostly_shared_words_is_not_a_duplicate(self):
+        out = rec(self.a, statement="Use bun for all package scripts; do not use pnpm, npm or yarn.")
+        self.assertEqual(out["result"], "needs_decision")
+
+    def test_restating_the_line_is_a_duplicate(self):
+        self.assertEqual(rec(self.a, statement="Use pnpm for all package scripts, never npm or yarn")["result"], "duplicate")
+
     def test_explicit_supersession_replaces_the_line_in_place(self):
         out = self.replace()
         self.assertEqual(out["result"], "recorded")

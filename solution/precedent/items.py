@@ -293,7 +293,10 @@ def consolidation(record: Dict[str, Any], items: List[Dict[str, Any]],
         if item["id"] in res["supersedes"] or item["id"] == res["narrows"]:
             continue
         sim = similarity(record["statement"], item["statement"])
-        if sim >= DUPLICATE_SIMILARITY and scope_key(item["scope"]) == scope_key(record["scope"]):
+        # A duplicate restates: it may drop words but adds none ("use bun ... not pnpm" vs "use pnpm"
+        # shares most words, yet the new word makes it a possible contradiction, so it is offered instead).
+        if (sim >= DUPLICATE_SIMILARITY and scope_key(item["scope"]) == scope_key(record["scope"])
+                and tokens(record["statement"]) <= tokens(item["statement"])):
             return {"action": "duplicate", "item": item["id"]}
         if sim >= CANDIDATE_SIMILARITY or (sim >= SAME_SCOPE_SIMILARITY and scopes_overlap(item["scope"], record["scope"])):
             scored.append((sim, item))
