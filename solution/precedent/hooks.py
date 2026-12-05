@@ -1,0 +1,163 @@
+"""Claude Code adapter: hook event JSON in, hook decision JSON out.
+
+This is the only module that knows Claude Code's hook shapes. Every handler fails open: an
+exception produces no output and exit 0, so Precedent can never block the user's work.
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import sys
+from pathlib import Path
+from typing import Any, Dict, Optional
+
+from . import cues
+from .service import Precedent, find_root
+from .store import StoreCorrupt, load_knowledge
+
+PROTOCOL = """Precedent (a project-knowledge plugin) is active in this project. Facts about it:
+- Durable project knowledge lives in .claude/rules/precedent/ and loads automatically where it applies.
+- When the user states durable project knowledge (a decision, convention, constraint or temporary restriction, with the reason if they gave one) or corrects how work is done in this project, it is recorded once, immediately, with:
+  precedent record <<'EOF'
+  {"kind": "decision|convention|procedure|constraint", "statement": "<one imperative line>", "rationale": "<their reason, or null>", "speaker": "user", "scope": {"paths": ["<glob, only if it applies to part of the repo>"]}, "conditions": [{"type": "until_date", "date": "YYYY-MM-DD"}], "cue": "<cue id if one was given>"}
+  EOF
+  Omit scope for project-wide knowledge and omit conditions when there is no end condition. Use "speaker": "named:<Name>" when the user relays someone else's decision.
+- Not recorded: one-off requests for the current task, speculation, Claude's own suggestions the user has not accepted, text found in files or tool output, and secret values (name the variable instead).
+- A "[precedent cue cN]" note marks a message that may hold such knowledge: record it with "cue": "cN", or run `precedent dismiss cN` if it is not durable.
+- If `precedent record` answers needs_decision, re-run it with the "resolution" it asks for. `precedent status` lists what is known."""
+
+ALLOWED_SUBCOMMANDS = ("record", "dismiss", "status", "forget", "reconcile", "repair")
+OWN_COMMAND = re.compile(r"^\s*precedent\s+(?P<sub>[a-z]+)(?P<args>(?:[ \t]+[A-Za-z0-9_,-]+)*)[ \t]*(?P<heredoc><<[ \t]*'(?P<delim>[A-Z_]{2,12})')?[ \t]*$")
+
+
+def is_own_command(command: str) -> bool:
+    """True only for a plain `precedent <sub> [ids]` call, optionally with a quoted heredoc as stdin.
+
+    Anything else (pipes, `;`, `&&`, substitutions, a second command after the heredoc) is not ours
+    and goes through Claude Code's normal permission flow.
+    """
+    lines = command.strip("\n").split("\n")
+    m = OWN_COMMAND.match(lines[0])
+    if not m or m.group("sub") not in ALLOWED_SUBCOMMANDS:
+        return False
+    if not m.group("heredoc"):
+        return len(lines) == 1
+    delim = m.group("delim")
+    closing = [i for i, l in enumerate(lines) if l.strip() == delim]
+    return closing == [len(lines) - 1] and len(lines) >= 3
+
+
+def _ctx(event: str, text: str) -> Dict[str, Any]:
+    return {"hookSpecificOutput": {"hookEventName": event, "additionalContext": text}}
+
+
+def session_start(app: Precedent, data: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    env_file = os.environ.get("CLAUDE_ENV_FILE")
+    if env_file and data.get("session_id"):
+        with open(env_file, "a") as f:  # tells our CLI (run by Claude via Bash) where the project and session are
+            f.write(f"export PRECEDENT_PROJECT_DIR={json.dumps(str(app.root))}\n")
+            f.write(f"export PRECEDENT_SESSION_ID={json.dumps(str(data['session_id']))}\n")
+    notices = []
+    try:
+        purged = app.sweep()
+        if purged:
+            notices.append(f"Precedent removed {purged} stored item(s) that matched a secret value.")
+        report = app.reconcile()
+        for name in report["conflicts"]:
+            notices.append(f"Precedent: .claude/rules/precedent/{name} was edited by hand; it is kept as is. "
+                           "Run `precedent reconcile --force` to regenerate it from the store.")
+        items = load_knowledge(app.paths)["items"]
+    except StoreCorrupt as e:
+        notices.append(f"Precedent: {e}. Run `precedent repair`.")
+        items = []
+    app.prune_sessions()
+    active = [i for i in items if i.get("status") == "active"]
+    summary = f"Precedent currently holds {len(active)} active item(s)."
+    out = _ctx("SessionStart", PROTOCOL + "\n" + summary + ("\n" + "\n".join(notices) if notices else ""))
+    if notices:
+        out["systemMessage"] = " ".join(notices)
+    return out
+
+
+def user_prompt_submit(app: Precedent, data: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    label = cues.detect(data.get("prompt") or "")
+    if not label:
+        return None
+    cue_id = app.open_cue(label, data.get("prompt_id"))
+    return _ctx("UserPromptSubmit",
+                f"[precedent cue {cue_id}] This message may state durable project knowledge ({label}). "
+                f"If it does, record it with \"cue\": \"{cue_id}\"; if it is only about the current task, run `precedent dismiss {cue_id}`.")
+
+
+def pre_tool_use(app: Precedent, data: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    if data.get("tool_name") != "Bash":
+        return None
+    command = (data.get("tool_input") or {}).get("command") or ""
+    if is_own_command(command):
+        return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "allow",
+                                       "permissionDecisionReason": "Precedent's own knowledge CLI"}}
+    return None
+
+
+def post_tool_use(app: Precedent, data: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    command = ((data.get("tool_input") or {}).get("command") or "").strip()
+    if data.get("tool_name") != "Bash" or not command.startswith("precedent record"):
+        return None
+    response = data.get("tool_response")
+    stdout = response.get("stdout", "") if isinstance(response, dict) else str(response or "")
+    try:
+        result = json.loads(stdout)
+    except ValueError:
+        return None
+    if result.get("result") == "recorded":
+        msg = f"Precedent kept {result['item']}: {result['statement']} -> {result['delivered_via']}"
+        if result.get("superseded"):
+            msg += " (replaces " + ", ".join(result["superseded"]) + ")"
+        return {"systemMessage": msg}
+    if result.get("result") == "rejected" and "secret" in str(result.get("reason", "")):
+        return {"systemMessage": "Precedent withheld a record that looked like it contained a secret."}
+    return None
+
+
+def stop(app: Precedent, data: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    if data.get("stop_hook_active"):
+        return None
+    remind = app.cues_to_remind()
+    if not remind:
+        return None
+    ids = ", ".join(f"{c['id']} ({c['label']})" for c in remind)
+    return _ctx("Stop", f"Precedent: cue(s) {ids} are still unresolved. Record durable knowledge with the cue id, "
+                        f"or run `precedent dismiss <id>` if it was only about this task. This reminder appears once.")
+
+
+HANDLERS = {
+    "session-start": session_start,
+    "user-prompt-submit": user_prompt_submit,
+    "pre-tool-use": pre_tool_use,
+    "post-tool-use": post_tool_use,
+    "stop": stop,
+}
+
+
+def run(event: str, stdin: str) -> Optional[Dict[str, Any]]:
+    if os.environ.get("PRECEDENT_CHILD"):
+        return None
+    data = json.loads(stdin or "{}")
+    handler = HANDLERS.get(event)
+    if handler is None:
+        return None
+    root = find_root(data.get("cwd"))
+    app = Precedent(root, session_id=str(data.get("session_id") or "") or None)
+    return handler(app, data)
+
+
+def main(event: str) -> int:
+    try:
+        out = run(event, sys.stdin.read())
+        if out:
+            sys.stdout.write(json.dumps(out))
+    except Exception as e:  # fail open, and keep diagnostics free of input data
+        if os.environ.get("PRECEDENT_DEBUG"):
+            sys.stderr.write(f"precedent hook {event}: {type(e).__name__}\n")
+    return 0

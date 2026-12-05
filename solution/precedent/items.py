@@ -1,0 +1,318 @@
+"""Domain core: Items, record validation and the consolidation decision. Pure: no I/O.
+
+Vocabulary: docs/glossary.md. Every input here is untrusted (it comes from the model, which may
+have read it from repository files or tool output), so validation is strict and total.
+"""
+from __future__ import annotations
+
+import hashlib
+import re
+from typing import Any, Dict, List, Optional, Tuple
+
+KINDS = ("decision", "convention", "procedure", "constraint")
+CONDITION_TYPES = ("until_date", "branch_merged", "path_exists", "path_absent", "stated")
+RECORD_FIELDS = {"kind", "statement", "rationale", "speaker", "scope", "conditions", "targets", "guard", "cue", "resolution"}
+SCOPE_FIELDS = {"paths", "tasks", "commands"}
+TASK_FIELDS = {"triggers", "exclude"}
+RESOLUTION_FIELDS = {"supersedes", "narrows", "new"}
+SPEAKER = re.compile(r"^(user|observed|named:[A-Za-z][A-Za-z .'-]{0,39})$")
+DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+ITEM_ID = re.compile(r"^k-[0-9a-f]{6,12}$")
+CUE_ID = re.compile(r"^c[0-9]{1,4}$")
+CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f]")
+MARKUP = re.compile(r"<!--|-->|^\s*#|^\s*---")
+GLOB = re.compile(r"^[A-Za-z0-9_.*?/{},\[\]@+-]+$")
+
+STOPWORDS = set(
+    "a an the and or but to of in on for with without by from at as is are be been was were it its this that these those "
+    "we our you your they them i me my use using used always never not no do does dont don't should must shall will can "
+    "all any each every when where which who whom whose than then so such only also just please here there into onto "
+    "instead rather new old".split()
+)
+
+DUPLICATE_SIMILARITY = 0.8
+CANDIDATE_SIMILARITY = 0.3
+
+
+class Invalid(ValueError):
+    """A record was rejected; `field` names the offending field."""
+
+    def __init__(self, field: str, message: str):
+        super().__init__(f"{field}: {message}")
+        self.field = field
+        self.message = message
+
+
+def _text(value: Any, field: str, min_len: int, max_len: int) -> str:
+    if not isinstance(value, str):
+        raise Invalid(field, "must be a string")
+    v = " ".join(value.split())
+    if "\n" in value or "\r" in value:
+        raise Invalid(field, "must be a single line")
+    if CONTROL.search(value):
+        raise Invalid(field, "contains control characters")
+    if MARKUP.search(v):
+        raise Invalid(field, "must not contain markdown headings, '---' or HTML comments")
+    if not (min_len <= len(v) <= max_len):
+        raise Invalid(field, f"must be {min_len}-{max_len} characters")
+    return v
+
+
+def _str_list(value: Any, field: str, max_items: int, max_len: int, pattern: Optional[re.Pattern] = None) -> List[str]:
+    if value is None:
+        return []
+    if not isinstance(value, list) or len(value) > max_items:
+        raise Invalid(field, f"must be a list of at most {max_items} strings")
+    out = []
+    for i, v in enumerate(value):
+        s = _text(v, f"{field}[{i}]", 1, max_len)
+        if pattern is not None and not pattern.match(s):
+            raise Invalid(f"{field}[{i}]", "has characters that are not allowed")
+        if s not in out:
+            out.append(s)
+    return out
+
+
+def _path_glob(s: str, field: str) -> str:
+    if s.startswith("/") or s.startswith("~") or ".." in s.split("/"):
+        raise Invalid(field, "must be a path relative to the project root")
+    return s[2:] if s.startswith("./") else s
+
+
+def validate_scope(raw: Any) -> Dict[str, Any]:
+    if raw is None:
+        raw = {}
+    if not isinstance(raw, dict) or set(raw) - SCOPE_FIELDS:
+        raise Invalid("scope", "must be an object with only paths, tasks, commands")
+    paths = [_path_glob(p, "scope.paths") for p in _str_list(raw.get("paths"), "scope.paths", 10, 120, GLOB)]
+    tasks_raw = raw.get("tasks") or {}
+    if not isinstance(tasks_raw, dict) or set(tasks_raw) - TASK_FIELDS:
+        raise Invalid("scope.tasks", "must be an object with only triggers, exclude")
+    triggers = [t.lower() for t in _str_list(tasks_raw.get("triggers"), "scope.tasks.triggers", 12, 40)]
+    exclude = [t.lower() for t in _str_list(tasks_raw.get("exclude"), "scope.tasks.exclude", 12, 40)]
+    if exclude and not triggers:
+        raise Invalid("scope.tasks", "exclude needs triggers")
+    commands = _str_list(raw.get("commands"), "scope.commands", 10, 80)
+    scope: Dict[str, Any] = {}
+    if paths:
+        scope["paths"] = paths
+    if triggers:
+        scope["tasks"] = {"triggers": triggers, "exclude": exclude}
+    if commands:
+        scope["commands"] = commands
+    return scope
+
+
+def validate_conditions(raw: Any) -> List[Dict[str, str]]:
+    if raw is None:
+        return []
+    if not isinstance(raw, list) or len(raw) > 3:
+        raise Invalid("conditions", "must be a list of at most 3 conditions")
+    out = []
+    for i, c in enumerate(raw):
+        f = f"conditions[{i}]"
+        if not isinstance(c, dict) or c.get("type") not in CONDITION_TYPES:
+            raise Invalid(f, "type must be one of " + ", ".join(CONDITION_TYPES))
+        t = c["type"]
+        allowed = {"until_date": {"type", "date"}, "branch_merged": {"type", "branch", "into"},
+                   "path_exists": {"type", "path"}, "path_absent": {"type", "path"}, "stated": {"type", "description"}}[t]
+        if set(c) - allowed:
+            raise Invalid(f, "unexpected fields for " + t)
+        if t == "until_date":
+            d = _text(c.get("date"), f + ".date", 10, 10)
+            if not DATE.match(d):
+                raise Invalid(f + ".date", "must be YYYY-MM-DD")
+            out.append({"type": t, "date": d})
+        elif t == "branch_merged":
+            cond = {"type": t, "branch": _text(c.get("branch"), f + ".branch", 1, 100)}
+            if c.get("into"):
+                cond["into"] = _text(c.get("into"), f + ".into", 1, 100)
+            out.append(cond)
+        elif t in ("path_exists", "path_absent"):
+            out.append({"type": t, "path": _path_glob(_text(c.get("path"), f + ".path", 1, 120), f + ".path")})
+        else:
+            out.append({"type": t, "description": _text(c.get("description"), f + ".description", 3, 120)})
+    return out
+
+
+def validate_guard(raw: Any) -> Optional[Dict[str, Any]]:
+    if raw is None:
+        return None
+    if not isinstance(raw, dict) or set(raw) - {"paths", "commands", "alternative"}:
+        raise Invalid("guard", "must be an object with only paths, commands, alternative")
+    paths = [_path_glob(p, "guard.paths") for p in _str_list(raw.get("paths"), "guard.paths", 10, 120, GLOB)]
+    commands = _str_list(raw.get("commands"), "guard.commands", 10, 80)
+    if not paths and not commands:
+        raise Invalid("guard", "needs paths or commands")
+    guard: Dict[str, Any] = {"paths": paths, "commands": commands}
+    if raw.get("alternative"):
+        guard["alternative"] = _text(raw["alternative"], "guard.alternative", 3, 200)
+    return guard
+
+
+def validate_record(raw: Any) -> Dict[str, Any]:
+    """Normalise a record request or raise Invalid. Never trusts the caller."""
+    if not isinstance(raw, dict):
+        raise Invalid("record", "must be a JSON object")
+    extra = set(raw) - RECORD_FIELDS
+    if extra:
+        raise Invalid(sorted(extra)[0], "is not a known field")
+    kind = raw.get("kind")
+    if kind not in KINDS:
+        raise Invalid("kind", "must be one of " + ", ".join(KINDS))
+    statement = _text(raw.get("statement"), "statement", 8, 200)
+    rationale = raw.get("rationale")
+    if rationale is not None:
+        rationale = _text(rationale, "rationale", 3, 300)
+    speaker = raw.get("speaker", "user")
+    if not isinstance(speaker, str) or not SPEAKER.match(speaker):
+        raise Invalid("speaker", "must be 'user', 'observed' or 'named:<Name>'")
+    cue = raw.get("cue")
+    if cue is not None and (not isinstance(cue, str) or not CUE_ID.match(cue)):
+        raise Invalid("cue", "must look like c1")
+    resolution = raw.get("resolution") or {}
+    if not isinstance(resolution, dict) or set(resolution) - RESOLUTION_FIELDS:
+        raise Invalid("resolution", "must be an object with only supersedes, narrows, new")
+    supersedes = _str_list(resolution.get("supersedes"), "resolution.supersedes", 5, 20, ITEM_ID)
+    narrows = resolution.get("narrows")
+    if narrows is not None and (not isinstance(narrows, str) or not ITEM_ID.match(narrows)):
+        raise Invalid("resolution.narrows", "must be an item id")
+    new = resolution.get("new", False)
+    if not isinstance(new, bool):
+        raise Invalid("resolution.new", "must be true or false")
+    return {
+        "kind": kind,
+        "statement": statement,
+        "rationale": rationale,
+        "speaker": speaker,
+        "scope": validate_scope(raw.get("scope")),
+        "conditions": validate_conditions(raw.get("conditions")),
+        "targets": [_path_glob(t, "targets") if "/" in t else t for t in _str_list(raw.get("targets"), "targets", 10, 120)],
+        "guard": validate_guard(raw.get("guard")),
+        "cue": cue,
+        "resolution": {"supersedes": supersedes, "narrows": narrows, "new": new},
+    }
+
+
+def tokens(text: str) -> set:
+    words = re.findall(r"[a-z0-9][a-z0-9._:/@+-]*", text.lower())
+    return {w.strip(".:") for w in words if w not in STOPWORDS and len(w) > 1}
+
+
+def similarity(a: str, b: str) -> float:
+    ta, tb = tokens(a), tokens(b)
+    if not ta or not tb:
+        return 0.0
+    return len(ta & tb) / len(ta | tb)
+
+
+def scope_key(scope: Dict[str, Any]) -> Tuple:
+    return (tuple(sorted(scope.get("paths", []))), tuple(sorted(scope.get("tasks", {}).get("triggers", []))),
+            tuple(sorted(scope.get("commands", []))))
+
+
+def new_item_id(statement: str, now_iso: str, taken: set) -> str:
+    seed = statement + now_iso
+    for n in range(100):
+        h = hashlib.sha1((seed + str(n)).encode()).hexdigest()[:6]
+        if "k-" + h not in taken:
+            return "k-" + h
+    raise RuntimeError("could not allocate an item id")
+
+
+def active(items: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    return [i for i in items if i.get("status") == "active"]
+
+
+def find_item(items: List[Dict[str, Any]], item_id: str) -> Optional[Dict[str, Any]]:
+    for i in items:
+        if i["id"] == item_id:
+            return i
+    return None
+
+
+def consolidation(record: Dict[str, Any], items: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """Decide what a record means against the current knowledge.
+
+    Returns {"action": "duplicate", "item": id} | {"action": "needs_decision", "candidates": [...]}
+    | {"action": "add"} | raises Invalid for impossible resolutions.
+    """
+    res = record["resolution"]
+    for sid in res["supersedes"]:
+        target = find_item(items, sid)
+        if target is None or target["status"] != "active":
+            raise Invalid("resolution.supersedes", f"{sid} is not an active item")
+    if res["narrows"]:
+        parent = find_item(items, res["narrows"])
+        if parent is None or parent["status"] != "active":
+            raise Invalid("resolution.narrows", f"{res['narrows']} is not an active item")
+        if not record["scope"]:
+            raise Invalid("scope", "an exception needs a narrower scope than its parent")
+    explicit = bool(res["supersedes"] or res["narrows"] or res["new"])
+    scored = []
+    for item in active(items):
+        if item["id"] in res["supersedes"] or item["id"] == res["narrows"]:
+            continue
+        sim = similarity(record["statement"], item["statement"])
+        if sim >= DUPLICATE_SIMILARITY and scope_key(item["scope"]) == scope_key(record["scope"]):
+            return {"action": "duplicate", "item": item["id"]}
+        if sim >= CANDIDATE_SIMILARITY:
+            scored.append((sim, item))
+    if scored and not explicit:
+        scored.sort(key=lambda x: -x[0])
+        return {"action": "needs_decision",
+                "candidates": [{"id": i["id"], "statement": i["statement"], "scope": i["scope"]} for _, i in scored[:5]]}
+    return {"action": "add"}
+
+
+def build_item(record: Dict[str, Any], item_id: str, today: str, commit: Optional[str]) -> Dict[str, Any]:
+    evidence: Dict[str, Any] = {"how": "stated in conversation" if record["speaker"] != "observed" else "observed"}
+    if commit:
+        evidence["commit"] = commit
+    item = {
+        "id": item_id,
+        "kind": record["kind"],
+        "statement": record["statement"],
+        "rationale": record["rationale"],
+        "source": {"speaker": record["speaker"], "date": today},
+        "scope": record["scope"],
+        "conditions": record["conditions"],
+        "targets": record["targets"],
+        "evidence": evidence,
+        "guard": record["guard"],
+        "enforcement": "remind" if record["guard"] else None,
+        "status": "active",
+        "rev": 1,
+        "revisions": [{"rev": 1, "date": today, "change": "created"}],
+    }
+    if record["resolution"]["supersedes"]:
+        item["supersedes"] = list(record["resolution"]["supersedes"])
+    if record["resolution"]["narrows"]:
+        item["narrows"] = record["resolution"]["narrows"]
+    return item
+
+
+def retire(item: Dict[str, Any], reason: str, today: str, by: Optional[str] = None) -> None:
+    item["status"] = "retired"
+    item["status_reason"] = reason
+    if by:
+        item["superseded_by"] = by
+    item["rev"] += 1
+    item["revisions"].append({"rev": item["rev"], "date": today, "change": "retired: " + reason})
+
+
+def apply_record(record: Dict[str, Any], items: List[Dict[str, Any]], today: str, now_iso: str,
+                 commit: Optional[str]) -> Tuple[Dict[str, Any], List[Dict[str, Any]]]:
+    """Return (result, new_items). Does not mutate `items`."""
+    import copy
+
+    items = copy.deepcopy(items)
+    decision = consolidation(record, items)
+    if decision["action"] != "add":
+        return decision, items
+    item_id = new_item_id(record["statement"], now_iso, {i["id"] for i in items})
+    item = build_item(record, item_id, today, commit)
+    for sid in record["resolution"]["supersedes"]:
+        retire(find_item(items, sid), "superseded", today, by=item_id)
+    items.append(item)
+    return {"action": "added", "item": item_id, "superseded": record["resolution"]["supersedes"]}, items

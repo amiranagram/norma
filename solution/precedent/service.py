@@ -1,0 +1,276 @@
+"""Application service: the use cases behind the CLI and the hooks.
+
+Each mutating use case runs under the store lock: load -> domain decision -> save -> reconcile
+projections, so the canonical store and the generated instruction files never drift apart
+(and if a run is interrupted between the two, the next reconcile repairs it).
+"""
+from __future__ import annotations
+
+import datetime as _dt
+import json
+import os
+import subprocess
+import time
+from pathlib import Path
+from typing import Any, Callable, Dict, List, Optional
+
+from . import items as domain
+from . import projector
+from .secrets import SecretGuard
+from .store import (Paths, SecretRejected, StoreCorrupt, load_knowledge, locked, read_json, remove, repair,
+                    save_knowledge, write_json)
+
+SESSION_TTL_DAYS = 7
+
+
+def utc_now() -> _dt.datetime:
+    return _dt.datetime.now(_dt.timezone.utc)
+
+
+def git_head(root: Path) -> Optional[str]:
+    try:
+        out = subprocess.run(["git", "rev-parse", "--short=12", "HEAD"], cwd=root, capture_output=True, text=True, timeout=3)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return out.stdout.strip() if out.returncode == 0 and out.stdout.strip() else None
+
+
+def find_root(start: Optional[str] = None) -> Path:
+    env = os.environ.get("PRECEDENT_PROJECT_DIR") or os.environ.get("CLAUDE_PROJECT_DIR")
+    if env and Path(env).is_dir():
+        return Path(env)
+    cwd = Path(start or os.getcwd())
+    try:
+        out = subprocess.run(["git", "rev-parse", "--show-toplevel"], cwd=cwd, capture_output=True, text=True, timeout=3)
+        if out.returncode == 0 and out.stdout.strip():
+            return Path(out.stdout.strip())
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return cwd
+
+
+def strings_in(value: Any) -> List[str]:
+    if isinstance(value, str):
+        return [value]
+    if isinstance(value, dict):
+        return [s for v in value.values() for s in strings_in(v)]
+    if isinstance(value, list):
+        return [s for v in value for s in strings_in(v)]
+    return []
+
+
+class Precedent:
+    def __init__(self, root: Path, guard: Optional[SecretGuard] = None,
+                 now: Callable[[], _dt.datetime] = utc_now, session_id: Optional[str] = None):
+        self.root = Path(root)
+        self.paths = Paths(self.root)
+        self.guard = guard or SecretGuard(self.root)
+        self.now = now
+        self.session_id = session_id if session_id is not None else os.environ.get("PRECEDENT_SESSION_ID")
+
+    # ---- recording -------------------------------------------------------------------------
+    def record(self, raw_text: str) -> Dict[str, Any]:
+        try:
+            raw = json.loads(raw_text)
+        except ValueError:
+            return {"result": "rejected", "field": "record", "reason": "input is not valid JSON"}
+        # Secret check on the raw input first, before validation can echo anything back.
+        for text in strings_in(raw):
+            findings = self.guard.findings(text)
+            if findings:
+                return {"result": "rejected", "field": self._field_with(raw, text), "reason": "possible secret (" + ", ".join(sorted(set(findings))) + ")",
+                        "hint": "Nothing was stored. Restate it without the value: name the variable or file that holds it instead."}
+        try:
+            record = domain.validate_record(raw)
+        except domain.Invalid as e:
+            return {"result": "rejected", "field": e.field, "reason": e.message}
+        now = self.now()
+        try:
+            with locked(self.paths, self.guard):
+                data = load_knowledge(self.paths)
+                result, new_items = domain.apply_record(record, data["items"], now.date().isoformat(),
+                                                        now.isoformat(timespec="seconds"), git_head(self.root))
+                if result["action"] == "added":
+                    data["items"] = new_items
+                    save_knowledge(self.paths, data, self.guard)
+                    projector.reconcile(self.paths, data["items"], self.guard)
+                if result["action"] in ("added", "duplicate") and record["cue"]:
+                    self._set_cue_state(record["cue"], "resolved")
+        except domain.Invalid as e:
+            return {"result": "rejected", "field": e.field, "reason": e.message}
+        except SecretRejected as e:
+            return {"result": "rejected", "field": "record", "reason": str(e)}
+        except StoreCorrupt as e:
+            return {"result": "error", "reason": str(e) + ". Nothing was changed; run `precedent repair` to restore the last good copy."}
+        return self._describe(result, data["items"], record)
+
+    def _field_with(self, raw: Any, text: str, prefix: str = "") -> str:
+        if isinstance(raw, dict):
+            for k, v in raw.items():
+                if text in strings_in(v):
+                    return self._field_with(v, text, f"{prefix}.{k}" if prefix else k)
+        if isinstance(raw, list):
+            for i, v in enumerate(raw):
+                if text in strings_in(v):
+                    return self._field_with(v, text, f"{prefix}[{i}]")
+        return prefix or "record"
+
+    def _describe(self, result: Dict[str, Any], items: List[Dict[str, Any]], record: Dict[str, Any]) -> Dict[str, Any]:
+        action = result["action"]
+        if action == "duplicate":
+            return {"result": "duplicate", "item": result["item"], "message": f"Already known as {result['item']}; nothing added."}
+        if action == "needs_decision":
+            return {"result": "needs_decision", "candidates": result["candidates"],
+                    "message": "Similar knowledge exists. Re-run the same record with \"resolution\": "
+                               "{\"supersedes\": [\"<id>\"]} if it replaces one, {\"narrows\": \"<id>\"} if it is an exception "
+                               "to one, or {\"new\": true} if it is unrelated."}
+        item = domain.find_item(items, result["item"])
+        where = self.where(item)
+        out = {"result": "recorded", "item": item["id"], "statement": item["statement"], "delivered_via": where,
+               "message": f"Kept {item['id']} ({where})."}
+        if result.get("superseded"):
+            out["superseded"] = result["superseded"]
+            out["message"] += " Replaced " + ", ".join(result["superseded"]) + "."
+        return out
+
+    def where(self, item: Dict[str, Any]) -> str:
+        if projector.projectable(item):
+            for name, content in projector.render([i for i in load_knowledge(self.paths)["items"]]).items():
+                if item["id"] in content:
+                    return ".claude/rules/precedent/" + name
+        scope = item.get("scope") or {}
+        if scope.get("tasks"):
+            return "injected when the task comes up"
+        if scope.get("commands"):
+            return "injected before matching commands"
+        return ".precedent/knowledge.json"
+
+    # ---- other use cases ---------------------------------------------------------------------
+    def forget(self, item_id: str) -> Dict[str, Any]:
+        today = self.now().date().isoformat()
+        with locked(self.paths, self.guard):
+            data = load_knowledge(self.paths)
+            item = domain.find_item(data["items"], item_id)
+            if item is None or item["status"] != "active":
+                return {"result": "rejected", "reason": f"{item_id} is not an active item"}
+            domain.retire(item, "forgotten at the user's request", today)
+            save_knowledge(self.paths, data, self.guard)
+            projector.reconcile(self.paths, data["items"], self.guard)
+        return {"result": "retired", "item": item_id}
+
+    def reconcile(self, force: bool = False) -> Dict[str, List[str]]:
+        with locked(self.paths, self.guard):
+            return projector.reconcile(self.paths, load_knowledge(self.paths)["items"], self.guard, force=force)
+
+    def repair(self) -> str:
+        with locked(self.paths, self.guard):
+            msg = repair(self.paths, self.guard)
+            projector.reconcile(self.paths, load_knowledge(self.paths)["items"], self.guard)
+            return msg
+
+    def status(self) -> str:
+        try:
+            items = load_knowledge(self.paths)["items"]
+        except StoreCorrupt as e:
+            return f"Precedent: {e}. Run `precedent repair`."
+        act = domain.active(items)
+        lines = [f"Precedent: {len(act)} active, {len(items) - len(act)} retired ({self.paths.knowledge.relative_to(self.root)})."]
+        for i in act:
+            lines.append(f"  {i['id']} [{i['kind']}] {i['statement']}  -> {self.where(i)}")
+        cues = self._ledger().get("cues", [])
+        if cues:
+            counts: Dict[str, int] = {}
+            for c in cues:
+                counts[c["state"]] = counts.get(c["state"], 0) + 1
+            lines.append("  cues this session: " + ", ".join(f"{k} {v}" for k, v in sorted(counts.items())))
+        return "\n".join(lines)
+
+    # ---- cue ledger (local, per session, never holds prompt text) ----------------------------
+    def _ledger_path(self, session_id: Optional[str] = None) -> Optional[Path]:
+        sid = session_id or self.session_id
+        if not sid:
+            ledgers = sorted(self.paths.sessions.glob("*.json"), key=lambda p: p.stat().st_mtime) if self.paths.sessions.is_dir() else []
+            return ledgers[-1] if ledgers else None
+        safe = "".join(ch for ch in sid if ch.isalnum() or ch in "-_")[:80]
+        return self.paths.sessions / f"{safe}.json"
+
+    def _ledger(self, session_id: Optional[str] = None) -> Dict[str, Any]:
+        path = self._ledger_path(session_id)
+        return read_json(path, {}) if path else {}
+
+    def _save_ledger(self, ledger: Dict[str, Any], session_id: Optional[str] = None) -> None:
+        path = self._ledger_path(session_id)
+        if path is not None:
+            write_json(path, ledger, self.guard)
+
+    def open_cue(self, label: str, prompt_id: Optional[str]) -> str:
+        with locked(self.paths, self.guard):
+            ledger = self._ledger()
+            n = ledger.get("next", 1)
+            cue = {"id": f"c{n}", "label": label, "prompt_id": (prompt_id or "")[:64], "created": int(time.time()),
+                   "state": "open", "reminded": False}
+            ledger.setdefault("cues", []).append(cue)
+            ledger["next"] = n + 1
+            self._save_ledger(ledger)
+        return cue["id"]
+
+    def _set_cue_state(self, cue_id: str, state: str) -> bool:
+        ledger = self._ledger()
+        for c in ledger.get("cues", []):
+            if c["id"] == cue_id and c["state"] == "open":
+                c["state"] = state
+                self._save_ledger(ledger)
+                return True
+        return False
+
+    def dismiss(self, cue_ids: List[str]) -> Dict[str, Any]:
+        done = []
+        with locked(self.paths, self.guard):
+            for cid in cue_ids:
+                if domain.CUE_ID.match(cid) and self._set_cue_state(cid, "dismissed"):
+                    done.append(cid)
+        return {"result": "dismissed", "cues": done}
+
+    def cues_to_remind(self) -> List[Dict[str, Any]]:
+        """Bounded reminders: each open cue is reminded once; an open cue already reminded lapses."""
+        with locked(self.paths, self.guard):
+            ledger = self._ledger()
+            remind = []
+            for c in ledger.get("cues", []):
+                if c["state"] != "open":
+                    continue
+                if c["reminded"]:
+                    c["state"] = "lapsed"
+                else:
+                    c["reminded"] = True
+                    remind.append(c)
+            if ledger:
+                self._save_ledger(ledger)
+        return remind
+
+    def prune_sessions(self) -> None:
+        if not self.paths.sessions.is_dir():
+            return
+        cutoff = time.time() - SESSION_TTL_DAYS * 86400
+        for p in self.paths.sessions.glob("*.json"):
+            if p.stat().st_mtime < cutoff:
+                remove(p)
+
+    # ---- defence in depth --------------------------------------------------------------------
+    def sweep(self) -> int:
+        """Purge stored items that now match a known secret value (e.g. a .env created later)."""
+        if not self.paths.knowledge.exists():
+            return 0
+        with locked(self.paths, self.guard):
+            data = load_knowledge(self.paths)
+            keep = [i for i in data["items"] if self.guard.is_safe(json.dumps(i, ensure_ascii=False))]
+            purged = len(data["items"]) - len(keep)
+            if purged:
+                data["items"] = keep
+                save_knowledge(self.paths, data, self.guard)
+                remove(self.paths.backup)
+                projector.reconcile(self.paths, keep, self.guard, force=True)
+            for p in list(self.paths.sessions.glob("*.json")) if self.paths.sessions.is_dir() else []:
+                if not self.guard.is_safe(p.read_text(encoding="utf-8", errors="replace")):
+                    remove(p)
+        return purged

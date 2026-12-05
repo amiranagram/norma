@@ -1,5 +1,5 @@
 {
-  "name": "never-say-it-twice",
+  "name": "precedent",
   "version": "0.1.0",
-  "description": "My entry for the Never say it twice challenge."
+  "description": "Learns your project's decisions, conventions and lessons while you work, brings each back only where it applies, retires what stops being true, and blocks rules that keep being broken."
 }

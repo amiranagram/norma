@@ -1,11 +1,13 @@
 {
-  "name": "never-say-it-twice",
-  "owner": { "name": "Your name" },
+  "name": "precedent",
+  "owner": {
+    "name": "Your name"
+  },
   "plugins": [
     {
-      "name": "never-say-it-twice",
+      "name": "precedent",
       "source": "./solution",
-      "description": "My entry for the Never say it twice challenge."
+      "description": "Precedent: project knowledge that is learned while you work, scoped, kept current and enforced."
     }
   ]
 }
