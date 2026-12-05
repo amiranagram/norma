@@ -18,7 +18,7 @@ from . import items as domain
 from . import projector
 from .scope import matches_any
 from .secrets import SecretGuard
-from .store import (Paths, SecretRejected, StoreCorrupt, load_knowledge, locked, read_json, remove, repair,
+from .store import (Paths, SecretRejected, StoreCorrupt, load_knowledge, locked, persist, read_json, remove, repair,
                     save_knowledge, write_json)
 
 SESSION_TTL_DAYS = 7
@@ -307,19 +307,47 @@ class Precedent:
 
     # ---- defence in depth --------------------------------------------------------------------
     def sweep(self) -> int:
-        """Purge stored items that now match a known secret value (e.g. a .env created later)."""
-        if not self.paths.knowledge.exists():
-            return 0
+        """Defence in depth: purge every plugin-controlled copy that now matches a secret.
+
+        Runs at session start, so a value that only became known later (a new .env entry) is
+        removed from the store, its backup, session ledgers, the undo log and generated rule
+        files. Returns the number of items purged from the store.
+        """
+        purged = 0
         with locked(self.paths, self.guard):
-            data = load_knowledge(self.paths)
-            keep = [i for i in data["items"] if self.guard.is_safe(json.dumps(i, ensure_ascii=False))]
-            purged = len(data["items"]) - len(keep)
-            if purged:
-                data["items"] = keep
-                save_knowledge(self.paths, data, self.guard)
+            unsafe = lambda p: p.exists() and not self.guard.is_safe(p.read_text(encoding="utf-8", errors="replace"))
+            regenerate = False
+            if self.paths.knowledge.exists():
+                try:
+                    data = load_knowledge(self.paths)
+                except StoreCorrupt:
+                    data = None
+                if data is not None:
+                    keep = [i for i in data["items"] if self.guard.is_safe(json.dumps(i, ensure_ascii=False))]
+                    purged = len(data["items"]) - len(keep)
+                    if purged:
+                        data["items"] = keep
+                        save_knowledge(self.paths, data, self.guard)
+                        regenerate = True
+            if unsafe(self.paths.backup):
                 remove(self.paths.backup)
-                projector.reconcile(self.paths, keep, self.guard, force=True)
             for p in list(self.paths.sessions.glob("*.json")) if self.paths.sessions.is_dir() else []:
-                if not self.guard.is_safe(p.read_text(encoding="utf-8", errors="replace")):
+                if unsafe(p):
                     remove(p)
+            if unsafe(self.paths.undo):
+                lines = self.paths.undo.read_text(encoding="utf-8").splitlines()
+                kept = [l for l in lines if self.guard.is_safe(l)]
+                if kept:
+                    persist(self.paths.undo, "\n".join(kept) + "\n", self.guard)
+                else:
+                    remove(self.paths.undo)
+            for p in list(self.paths.rules.glob("*.md")) if self.paths.rules.is_dir() else []:
+                if projector.inspect(p) != "foreign" and unsafe(p):
+                    remove(p)
+                    regenerate = True
+            if regenerate:
+                try:
+                    projector.reconcile(self.paths, load_knowledge(self.paths)["items"], self.guard, force=True)
+                except StoreCorrupt:
+                    pass
         return purged

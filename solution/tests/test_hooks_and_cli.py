@@ -114,6 +114,19 @@ class RecordUseCase(unittest.TestCase):
         self.assertNotIn("lilac", b.paths.knowledge.read_text())
         self.assertFalse((b.paths.rules / "global.md").exists())
 
+    def test_sweep_covers_backup_and_repair_cannot_restore(self):
+        a = app()
+        a.record(json.dumps(dict(REC, rationale="it uses the token lilac-harbor-7")))
+        a.record(json.dumps({"kind": "convention", "statement": "Write commit messages in imperative mood"}))
+        self.assertIn("lilac", a.paths.backup.read_text())  # the backup holds the earlier state
+        (a.root / ".env").write_text("SERVICE_TOKEN=lilac-harbor-7\n")
+        b = Precedent(a.root, guard=SecretGuard(a.root, environ={}), session_id="s-test")
+        self.assertEqual(b.sweep(), 1)
+        self.assertEqual(b.repair(), "no backup to restore")
+        for p in a.root.rglob("*"):
+            if p.is_file() and ".env" not in p.name:
+                self.assertNotIn("lilac-harbor-7", p.read_text(errors="replace"), p)
+
     def test_session_start_returns_protocol(self):
         a = app()
         out = hooks.session_start(a, {"session_id": "s-test"})

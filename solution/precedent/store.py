@@ -38,6 +38,7 @@ class Paths:
         self.lock = self.local / "lock"
         self.backup = self.local / "knowledge.json.bak"
         self.sessions = self.local / "sessions"
+        self.undo = self.local / "undo.jsonl"
         self.rules = self.root / ".claude" / "rules" / "precedent"
 
 
