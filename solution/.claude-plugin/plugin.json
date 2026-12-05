@@ -1,5 +1,12 @@
 {
   "name": "precedent",
   "version": "0.1.0",
-  "description": "Learns your project's decisions, conventions and lessons while you work, brings each back only where it applies, retires what stops being true, and blocks rules that keep being broken."
+  "description": "Learns your project's decisions and conventions while you work, with who, when and why; brings each back only where it applies; replaces outdated CLAUDE.md lines; retires rules that stop being true.",
+  "author": {
+    "name": "Amir Rami"
+  },
+  "license": "MIT",
+  "network": {
+    "hosts": []
+  }
 }

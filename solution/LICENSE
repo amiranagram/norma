@@ -1,0 +1,35 @@
+MIT License
+
+Copyright (c) 2026 Amir Rami
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+-------------------------------------------------------------------------------
+Scope
+
+This license covers the original Precedent code and documentation: solution/
+(except solution/.claude-plugin/plugin.json as first supplied), e2e/, docs/ and
+this repository's README.md.
+
+The following files come from Proxify's "Never say it twice" challenge starter
+kit (https://github.com/proxify-hackathons/never-say-it-twice-starter) and are
+not covered by this license; they keep the terms under which the starter kit
+was published: check, try-plugin, CLAUDE.md (including its work-log section),
+.worklog/README.md, .claude/settings.json, and the starting versions of
+.claude-plugin/marketplace.json and solution/.claude-plugin/plugin.json.
