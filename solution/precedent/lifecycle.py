@@ -23,6 +23,9 @@ from .secrets import SKIP_DIRS
 
 PATH_TOKEN = re.compile(r"(?<![\w@:/.-])((?:[\w.@-]+/)+[\w.@-]*[\w@-]|[\w-]+\.(?:sh|js|ts|py|json|mjs|cjs|tsx|jsx|toml|ya?ml|rb|go))(?![\w/-])")
 MAX_WALK_FILES = 20000
+# Branch names and commit ids come from the committed store, which is untrusted repo data:
+# never let one reach git as an option.
+SAFE_REF = re.compile(r"^(?!-)(?!.*\.\.)[A-Za-z0-9._/@+-]{1,100}$")
 
 
 class Repo:
@@ -45,6 +48,8 @@ class Repo:
         return self._git_ok
 
     def branch_tip(self, name: str) -> Optional[str]:
+        if not SAFE_REF.match(name or ""):
+            return None
         for ref in (f"refs/heads/{name}", f"refs/remotes/origin/{name}"):
             out = self.git("rev-parse", "--verify", "--quiet", "--short=12", ref + "^{commit}")
             if out and out.strip():
@@ -61,6 +66,8 @@ class Repo:
         return None
 
     def is_ancestor(self, commit: str, branch: str) -> Optional[bool]:
+        if not SAFE_REF.match(commit or "") or not SAFE_REF.match(branch or ""):
+            return None
         try:
             out = subprocess.run(["git", "merge-base", "--is-ancestor", commit, branch], cwd=self.root,
                                  capture_output=True, timeout=5)
@@ -103,7 +110,7 @@ class Repo:
 
     def renamed_from(self, old: str, since: Optional[str]) -> List[str]:
         """Where git says `old` went since commit `since` (committed, staged or in the work tree)."""
-        if not since or not self.has_git():
+        if not since or not re.match(r"^[0-9a-f]{7,40}$", since) or not self.has_git():
             return []
         out = self.git("diff", "-M", "--name-status", "-z", since) or ""
         parts = out.split("\0")

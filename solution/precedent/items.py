@@ -106,6 +106,16 @@ def validate_scope(raw: Any) -> Dict[str, Any]:
     return scope
 
 
+BRANCH = re.compile(r"^(?!-)(?!.*\.\.)[A-Za-z0-9._/@+-]{1,100}$")
+
+
+def _branch(value: Any, field: str) -> str:
+    name = _text(value, field, 1, 100)
+    if not BRANCH.match(name):
+        raise Invalid(field, "must be a plain git branch name")
+    return name
+
+
 def validate_conditions(raw: Any) -> List[Dict[str, str]]:
     if raw is None:
         return []
@@ -127,9 +137,9 @@ def validate_conditions(raw: Any) -> List[Dict[str, str]]:
                 raise Invalid(f + ".date", "must be YYYY-MM-DD")
             out.append({"type": t, "date": d})
         elif t == "branch_merged":
-            cond = {"type": t, "branch": _text(c.get("branch"), f + ".branch", 1, 100)}
+            cond = {"type": t, "branch": _branch(c.get("branch"), f + ".branch")}
             if c.get("into"):
-                cond["into"] = _text(c.get("into"), f + ".into", 1, 100)
+                cond["into"] = _branch(c.get("into"), f + ".into")
             out.append(cond)
         elif t in ("path_exists", "path_absent"):
             out.append({"type": t, "path": _path_glob(_text(c.get("path"), f + ".path", 1, 120), f + ".path")})

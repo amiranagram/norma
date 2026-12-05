@@ -124,6 +124,15 @@ class BranchMerge(unittest.TestCase):
         self.assertIn("billing rewrite lands", rule_text(self.a))
         self.assertEqual(self.a.check_lifecycle(), [])  # the note is given once
 
+    def test_option_like_values_never_reach_git(self):
+        r = rec(self.a, statement="Do not touch payments", conditions=[{"type": "branch_merged", "branch": "--output=x"}])
+        self.assertEqual(r["result"], "rejected")
+        data = json.loads(self.a.paths.knowledge.read_text())  # a tampered committed store
+        data["items"][0]["conditions"][0].update(branch="--output=/tmp/x", tip="--help", into="-x")
+        self.a.paths.knowledge.write_text(json.dumps(data))
+        self.a.check_lifecycle()  # must not raise or run git with those as options
+        self.assertFalse(Path("/tmp/x").exists())
+
     def test_unknown_branch_is_rejected_at_record_time(self):
         r = rec(self.a, statement="Do not touch the payments module", conditions=[{"type": "branch_merged", "branch": "nope"}])
         self.assertEqual(r["result"], "rejected")
