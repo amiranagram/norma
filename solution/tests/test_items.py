@@ -95,6 +95,19 @@ class Consolidation(unittest.TestCase):
         self.assertEqual(result["action"], "added")
         self.assertEqual(items[-1]["narrows"], self.first)
 
+    def test_contradiction_in_same_scope_needs_a_decision_despite_low_word_overlap(self):
+        scope = {"paths": ["src/api/**"]}
+        _, items = apply_record(rec(statement="Every exported function in src/api/ must be async and wrap failures in ApiError from src/api/errors.js.",
+                                    scope=scope), [], TODAY, NOW, None)
+        result, _ = apply_record(rec(statement="API functions in src/api/ must return a Result object {ok, data, error} instead of throwing ApiError.",
+                                     scope=scope), items, TODAY, NOW, None)
+        self.assertEqual(result["action"], "needs_decision")
+
+    def test_unrelated_in_other_scope_is_added(self):
+        _, items = apply_record(rec(statement="Wrap failures in ApiError", scope={"paths": ["src/api/**"]}), [], TODAY, NOW, None)
+        result, _ = apply_record(rec(statement="Name hook files use-<name>.js", scope={"paths": ["src/hooks/**"]}), items, TODAY, NOW, None)
+        self.assertEqual(result["action"], "added")
+
     def test_unrelated_is_added(self):
         result, items = apply_record(rec(statement="Write commit messages in imperative mood"), self.items, TODAY, NOW, None)
         self.assertEqual(result["action"], "added")

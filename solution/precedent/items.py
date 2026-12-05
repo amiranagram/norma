@@ -32,6 +32,7 @@ STOPWORDS = set(
 
 DUPLICATE_SIMILARITY = 0.8
 CANDIDATE_SIMILARITY = 0.3
+SAME_SCOPE_SIMILARITY = 0.08  # within an overlapping scope, little shared wording already warrants a look
 
 
 class Invalid(ValueError):
@@ -194,9 +195,13 @@ def validate_record(raw: Any) -> Dict[str, Any]:
     }
 
 
+def _stem(word: str) -> str:
+    return word[:-1] if len(word) > 3 and word.endswith("s") and not word.endswith("ss") else word
+
+
 def tokens(text: str) -> set:
     words = re.findall(r"[a-z0-9][a-z0-9._:/@+-]*", text.lower())
-    return {w.strip(".:") for w in words if w not in STOPWORDS and len(w) > 1}
+    return {_stem(w.strip(".:/")) for w in words if w not in STOPWORDS and len(w) > 1}
 
 
 def similarity(a: str, b: str) -> float:
@@ -209,6 +214,19 @@ def similarity(a: str, b: str) -> float:
 def scope_key(scope: Dict[str, Any]) -> Tuple:
     return (tuple(sorted(scope.get("paths", []))), tuple(sorted(scope.get("tasks", {}).get("triggers", []))),
             tuple(sorted(scope.get("commands", []))))
+
+
+def _static_prefix(glob: str) -> str:
+    return re.split(r"[*?{\[]", glob.lstrip("/"), maxsplit=1)[0]
+
+
+def scopes_overlap(a: Dict[str, Any], b: Dict[str, Any]) -> bool:
+    pa, pb = a.get("paths", []), b.get("paths", [])
+    if not pa and not pb:
+        return scope_key(a) == scope_key(b) or not (a.get("tasks") or a.get("commands") or b.get("tasks") or b.get("commands"))
+    if not pa or not pb:
+        return False
+    return any(x.startswith(y) or y.startswith(x) for x in map(_static_prefix, pa) for y in map(_static_prefix, pb))
 
 
 def new_item_id(statement: str, now_iso: str, taken: set) -> str:
@@ -256,7 +274,7 @@ def consolidation(record: Dict[str, Any], items: List[Dict[str, Any]]) -> Dict[s
         sim = similarity(record["statement"], item["statement"])
         if sim >= DUPLICATE_SIMILARITY and scope_key(item["scope"]) == scope_key(record["scope"]):
             return {"action": "duplicate", "item": item["id"]}
-        if sim >= CANDIDATE_SIMILARITY:
+        if sim >= CANDIDATE_SIMILARITY or (sim >= SAME_SCOPE_SIMILARITY and scopes_overlap(item["scope"], record["scope"])):
             scored.append((sim, item))
     if scored and not explicit:
         scored.sort(key=lambda x: -x[0])

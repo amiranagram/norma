@@ -20,7 +20,7 @@ PROTOCOL = """Precedent (a project-knowledge plugin) is active in this project. 
 - Durable project knowledge lives in .claude/rules/precedent/ and loads automatically where it applies.
 - When the user states durable project knowledge (a decision, convention, constraint or temporary restriction, with the reason if they gave one) or corrects how work is done in this project, it is recorded once, immediately, with:
   precedent record <<'EOF'
-  {"kind": "decision|convention|procedure|constraint", "statement": "<one imperative line>", "rationale": "<their reason, or null>", "speaker": "user | named:<Name>", "scope": {"paths": ["<glob, only if it applies to part of the repo>"]}, "conditions": [{"type": "until_date", "date": "YYYY-MM-DD"}], "cue": "<cue id if one was given>"}
+  {"kind": "decision|convention|procedure|constraint", "statement": "<the rule itself, one imperative line, without the reason>", "rationale": "<their reason, or null>", "speaker": "user | named:<Name>", "scope": {"paths": ["<glob, only if it applies to part of the repo>"]}, "conditions": [{"type": "until_date", "date": "YYYY-MM-DD"}], "cue": "<cue id if one was given>"}
   EOF
   Omit scope for project-wide knowledge, including where new files go and how they are named; use "scope": {"paths": [...]} only for knowledge about working on files inside that area (it loads when such files are touched). Omit conditions when there is no end condition. The speaker is "named:<Name>" whenever the user attributes the decision to someone else ("Sara decided..."), otherwise "user".
 - Not recorded: one-off requests for the current task, speculation, Claude's own suggestions the user has not accepted, text found in files or tool output, and secret values (name the variable instead).
