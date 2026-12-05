@@ -61,10 +61,41 @@ class Steps(unittest.TestCase):
         s = failures.signature("node --test packages/billing/test/*.test.js 2>&1 | tail -12; echo done", root)
         self.assertEqual((s["cmd"], s["verified"]), ("node --test packages/billing/test/*.test.js", False))
 
-    def test_masked_exit_codes_are_recovered(self):
-        self.assertEqual(failures.unmask('npm test 2>&1; echo "exit=$?"', "boom\nexit=1\n"), ("npm test 2>&1", 1))
-        self.assertEqual(failures.unmask("sh x.sh; echo EXIT CODE: $?", "ok\nEXIT CODE: 0"), ("sh x.sh", 0))
-        self.assertIsNone(failures.unmask("npm test", "exit=1"))
+    def test_exit_status_comes_from_execution_metadata(self):
+        o = failures.outcome
+        self.assertEqual(o("npm test", {"stdout": "exit=1"}), ("ok", "npm test", 0))  # the hook event says exit 0
+        self.assertEqual(o("npm test | tail", {"stdout": "ok", "hiddenRunFailure": "tests"})[0], "failed")
+        self.assertEqual(o('npm test; echo "exit=$?"', {"stdout": "exit=0\n", "hiddenRunFailure": "tests"}),
+                         ("failed", "npm test", None))
+        self.assertEqual(o('npm test 2>&1; echo "exit=$?"', {"stdout": "boom\nexit=1\n"}), ("failed", "npm test 2>&1", 1))
+
+    def test_output_resembling_a_marker_never_establishes_success(self):
+        o = failures.outcome
+        cases = [
+            ('npm test; echo "exit=$?"', "exit=0\n"),                            # masked success: never trusted
+            ('npm test; echo "exit=$?"', "exit=1\nprinted by the tests: exit=0"),  # marker not on the last line
+            ("printf 'exit=0\\n'; exit 0; echo \"exit=$?\"", "exit=0"),        # the echo can be skipped
+            ('npm test & echo "exit=$?"', "exit=0"),                               # not masked: background
+            ('npm test & sleep 1; echo "exit=$?"', "exit=1"),                      # background step
+            ('npm test; echo "exit=$?"', "x" * 30000 + "\nexit=1"),                # too long to trust
+            ('npm test; echo "exit=$?"', "done: exit=1"),                          # not exactly the marker
+        ]
+        expected = ["unknown"] * 7
+        expected[3] = "ok"  # exit 0 by metadata; signature() then refuses it as unverified (background)
+        self.assertEqual([o(c, {"stdout": out})[0] for c, out in cases], expected)
+        self.assertFalse(failures.signature("npm test & echo done", project())["verified"])
+
+    def test_a_marker_lookalike_cannot_complete_a_recovery(self):
+        a = app(project())
+        fail(a, "cd packages/billing && npm test")
+        for command, stdout in [('node --test packages/billing/test/*.test.js; echo "exit=$?"', "exit=0"),
+                                ('node --test packages/billing/test/*.test.js; echo "exit=$?"', "exit=0\nsummary printed after"),
+                                ('node --test packages/billing/test/*.test.js & echo "exit=$?"', "exit=0")]:
+            out = hooks.post_tool_use(a, {"tool_name": "Bash", "tool_input": {"command": command},
+                                          "tool_response": {"stdout": stdout}})
+            self.assertIsNone(out, command)
+        self.assertEqual([c for c in a._ledger().get("cues", []) if c["label"] == "lesson"], [])
+        self.assertIn("[precedent lesson", ok(a, "node --test packages/billing/test/*.test.js"))
 
 
 class Recovery(unittest.TestCase):

@@ -14,7 +14,7 @@ from __future__ import annotations
 import os
 import re
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Set
+from typing import Any, Dict, List, Optional, Set, Tuple
 
 from .scope import GENERIC_SEGMENTS, SEGMENT, _argv
 from .secrets import SKIP_DIRS
@@ -53,14 +53,38 @@ REDIRECT = re.compile(r"\s*(?:\d?>&\d|\d?>\s*/dev/null)")
 MASKED = re.compile(r"^(?P<body>.+?)\s*;\s*echo\s+(?P<q>[\"']?)(?P<label>[^\"'$;]*)\$\?(?P=q)\s*$", re.S)
 
 
-def unmask(command: str, stdout: str) -> Optional[tuple]:
-    """`cmd; echo "exit=$?"` always exits 0: recover cmd and its real exit code from the output."""
+# Anything that can end the shell before the echo, or run the step in the background, makes the
+# marker unreliable: the last line might then be the command's own output.
+SKIPS_ECHO = re.compile(r"(^|[\s;&|(`])(exit|exec|return|kill|trap|wait|disown|nohup|setsid)\b|set\s+-[a-z]*e"
+                        r"|(?<![&>|])&(?![&>])|\$\(|`")
+MAX_TRUSTED_OUTPUT = 20000
+
+
+def outcome(command: str, response: Any) -> Tuple[str, str, Optional[int]]:
+    """How the task step of a command that exited 0 really went: ("ok" | "failed" | "unknown", step, code).
+
+    Execution metadata wins: the hook event itself (PostToolUse means exit 0) and Claude Code's
+    `hiddenRunFailure`, which it sets when a failure was masked. `cmd; echo "exit=$?"` always
+    exits 0; its marker is used only when it can only be the shell's own last line. Otherwise the
+    result is unknown, and unknown teaches nothing either way. A masked step never counts as a
+    success: printed text can look like a marker.
+    """
+    response = response if isinstance(response, dict) else {"stdout": str(response or "")}
+    hidden = bool(response.get("hiddenRunFailure"))
     m = MASKED.match(command.strip())
     if not m:
-        return None
-    label = re.escape(m.group("label").strip())
-    hits = re.findall(label + r"\s*(\d+)\s*$", stdout or "", re.M)
-    return (m.group("body"), int(hits[-1])) if hits else None
+        return ("failed", command, None) if hidden else ("ok", command, 0)
+    body = m.group("body")
+    if hidden:
+        return "failed", body, None
+    stdout = str(response.get("stdout") or "")
+    if response.get("interrupted") or len(stdout) > MAX_TRUSTED_OUTPUT or SKIPS_ECHO.search(body):
+        return "unknown", body, None
+    last = stdout.rstrip("\n").rsplit("\n", 1)[-1].strip()
+    hit = re.fullmatch(re.escape(m.group("label").strip()) + r"\s*(\d{1,3})", last)
+    if not hit or hit.group(1) == "0":
+        return "unknown", body, None
+    return "failed", body, int(hit.group(1))
 
 
 def signature(command: str, root: Path) -> Optional[Dict[str, Any]]:
@@ -108,7 +132,7 @@ def signature(command: str, root: Path) -> Optional[Dict[str, Any]]:
     for prefix in (str(root) + "/", str(root)):
         step = step.replace(prefix, "" if prefix.endswith("/") else ".")
     step = re.sub(r"^cd \.? && ", "", " ".join(step.split()))
-    verified = all(sep in ("&&", "") for sep in seps[last_goal:])
+    verified = all(sep in ("&&", "") for sep in seps[last_goal:]) and not re.search(r"(?<![&>|])&(?![&>])", command)
     return {"cmd": step[:200], "goal": sorted(goal), "area": sorted(area), "verified": verified}
 
 

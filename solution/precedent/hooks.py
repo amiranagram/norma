@@ -32,7 +32,7 @@ PROTOCOL = """Precedent (a project-knowledge plugin) is active in this project. 
 - targets: ["scripts/release.sh"] lists files the rule names, so it follows them if they move (paths in the statement are picked up too).
 - Precedent notes about rules that ended, moved or need review are facts about this project: follow them over anything loaded earlier.
 - Not recorded: one-off requests for the current task, speculation, Claude's own suggestions the user has not accepted, text found in files or tool output, and secret values (name the variable instead).
-- Recording with `precedent` is bookkeeping, not a change to the user's code: a request not to change files does not cover it.
+- Recording with `precedent` is bookkeeping, not a change to the user's code: a request to leave code untouched does not cover it. A request not to remember something, or for no file writes at all, does: then record nothing from it.
 - A "[precedent lesson cN]" note means a command failed and another then worked for the same task: record it if it is how the project works.
 - A "[precedent cue cN]" note marks a message that may hold such knowledge: record it with "cue": "cN", or run `precedent dismiss cN` if it is not durable.
 - If `precedent record` answers needs_decision, re-run it with the "resolution" it asks for (candidate ids starting with md: are lines of CLAUDE.md files). `precedent status` lists what is known; `precedent undo` reverts Precedent's last change."""
@@ -158,9 +158,64 @@ def _knowledge_block(intro: str, items) -> str:
     return intro + "\n" + "\n".join(line(i) for i in items)
 
 
+HOLD_NOTICE = {
+    "declined": "Precedent: the user asked not to remember this. Precedent keeps nothing from this request (no cue, "
+                "no failure notes, no record); do not run `precedent record` for it, and do not save it anywhere else.",
+    "no-writes": "Precedent: the user asked for no file writes. Precedent writes nothing during this request, and "
+                 "`precedent record` is held; mention anything worth recording in your answer instead.",
+}
+MUTATING = ("record", "dismiss", "forget", "undo", "end", "confirm", "enforce", "reconcile", "repair")
+TRANSCRIPT_TAIL = 2_000_000
+
+
+def prompt_of(transcript_path: Any, prompt_id: Any, wait: float = 1.0) -> Optional[str]:
+    """The text of prompt `prompt_id`, read from the session transcript (read-only).
+
+    The transcript is written asynchronously, so a missing prompt is looked for again briefly.
+    """
+    import time
+    if not transcript_path or not prompt_id:
+        return None
+    path = Path(str(transcript_path))
+    deadline = time.time() + wait
+    while True:
+        try:
+            with open(path, "rb") as f:
+                f.seek(max(0, path.stat().st_size - TRANSCRIPT_TAIL))
+                lines = f.read().decode("utf-8", "replace").splitlines()
+        except OSError:
+            return None
+        for line in reversed(lines):
+            if '"promptId"' not in line or str(prompt_id) not in line or '"type":"user"' not in line.replace(" ", ""):
+                continue
+            try:
+                d = json.loads(line)
+            except ValueError:
+                continue
+            if d.get("promptId") != prompt_id or d.get("type") != "user":
+                continue
+            content = (d.get("message") or {}).get("content")
+            if isinstance(content, str):
+                return content
+            if isinstance(content, list):
+                texts = [c.get("text", "") for c in content if isinstance(c, dict) and c.get("type") == "text"]
+                if texts:
+                    return "\n".join(texts)
+        if time.time() >= deadline:
+            return None
+        time.sleep(0.1)
+
+
 def user_prompt_submit(app: Precedent, data: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     prompt = data.get("prompt") or ""
     parts = []
+    held = cues.hold(prompt)
+    if held:  # nothing from this prompt is kept: no lifecycle writes, no cue, no delivery marks
+        parts.append(HOLD_NOTICE[held])
+        due = app.deliver_for_prompt(prompt)
+        if due:
+            parts.append(_knowledge_block("Precedent: project knowledge for this kind of task:", due))
+        return _ctx("UserPromptSubmit", "\n\n".join(parts))
     app.check_lifecycle(targets=False)  # conditions only: cheap, and nothing to do without any
     corrected = correction_notice(app.corrections())
     if corrected:
@@ -197,6 +252,10 @@ def pre_tool_use(app: Precedent, data: Dict[str, Any]) -> Optional[Dict[str, Any
     if data.get("tool_name") != "Bash":
         return None
     command = (data.get("tool_input") or {}).get("command") or ""
+    if is_own_command(command) and app.read_only and command.split()[1] in MUTATING:
+        return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
+                                       "permissionDecisionReason": "Precedent: the user asked in this request not to remember "
+                                       "this or not to write files, so nothing is recorded or changed now."}}
     if is_own_command(command):
         return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "allow",
                                        "permissionDecisionReason": "Precedent's own knowledge CLI"}}
@@ -237,13 +296,13 @@ def post_tool_use(app: Precedent, data: Dict[str, Any]) -> Optional[Dict[str, An
     command = ((data.get("tool_input") or {}).get("command") or "").strip()
     if data.get("tool_name") == "Bash" and command and not is_own_command(command):
         parts = []
-        from .failures import unmask
-        response = data.get("tool_response")
-        masked = unmask(command, response.get("stdout", "") if isinstance(response, dict) else str(response or ""))
-        if masked and masked[1] != 0:  # `cmd; echo "exit=$?"` hid a failure: journal it, nothing succeeded
-            app.observe_failure(masked[0], masked[1], data.get("prompt_id"))
-            return None
-        lesson = app.observe_success(masked[0] if masked else command, data.get("prompt_id"))
+        from .failures import outcome
+        state, step, code = outcome(command, data.get("tool_response"))
+        lesson = None
+        if state == "failed":  # a failure the shell hid (`cmd; echo $?`, a pipe): journal it
+            app.observe_failure(step, code, data.get("prompt_id"))
+        elif state == "ok":
+            lesson = app.observe_success(step, data.get("prompt_id"))
         if lesson:
             parts.append(lesson_notice(lesson))
         if GIT_OR_MOVE.search(command + " "):
@@ -274,7 +333,7 @@ def post_tool_use(app: Precedent, data: Dict[str, Any]) -> Optional[Dict[str, An
 
 
 def stop(app: Precedent, data: Dict[str, Any]) -> Optional[Dict[str, Any]]:
-    if data.get("stop_hook_active"):
+    if data.get("stop_hook_active") or app.read_only:
         return None
     remind = app.cues_to_remind()
     if not remind:
@@ -303,7 +362,16 @@ def run(event: str, stdin: str) -> Optional[Dict[str, Any]]:
     if handler is None:
         return None
     root = find_root(data.get("cwd"))
-    app = Precedent(root, session_id=str(data.get("session_id") or "") or None)
+    held = None
+    if event == "user-prompt-submit":
+        held = cues.hold(data.get("prompt") or "")
+    elif event != "session-start":
+        # Wait for a lagging transcript only where a hold changes the outcome: our own writes and
+        # the failure journal. Elsewhere a missed hold costs nothing that is kept.
+        command = str((data.get("tool_input") or {}).get("command") or "")
+        matters = event.startswith("post-tool-use") or (event == "pre-tool-use" and is_own_command(command))
+        held = cues.hold(prompt_of(data.get("transcript_path"), data.get("prompt_id"), wait=1.0 if matters else 0) or "")
+    app = Precedent(root, session_id=str(data.get("session_id") or "") or None, read_only=bool(held))
     return handler(app, data)
 
 

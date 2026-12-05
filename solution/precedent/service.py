@@ -67,13 +67,22 @@ def strings_in(value: Any) -> List[str]:
 
 class Precedent:
     def __init__(self, root: Path, guard: Optional[SecretGuard] = None,
-                 now: Callable[[], _dt.datetime] = utc_now, session_id: Optional[str] = None):
+                 now: Callable[[], _dt.datetime] = utc_now, session_id: Optional[str] = None,
+                 read_only: bool = False):
         self.root = Path(root)
         self.paths = Paths(self.root)
         self.guard = guard or SecretGuard(self.root)
         self.now = now
         self.session_id = session_id if session_id is not None else os.environ.get("PRECEDENT_SESSION_ID")
         self._md_pending: List[Any] = []
+        # Set for a prompt that asked not to remember anything or for no file writes: hooks then
+        # read, deliver and enforce, but write nothing (no ledger, no journal, no store change).
+        self.read_only = read_only
+
+    def _lock(self):
+        """The store lock; a read-only instance writes nothing, so it takes none (and creates no lock file)."""
+        import contextlib
+        return contextlib.nullcontext() if self.read_only else locked(self.paths, self.guard)
 
     # ---- recording -------------------------------------------------------------------------
     def record(self, raw_text: str) -> Dict[str, Any]:
@@ -99,7 +108,7 @@ class Precedent:
         except ValueError as e:
             return {"result": "rejected", "field": "conditions", "reason": str(e)}
         try:
-            with locked(self.paths, self.guard):
+            with self._lock():
                 data = load_knowledge(self.paths)
                 lines = instructions.candidate_lines(self.root)
                 result, new_items = domain.apply_record(record, data["items"], today,
@@ -184,7 +193,7 @@ class Precedent:
         if the line Precedent wrote was changed by hand, nothing is undone.
         """
         today = self.now().date().isoformat()
-        with locked(self.paths, self.guard):
+        with self._lock():
             entries = self._undo_entries()
             done = {e["undo_of"] for e in entries if "undo_of" in e}
             todo = [e for e in entries if "op" in e and e["op"] not in done
@@ -280,7 +289,7 @@ class Precedent:
     # ---- other use cases ---------------------------------------------------------------------
     def forget(self, item_id: str) -> Dict[str, Any]:
         today = self.now().date().isoformat()
-        with locked(self.paths, self.guard):
+        with self._lock():
             data = load_knowledge(self.paths)
             item = domain.find_item(data["items"], item_id)
             if item is None or item["status"] not in ("active", "needs-review"):
@@ -324,6 +333,8 @@ class Precedent:
         return any(i.get("conditions") and i["status"] in ("active", "needs-review") for i in items)
 
     def check_lifecycle(self, targets: bool = True) -> List[Dict[str, Any]]:
+        if self.read_only:
+            return []
         """Evaluate conditions (and, with `targets`, moved files) and apply what they decide.
 
         Each event happens once: an ended item is retired, a moved reference is rewritten, an
@@ -334,7 +345,7 @@ class Precedent:
             return []
         repo = lifecycle.Repo(self.root)
         events: List[Dict[str, Any]] = []
-        with locked(self.paths, self.guard):
+        with self._lock():
             try:
                 data = load_knowledge(self.paths)
             except StoreCorrupt:
@@ -385,7 +396,7 @@ class Precedent:
 
     def _set_status(self, item_id: str, allowed: tuple, apply: Callable[[Dict[str, Any], str], None]) -> Optional[str]:
         today = self.now().date().isoformat()
-        with locked(self.paths, self.guard):
+        with self._lock():
             data = load_knowledge(self.paths)
             item = domain.find_item(data["items"], item_id)
             if item is None or item["status"] not in allowed:
@@ -416,11 +427,11 @@ class Precedent:
         return {"result": "ended", "item": item_id} if done else {"result": "rejected", "reason": f"{item_id} is not an active item"}
 
     def reconcile(self, force: bool = False) -> Dict[str, List[str]]:
-        with locked(self.paths, self.guard):
+        with self._lock():
             return projector.reconcile(self.paths, load_knowledge(self.paths)["items"], self.guard, force=force)
 
     def repair(self) -> str:
-        with locked(self.paths, self.guard):
+        with self._lock():
             msg = repair(self.paths, self.guard)
             projector.reconcile(self.paths, load_knowledge(self.paths)["items"], self.guard)
             return msg
@@ -461,11 +472,11 @@ class Precedent:
 
     def _save_ledger(self, ledger: Dict[str, Any], session_id: Optional[str] = None) -> None:
         path = self._ledger_path(session_id)
-        if path is not None:
+        if path is not None and not self.read_only:
             write_json(path, ledger, self.guard)
 
     def open_cue(self, label: str, prompt_id: Optional[str], lesson: Optional[Dict[str, str]] = None) -> str:
-        with locked(self.paths, self.guard):
+        with self._lock():
             return self._open_cue(label, prompt_id, lesson)
 
     def _open_cue(self, label: str, prompt_id: Optional[str], lesson: Optional[Dict[str, str]] = None) -> str:
@@ -494,12 +505,14 @@ class Precedent:
         return (f"[command withheld: it matched {', '.join(sorted(set(found)))}] ("
                 + " ".join(sig["goal"] + sig["area"]) + ")")
 
-    def observe_failure(self, command: str, code: int, prompt_id: Optional[str] = None) -> None:
+    def observe_failure(self, command: str, code: Optional[int], prompt_id: Optional[str] = None) -> None:
+        if self.read_only:
+            return None
         sig = failures.signature(command, self.root)
         if sig is None:
             return
         sig["cmd"] = self._safe_cmd(sig)
-        with locked(self.paths, self.guard):
+        with self._lock():
             ledger = self._ledger()
             journal = ledger.setdefault("failures", [])
             for f in journal:
@@ -519,11 +532,13 @@ class Precedent:
 
     def observe_success(self, command: str, prompt_id: Optional[str] = None) -> Optional[Dict[str, str]]:
         """A command succeeded: clear a retried failure, or pair a recovery with its failure."""
+        if self.read_only:
+            return None
         sig = failures.signature(command, self.root)
         if sig is None or not sig["verified"] or not self._ledger().get("failures"):
             return None  # a success only counts when the exit status is the task step's own
         sig["cmd"] = self._safe_cmd(sig)
-        with locked(self.paths, self.guard):
+        with self._lock():
             ledger = self._ledger()
             journal = ledger.get("failures", [])
             retried = [f for f in journal if f["cmd"] == sig["cmd"]]
@@ -553,7 +568,7 @@ class Precedent:
 
     def dismiss(self, cue_ids: List[str]) -> Dict[str, Any]:
         done = []
-        with locked(self.paths, self.guard):
+        with self._lock():
             for cid in cue_ids:
                 if domain.CUE_ID.match(cid) and self._set_cue_state(cid, "dismissed"):
                     done.append(cid)
@@ -561,7 +576,7 @@ class Precedent:
 
     def cues_to_remind(self) -> List[Dict[str, Any]]:
         """Bounded reminders: each open cue is reminded once; an open cue already reminded lapses."""
-        with locked(self.paths, self.guard):
+        with self._lock():
             ledger = self._ledger()
             remind = []
             for c in ledger.get("cues", []):
@@ -591,7 +606,7 @@ class Precedent:
             revs = {i["id"]: i["rev"] for i in load_knowledge(self.paths)["items"] if i["id"] in ids}
         except StoreCorrupt:
             revs = {}
-        with locked(self.paths, self.guard):
+        with self._lock():
             ledger = self._ledger()
             if path.parent == self.paths.rules and path.name not in ledger.setdefault("loaded", []):
                 ledger["loaded"].append(path.name)
@@ -611,7 +626,7 @@ class Precedent:
         except StoreCorrupt:
             return []
         out = []
-        with locked(self.paths, self.guard):
+        with self._lock():
             ledger = self._ledger()
             seen = ledger.get("seen") or {}
             for item_id, rev in list(seen.items()):
@@ -651,7 +666,7 @@ class Precedent:
         except StoreCorrupt:
             return []
         files = projector.files_by_item(items)
-        with locked(self.paths, self.guard):
+        with self._lock():
             ledger = self._ledger()
             loaded = set(ledger.get("loaded", []))
             deferred = ledger.setdefault("deferred", [])
@@ -681,7 +696,7 @@ class Precedent:
         except StoreCorrupt:
             return []
         files = projector.files_by_item(items)
-        with locked(self.paths, self.guard):
+        with self._lock():
             ledger = self._ledger()
             loaded = set(ledger.get("loaded", []))
             injected = ledger.setdefault("injected", [])
@@ -717,7 +732,7 @@ class Precedent:
 
     def reset_delivery(self) -> None:
         """After compaction the context no longer holds what was delivered, so deliver again."""
-        with locked(self.paths, self.guard):
+        with self._lock():
             ledger = self._ledger()
             if ledger:
                 for key in ("loaded", "injected", "deferred", "seen"):
@@ -741,7 +756,7 @@ class Precedent:
         files. Returns the number of items purged from the store.
         """
         purged = 0
-        with locked(self.paths, self.guard):
+        with self._lock():
             unsafe = lambda p: p.exists() and not self.guard.is_safe(p.read_text(encoding="utf-8", errors="replace"))
             regenerate = False
             if self.paths.knowledge.exists():

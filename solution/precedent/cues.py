@@ -29,6 +29,32 @@ CORRECTION = re.compile(
 )
 
 
+DECLINE = re.compile(
+    r"\b((don'?t|do not|never|no need to|not) (remember|record|memori[sz]e|note|save|store|keep|log) (this|that|it|any of (this|that|it))"
+    r"|off the record|(don'?t|do not) (make|turn) (this|that|it) (into )?an? (rule|convention|note|memory)"
+    r"|not (something|anything) to (remember|record))\b", re.I)
+_NEG = r"(don'?t|do not|never|without|no need to)"
+_WRITE = r"(writ(e|ing)|creat(e|ing)|sav(e|ing)|modify(ing)?|chang(e|ing)|add(ing)?|touch(ing)?|edit(ing)?|delet(e|ing))"
+NO_WRITES = re.compile(
+    r"\b(" + _NEG + r" " + _WRITE + r"(( or| and|,) " + _WRITE + r")* (any|a single|anything)( \w+)? ?(files?|to disk|on disk)"
+    r"|" + _NEG + r" (writ(e|ing)|sav(e|ing)) anything"
+    r"|no (file )?(writes|file changes|changes to (any )?files)|read[- ]only|make no (file )?changes)\b", re.I)
+
+
+def hold(prompt: str) -> Optional[str]:
+    """'declined' (the user asked not to remember this), 'no-writes' (no file writes at all), or None.
+
+    A request to leave code untouched is not a hold: recording knowledge is not a change to code.
+    """
+    if not prompt or len(prompt) > MAX_PROMPT:
+        return None
+    if DECLINE.search(prompt):
+        return "declined"
+    if NO_WRITES.search(prompt):
+        return "no-writes"
+    return None
+
+
 def detect(prompt: str) -> Optional[str]:
     """Return a cue label ('remember', 'correction', 'temporary', 'decision') or None."""
     if not prompt or prompt.lstrip().startswith("/") or len(prompt) > MAX_PROMPT:
