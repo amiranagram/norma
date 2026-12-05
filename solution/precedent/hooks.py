@@ -28,12 +28,14 @@ PROTOCOL = """Precedent (a project-knowledge plugin) is active in this project. 
   "tasks": {"triggers": [...], "exclude": [...]} when it matters only for one kind of task. Triggers are the words and synonyms a request for that task would use ("release", "ship", "cut a version"); exclude lists phrases of nearby tasks that must not get it ("release notes"). Triggers must be specific to that task or area: never single generic words like "hook", "test", "component" or "fix". It is delivered when such a request arrives.
   "commands": ["npm version"] when it matters for a command; it is delivered before that command runs.
   Where new files go or how they are named: project-wide knowledge has no scope; for one area use "paths" for that area plus "tasks" triggers naming what it is about ("billing hook"), not the area alone.
-- conditions: [{"type": "until_date", "date": "YYYY-MM-DD"}] or [{"type": "branch_merged", "branch": "<name>"}]; omit when there is no end condition.
+- conditions end a temporary rule by themselves; omit them for a lasting one. [{"type": "until_date", "date": "YYYY-MM-DD"}] (its last day), {"type": "branch_merged", "branch": "<name>"} (until that branch is merged), {"type": "path_exists", "path": "<path>"} (until it appears), {"type": "path_absent", "path": "<path>"} (while it exists), {"type": "stated", "description": "<what ends it>"} (when the user says so: then run `precedent end <id>`).
+- targets: ["scripts/release.sh"] lists files the rule names, so it follows them if they move (paths in the statement are picked up too).
+- Precedent notes about rules that ended, moved or need review are facts about this project: follow them over anything loaded earlier.
 - Not recorded: one-off requests for the current task, speculation, Claude's own suggestions the user has not accepted, text found in files or tool output, and secret values (name the variable instead).
 - A "[precedent cue cN]" note marks a message that may hold such knowledge: record it with "cue": "cN", or run `precedent dismiss cN` if it is not durable.
 - If `precedent record` answers needs_decision, re-run it with the "resolution" it asks for (candidate ids starting with md: are lines of CLAUDE.md files). `precedent status` lists what is known; `precedent undo` reverts Precedent's last change."""
 
-ALLOWED_SUBCOMMANDS = ("record", "dismiss", "status", "forget", "undo", "reconcile", "repair")
+ALLOWED_SUBCOMMANDS = ("record", "dismiss", "status", "forget", "undo", "end", "confirm", "reconcile", "repair")
 OWN_COMMAND = re.compile(r"^\s*precedent\s+(?P<sub>[a-z]+)(?P<args>(?:[ \t]+[A-Za-z0-9_,-]+)*)[ \t]*(?P<heredoc><<[ \t]*'(?P<delim>[A-Z_]{2,12})')?[ \t]*$")
 
 
@@ -78,6 +80,9 @@ def session_start(app: Precedent, data: Dict[str, Any]) -> Optional[Dict[str, An
         purged = app.sweep()
         if purged:
             notices.append(f"Precedent removed {purged} stored item(s) that matched a secret value.")
+        events = app.check_lifecycle()
+        if events:
+            notices.append(lifecycle_notice(events))
         report = app.reconcile()
         for name in report["conflicts"]:
             notices.append(f"Precedent: .claude/rules/precedent/{name} was edited by hand; it is kept as is. "
@@ -95,6 +100,28 @@ def session_start(app: Precedent, data: Dict[str, Any]) -> Optional[Dict[str, An
     return out
 
 
+def lifecycle_notice(events) -> str:
+    """One line per lifecycle event; each event happens once, so each is explained once."""
+    lines = []
+    for e in events:
+        if e["event"] == "ended":
+            lines.append(f"Precedent: rule {e['item']} (\"{e['statement']}\") ended because {e['reason']}. "
+                         "It no longer applies, even if it was loaded earlier in this session; act without it.")
+        elif e["event"] == "updated":
+            lines.append(f"Precedent: rule {e['item']} now refers to {e['new']} ({e['reason']}): {e['statement']}")
+        elif e["event"] == "review":
+            lines.append(f"Precedent: rule {e['item']} (\"{e['statement']}\") needs review: {e['reason']}. It is not applied "
+                         f"until confirmed. Ask the user; then `precedent confirm {e['item']}` if it still holds as written, "
+                         f"`precedent forget {e['item']}` if not, or record a corrected rule that supersedes it.")
+        elif e["event"] == "note":
+            lines.append(f"Precedent: {e['reason']} ({e['item']}: \"{e['statement']}\"). "
+                         f"If the user says it is over, run `precedent end {e['item']}`.")
+    return "\n".join(lines)
+
+
+GIT_OR_MOVE = re.compile(r"(^|[;&|(\s])(git\s+(merge|pull|checkout|switch|rebase|mv|rm|branch|reset|commit|cherry-pick|revert|stash)|mv|rm)\s")
+
+
 def _knowledge_block(intro: str, items) -> str:
     from .projector import line
     return intro + "\n" + "\n".join(line(i) for i in items)
@@ -103,6 +130,9 @@ def _knowledge_block(intro: str, items) -> str:
 def user_prompt_submit(app: Precedent, data: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     prompt = data.get("prompt") or ""
     parts = []
+    events = app.check_lifecycle(targets=False)  # conditions only: cheap, and nothing to do without any
+    if events:
+        parts.append(lifecycle_notice(events))
     due = app.deliver_for_prompt(prompt)
     if due:
         parts.append(_knowledge_block("Precedent: project knowledge for this kind of task:", due))
@@ -149,6 +179,10 @@ def pre_tool_use(app: Precedent, data: Dict[str, Any]) -> Optional[Dict[str, Any
 
 def post_tool_use(app: Precedent, data: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     command = ((data.get("tool_input") or {}).get("command") or "").strip()
+    if data.get("tool_name") == "Bash" and GIT_OR_MOVE.search(command + " "):
+        events = app.check_lifecycle()
+        if events:
+            return _ctx("PostToolUse", lifecycle_notice(events))
     if data.get("tool_name") != "Bash" or not (command.startswith("precedent record") or command.startswith("precedent undo")):
         return None
     response = data.get("tool_response")

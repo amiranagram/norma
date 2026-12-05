@@ -41,12 +41,28 @@ def who(source: Dict[str, Any]) -> str:
     return s[6:] if s.startswith("named:") else s
 
 
+def until(c: Dict[str, Any]) -> str:
+    t = c["type"]
+    if t == "until_date":
+        return f"the end of {c['date']}"
+    if t == "branch_merged":
+        return f"branch {c['branch']} is merged" + (f" into {c['into']}" if c.get("into") else "")
+    if t == "path_exists":
+        return f"{c['path']} exists"
+    if t == "path_absent":
+        return f"{c['path']} is gone"
+    return c.get("description") or "the user says it is over"
+
+
 def line(item: Dict[str, Any]) -> str:
     text = "- " + item["statement"]
     if item.get("narrows_text"):
         text = f"- Exception to \"{item['narrows_text']}\" ({item.get('narrows_file', 'CLAUDE.md')}): {item['statement']}"
     if item.get("rationale"):
         text += " Why: " + item["rationale"].rstrip(".") + "."
+    ends = [until(c) for c in item.get("conditions") or []]
+    if ends:
+        text += " Applies until " + " or ".join(ends) + "."
     text += f" _({who(item['source'])}, {item['source']['date']}; {item['id']})_"
     return text
 

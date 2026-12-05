@@ -150,17 +150,19 @@ solution/
 
 ## 8. Lifecycle evaluation
 
-- **Conditions** are evaluated at `SessionStart` and after git-changing commands:
-  - `date_after`;
-  - `branch_merged{branch, into}`, via `git branch --merged` or the merge commit;
+As built in M3 (`solution/precedent/lifecycle.py`):
+
+- **When:** at `SessionStart` (conditions and targets), at every `UserPromptSubmit` (conditions only, and only if an active item has any), and after Bash commands that run git or move or delete files (conditions and targets). Each event changes the store once, so it is explained to Claude once. The notice says the rule no longer applies, even if it was loaded earlier in the session.
+- **Conditions** end an item when they become true:
+  - `until_date` (the last day it applies; a date already past is rejected at record time);
+  - `branch_merged{branch, into}`: `into` defaults to the default branch. At record time the branch must exist, and its tip is kept (12 hex). The rule ends once the tip, seen unmerged at least once, is an ancestor of `into`; this also works after the merged branch is deleted. Deleting an unmerged branch does **not** end the rule: Claude gets a one-time note, and the user can end it with `precedent end <id>`. Squash merges are not detected.
   - `path_exists` / `path_absent`;
-  - `stated` (Claude runs `precedent end <id>` when the user says so).
-- A condition that can't be checked (no git, or the branch is unknown) → `needs-review` with a reason. It is never dropped silently.
-- **Targets:**
-  - renamed for sure (`git log -M --diff-filter=R` since the item's recorded commit) → rewrite, as a Revision;
-  - missing or ambiguous → `needs-review`.
+  - `stated` (the user says so; `precedent end <id>`).
+  - A condition that cannot be checked (no git) → `needs-review`.
+- **Targets:** at record time, the files an item names (in `targets` or as paths in its statement) that exist are kept as a **watch** list (path, 16-hex content hash, size). A file that did not exist is never watched, so a rule forbidding a file stays in force while the file is absent. When a watched file is missing, the candidates are git's rename detection since the recorded commit plus files with identical content. Exactly one candidate → the reference is rewritten in the statement, scope and guard (a Revision). Zero or several → `needs-review`, which is not projected or enforced until `precedent confirm`, `forget` or a superseding record.
+- Hashes are kept short on purpose: 40- or 64-hex strings look like secrets to the guard.
 - **Evidence** going missing never retires an item on its own (A2).
-- Retirement and revisions take effect at once: projections are reconciled and guards read the live store (A6).
+- Retirement and revisions take effect at once: projections are reconciled, a line Precedent owns in `CLAUDE.md` is removed or rewritten, and the retirement is undoable (A6).
 
 ## 9. Deterministic enforcement
 

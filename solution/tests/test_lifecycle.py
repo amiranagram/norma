@@ -1,0 +1,245 @@
+import datetime as dt
+import json
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+from precedent import hooks
+from precedent.secrets import SecretGuard
+from precedent.service import Precedent
+
+DAY = dt.datetime(2026, 12, 6, 10, 0, tzinfo=dt.timezone.utc)
+
+
+def git(root, *args):
+    subprocess.run(["git", "-c", "user.email=t@example.invalid", "-c", "user.name=t", *args], cwd=root,
+                   check=True, capture_output=True)
+
+
+def repo():
+    root = Path(tempfile.mkdtemp())
+    git(root, "init", "-q", "-b", "main")
+    (root / "scripts").mkdir()
+    (root / "scripts" / "release.sh").write_text("#!/bin/sh\nset -e\n" + "".join(f"echo step {n}\n" for n in range(8)))
+    (root / "src").mkdir()
+    (root / "src" / "invoice.js").write_text("export const invoice = 1;\n")
+    git(root, "add", "-A")
+    git(root, "commit", "-qm", "init")
+    return root
+
+
+class Clock:
+    def __init__(self, now):
+        self.value = now
+
+    def __call__(self):
+        return self.value
+
+
+def app_for(root, clock=None):
+    return Precedent(root, guard=SecretGuard(root, environ={}), now=clock or Clock(DAY), session_id="s1")
+
+
+def rec(app, **kw):
+    return app.record(json.dumps(dict({"kind": "constraint", "speaker": "user", "resolution": {"new": True}}, **kw)))
+
+
+def item(app, item_id):
+    return [i for i in json.loads(app.paths.knowledge.read_text())["items"] if i["id"] == item_id][0]
+
+
+def rule_text(app):
+    return "".join(p.read_text() for p in app.paths.rules.glob("*.md")) if app.paths.rules.is_dir() else ""
+
+
+class DateExpiry(unittest.TestCase):
+    def setUp(self):
+        self.root = repo()
+        self.clock = Clock(DAY)
+        self.a = app_for(self.root, self.clock)
+
+    def test_rule_ends_after_its_last_day_and_says_so_once(self):
+        r = rec(self.a, statement="Do not edit CHANGELOG.md during the code freeze",
+                conditions=[{"type": "until_date", "date": "2026-12-07"}])
+        self.assertEqual(r["result"], "recorded")
+        self.clock.value = DAY + dt.timedelta(days=1)  # the last day itself: still applies
+        self.assertEqual(self.a.check_lifecycle(), [])
+        self.clock.value = DAY + dt.timedelta(days=2)
+        events = self.a.check_lifecycle()
+        self.assertEqual([(e["item"], e["event"]) for e in events], [(r["item"], "ended")])
+        self.assertIn("2026-12-07", events[0]["reason"])
+        stored = item(self.a, r["item"])
+        self.assertEqual(stored["status"], "retired")
+        self.assertIn("2026-12-07", stored["status_reason"])
+        self.assertNotIn("code freeze", rule_text(self.a))
+        self.assertEqual(self.a.check_lifecycle(), [])  # once
+
+    def test_a_date_already_past_is_rejected_at_record_time(self):
+        r = rec(self.a, statement="Do not edit CHANGELOG.md", conditions=[{"type": "until_date", "date": "2026-12-01"}])
+        self.assertEqual(r["result"], "rejected")
+
+    def test_ended_rule_can_be_brought_back_with_undo(self):
+        r = rec(self.a, statement="Do not edit CHANGELOG.md during the code freeze",
+                conditions=[{"type": "until_date", "date": "2026-12-06"}])
+        self.clock.value = DAY + dt.timedelta(days=1)
+        self.a.check_lifecycle()
+        self.assertEqual(self.a.undo(r["item"])["result"], "undone")
+        self.assertEqual(item(self.a, r["item"])["status"], "active")
+
+
+class BranchMerge(unittest.TestCase):
+    def setUp(self):
+        self.root = repo()
+        git(self.root, "checkout", "-qb", "billing-rewrite")
+        (self.root / "src" / "invoice.js").write_text("export const invoice = 2;\n")
+        git(self.root, "commit", "-qam", "rewrite")
+        git(self.root, "checkout", "-q", "main")
+        self.a = app_for(self.root)
+        self.r = rec(self.a, statement="Do not edit src/invoice.js until the billing rewrite lands",
+                     scope={"paths": ["src/**"]}, conditions=[{"type": "branch_merged", "branch": "billing-rewrite"}])
+
+    def test_merge_ends_the_rule(self):
+        self.assertEqual(self.r["result"], "recorded")
+        self.assertIn("Applies until branch billing-rewrite is merged into main.", rule_text(self.a))
+        self.assertEqual(self.a.check_lifecycle(), [])
+        git(self.root, "merge", "-q", "--no-ff", "-m", "merge", "billing-rewrite")
+        events = self.a.check_lifecycle()
+        self.assertEqual([e["event"] for e in events], ["ended"])
+        self.assertIn("merged into main", events[0]["reason"])
+        self.assertEqual(item(self.a, self.r["item"])["status"], "retired")
+
+    def test_merge_then_branch_deletion_still_ends_it(self):
+        self.a.check_lifecycle()
+        git(self.root, "merge", "-q", "--no-ff", "-m", "merge", "billing-rewrite")
+        git(self.root, "branch", "-qd", "billing-rewrite")
+        self.assertEqual([e["event"] for e in self.a.check_lifecycle()], ["ended"])
+
+    def test_deleting_an_unmerged_branch_does_not_end_it(self):
+        git(self.root, "branch", "-qD", "billing-rewrite")
+        events = self.a.check_lifecycle()
+        self.assertEqual([e["event"] for e in events], ["note"])
+        self.assertIn("deleted without being merged", events[0]["reason"])
+        self.assertEqual(item(self.a, self.r["item"])["status"], "active")
+        self.assertIn("billing rewrite lands", rule_text(self.a))
+        self.assertEqual(self.a.check_lifecycle(), [])  # the note is given once
+
+    def test_unknown_branch_is_rejected_at_record_time(self):
+        r = rec(self.a, statement="Do not touch the payments module", conditions=[{"type": "branch_merged", "branch": "nope"}])
+        self.assertEqual(r["result"], "rejected")
+        self.assertIn("nope", r["reason"])
+
+
+class StaleReferences(unittest.TestCase):
+    def setUp(self):
+        self.root = repo()
+        self.a = app_for(self.root)
+        self.r = rec(self.a, kind="procedure", statement="Cut releases with scripts/release.sh, never by hand")
+
+    def test_targets_named_in_the_statement_are_watched(self):
+        self.assertEqual([w["path"] for w in item(self.a, self.r["item"])["watch"]], ["scripts/release.sh"])
+
+    def test_committed_rename_updates_the_reference(self):
+        git(self.root, "mv", "scripts/release.sh", "scripts/publish.sh")
+        (self.root / "scripts" / "publish.sh").write_text((self.root / "scripts" / "publish.sh").read_text() + "echo done\n")
+        git(self.root, "commit", "-qam", "rename")
+        events = self.a.check_lifecycle()
+        self.assertEqual([e["event"] for e in events], ["updated"])
+        stored = item(self.a, self.r["item"])
+        self.assertEqual(stored["statement"], "Cut releases with scripts/publish.sh, never by hand")
+        self.assertEqual(stored["status"], "active")
+        self.assertIn("scripts/publish.sh", rule_text(self.a))
+        self.assertNotIn("scripts/release.sh", rule_text(self.a))
+        self.assertEqual(self.a.check_lifecycle(), [])
+
+    def test_plain_move_without_git_is_found_by_content(self):
+        (self.root / "scripts" / "release.sh").rename(self.root / "scripts" / "ship.sh")
+        self.assertEqual([e["event"] for e in self.a.check_lifecycle()], ["updated"])
+        self.assertIn("scripts/ship.sh", item(self.a, self.r["item"])["statement"])
+
+    def test_ambiguous_move_needs_review(self):
+        body = (self.root / "scripts" / "release.sh").read_text()
+        (self.root / "scripts" / "release.sh").unlink()
+        (self.root / "scripts" / "release-web.sh").write_text(body)
+        (self.root / "scripts" / "release-api.sh").write_text(body)
+        events = self.a.check_lifecycle()
+        self.assertEqual([e["event"] for e in events], ["review"])
+        self.assertIn("release-api.sh", events[0]["reason"])
+        stored = item(self.a, self.r["item"])
+        self.assertEqual(stored["status"], "needs-review")
+        self.assertIn("scripts/release.sh", stored["statement"])  # never guessed
+        self.assertNotIn("Cut releases", rule_text(self.a))  # not applied while uncertain
+        self.assertEqual(self.a.confirm(self.r["item"])["result"], "confirmed")
+        self.assertIn("Cut releases", rule_text(self.a))
+
+    def test_deleted_target_needs_review(self):
+        (self.root / "scripts" / "release.sh").unlink()
+        self.assertEqual([e["event"] for e in self.a.check_lifecycle()], ["review"])
+
+    def test_rule_forbidding_a_file_stays_while_it_is_absent(self):
+        r = rec(self.a, statement="Never create src/config.local.js; use .env.local instead")
+        self.assertEqual(item(self.a, r["item"]).get("watch", []), [])
+        self.assertEqual(self.a.check_lifecycle(), [])
+        self.assertEqual(item(self.a, r["item"])["status"], "active")
+
+
+class PathConditions(unittest.TestCase):
+    def test_path_appearing_or_disappearing_ends_the_rule(self):
+        root = repo()
+        a = app_for(root)
+        r1 = rec(a, statement="Call the old API client until src/api-v2/ exists",
+                 conditions=[{"type": "path_exists", "path": "src/api-v2/**"}])
+        r2 = rec(a, statement="Keep src/invoice.js in sync with the legacy schema while it exists",
+                 conditions=[{"type": "path_absent", "path": "src/invoice.js"}])
+        self.assertEqual(a.check_lifecycle(), [])
+        (root / "src" / "api-v2").mkdir()
+        (root / "src" / "api-v2" / "client.js").write_text("x\n")
+        (root / "src" / "invoice.js").unlink()
+        ended = {e["item"] for e in a.check_lifecycle() if e["event"] == "ended"}
+        self.assertEqual(ended, {r1["item"], r2["item"]})
+
+
+class StatedEnd(unittest.TestCase):
+    def test_user_can_end_a_rule(self):
+        a = app_for(repo())
+        r = rec(a, statement="Do not deploy on Fridays during the migration",
+                conditions=[{"type": "stated", "description": "the migration is over"}])
+        self.assertEqual(a.end(r["item"])["result"], "ended")
+        self.assertEqual(item(a, r["item"])["status"], "retired")
+
+
+class Hooks(unittest.TestCase):
+    def setUp(self):
+        self.root = repo()
+        git(self.root, "checkout", "-qb", "billing-rewrite")
+        (self.root / "src" / "invoice.js").write_text("export const invoice = 2;\n")
+        git(self.root, "commit", "-qam", "rewrite")
+        git(self.root, "checkout", "-q", "main")
+        self.a = app_for(self.root)
+        self.r = rec(self.a, statement="Do not edit src/invoice.js until the billing rewrite lands",
+                     scope={"paths": ["src/**"]}, conditions=[{"type": "branch_merged", "branch": "billing-rewrite"}])
+
+    def test_prompt_after_mid_session_merge_explains_expiry_once(self):
+        self.assertIsNone(hooks.user_prompt_submit(self.a, {"prompt": "edit it", "prompt_id": "p1"}))
+        git(self.root, "merge", "-q", "--no-ff", "-m", "merge", "billing-rewrite")
+        out = hooks.user_prompt_submit(self.a, {"prompt": "try again", "prompt_id": "p2"})
+        text = out["hookSpecificOutput"]["additionalContext"]
+        self.assertIn(self.r["item"], text)
+        self.assertIn("no longer applies", text)
+        self.assertIsNone(hooks.user_prompt_submit(self.a, {"prompt": "and again", "prompt_id": "p3"}))
+
+    def test_git_command_triggers_the_check(self):
+        git(self.root, "merge", "-q", "--no-ff", "-m", "merge", "billing-rewrite")
+        out = hooks.post_tool_use(self.a, {"tool_name": "Bash", "tool_input": {"command": "git merge billing-rewrite"},
+                                           "tool_response": {"stdout": ""}})
+        self.assertIn("no longer applies", out["hookSpecificOutput"]["additionalContext"])
+
+    def test_session_start_reports_events(self):
+        git(self.root, "merge", "-q", "--no-ff", "-m", "merge", "billing-rewrite")
+        out = hooks.session_start(self.a, {"session_id": "s2", "source": "startup"})
+        self.assertIn("no longer applies", out["hookSpecificOutput"]["additionalContext"])
+        self.assertIn(self.r["item"], out["systemMessage"])
+
+
+if __name__ == "__main__":
+    unittest.main()

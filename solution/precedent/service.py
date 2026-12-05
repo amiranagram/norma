@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
 from . import instructions
+from . import lifecycle
 from . import items as domain
 from . import projector
 from .scope import area_mentioned, area_words, command_matches, matches_any, task_matches, topic_words
@@ -69,6 +70,7 @@ class Precedent:
         self.guard = guard or SecretGuard(self.root)
         self.now = now
         self.session_id = session_id if session_id is not None else os.environ.get("PRECEDENT_SESSION_ID")
+        self._md_pending: List[Any] = []
 
     # ---- recording -------------------------------------------------------------------------
     def record(self, raw_text: str) -> Dict[str, Any]:
@@ -88,6 +90,11 @@ class Precedent:
             return {"result": "rejected", "field": e.field, "reason": e.message}
         now = self.now()
         today = now.date().isoformat()
+        repo = lifecycle.Repo(self.root)
+        try:
+            record["conditions"] = lifecycle.prepare_conditions(repo, record["conditions"], today)
+        except ValueError as e:
+            return {"result": "rejected", "field": "conditions", "reason": str(e)}
         try:
             with locked(self.paths, self.guard):
                 data = load_knowledge(self.paths)
@@ -96,6 +103,7 @@ class Precedent:
                                                         now.isoformat(timespec="seconds"), git_head(self.root), lines)
                 if result["action"] == "added":
                     item = domain.find_item(new_items, result["item"])
+                    item["watch"] = lifecycle.watch_list(repo, item)
                     edit = self._plan_md_edit(result, item)
                     # Undo data first (secret-checked), then the store, then the person's file.
                     self._append_undo({"date": today, "added": item["id"],
@@ -259,26 +267,137 @@ class Precedent:
         with locked(self.paths, self.guard):
             data = load_knowledge(self.paths)
             item = domain.find_item(data["items"], item_id)
-            if item is None or item["status"] != "active":
+            if item is None or item["status"] not in ("active", "needs-review"):
                 return {"result": "rejected", "reason": f"{item_id} is not an active item"}
-            md, new_text = None, None
-            if item.get("projection"):
-                rel = item["projection"]["file"]
-                text = (self.root / rel).read_text(encoding="utf-8")
-                raw = instructions.managed_line_for(text, item_id)
-                if raw is not None:
-                    lines = text.split("\n")
-                    idx = lines.index(raw)
-                    md = {"file": rel, "before": raw, "after": None, "anchor": lines[idx - 1] if idx > 0 else None,
-                          "following": lines[idx + 1] if idx + 1 < len(lines) else None}
-                    new_text = instructions.replace_line(text, raw, None)
-            self._append_undo({"date": today, "added": None, "retired": [item_id], "md": md})
-            domain.retire(item, "forgotten at the user's request", today)
+            self._md_pending = []
+            self._retire_with_undo(item, "forgotten at the user's request", today)
             save_knowledge(self.paths, data, self.guard)
-            if md:
-                persist(self.root / md["file"], new_text, self.guard, check="")
+            self._apply_md_pending()
             projector.reconcile(self.paths, data["items"], self.guard)
         return {"result": "retired", "item": item_id}
+
+    def _retire_with_undo(self, item: Dict[str, Any], reason: str, today: str) -> None:
+        """Retire an item (recording undo data first); a CLAUDE.md line it lives in is removed after saving."""
+        md, new_text = None, None
+        if item.get("projection"):
+            rel = item["projection"]["file"]
+            text = (self.root / rel).read_text(encoding="utf-8")
+            raw = instructions.managed_line_for(text, item["id"])
+            if raw is not None:
+                lines = text.split("\n")
+                idx = lines.index(raw)
+                md = {"file": rel, "before": raw, "after": None, "anchor": lines[idx - 1] if idx > 0 else None,
+                      "following": lines[idx + 1] if idx + 1 < len(lines) else None}
+                new_text = instructions.replace_line(text, raw, None)
+        self._append_undo({"date": today, "added": None, "retired": [item["id"]], "md": md})
+        domain.retire(item, reason, today)
+        if md:
+            self._md_pending.append((md["file"], new_text))
+
+    def _apply_md_pending(self) -> None:
+        for rel, new_text in getattr(self, "_md_pending", []):
+            persist(self.root / rel, new_text, self.guard, check="")
+        self._md_pending = []
+
+    # ---- lifecycle: conditions and stale references -------------------------------------------
+    def has_conditions(self) -> bool:
+        try:
+            items = load_knowledge(self.paths)["items"]
+        except StoreCorrupt:
+            return False
+        return any(i.get("conditions") and i["status"] in ("active", "needs-review") for i in items)
+
+    def check_lifecycle(self, targets: bool = True) -> List[Dict[str, Any]]:
+        """Evaluate conditions (and, with `targets`, moved files) and apply what they decide.
+
+        Each event happens once: an ended item is retired, a moved reference is rewritten, an
+        uncertain one goes to needs-review, and a note is recorded so it is not repeated.
+        """
+        today = self.now().date().isoformat()
+        if not targets and not self.has_conditions():
+            return []
+        repo = lifecycle.Repo(self.root)
+        events: List[Dict[str, Any]] = []
+        with locked(self.paths, self.guard):
+            try:
+                data = load_knowledge(self.paths)
+            except StoreCorrupt:
+                return []
+            before = json.dumps(data, sort_keys=True)
+            self._md_pending = []
+            for item in data["items"]:
+                if item["status"] not in ("active", "needs-review"):
+                    continue
+                ev = lifecycle.check_conditions(repo, item, today)
+                if ev is None and targets and item["status"] == "active":
+                    ev = lifecycle.check_targets(repo, item)
+                if ev is None:
+                    continue
+                if ev["event"] == "ended":
+                    self._retire_with_undo(item, "ended: " + ev["reason"], today)
+                elif ev["event"] == "review" and item["status"] == "active":
+                    item["status"] = "needs-review"
+                    item["status_reason"] = ev["reason"]
+                    item["rev"] += 1
+                    item["revisions"].append({"rev": item["rev"], "date": today, "change": "needs review: " + ev["reason"]})
+                elif ev["event"] == "updated":
+                    old_line = self._managed_line(item)
+                    lifecycle.rewrite_reference(item, ev["old"], ev["new"], repo, today)
+                    if old_line:
+                        rel, raw, text = old_line
+                        m = instructions.PREFIX.match(raw)
+                        after = (m.group("prefix") if m else "- ") + projector.line(item)[2:]
+                        self._md_pending.append((rel, instructions.replace_line(text, raw, after)))
+                    ev["statement"] = item["statement"]
+                events.append(ev)
+            if json.dumps(data, sort_keys=True) != before:
+                save_knowledge(self.paths, data, self.guard)
+                self._apply_md_pending()
+                projector.reconcile(self.paths, data["items"], self.guard)
+        return events
+
+    def _managed_line(self, item: Dict[str, Any]):
+        if not item.get("projection"):
+            return None
+        rel = item["projection"]["file"]
+        try:
+            text = (self.root / rel).read_text(encoding="utf-8")
+        except OSError:
+            return None
+        raw = instructions.managed_line_for(text, item["id"])
+        return (rel, raw, text) if raw else None
+
+    def _set_status(self, item_id: str, allowed: tuple, apply: Callable[[Dict[str, Any], str], None]) -> Optional[str]:
+        today = self.now().date().isoformat()
+        with locked(self.paths, self.guard):
+            data = load_knowledge(self.paths)
+            item = domain.find_item(data["items"], item_id)
+            if item is None or item["status"] not in allowed:
+                return None
+            self._md_pending = []
+            apply(item, today)
+            save_knowledge(self.paths, data, self.guard)
+            self._apply_md_pending()
+            projector.reconcile(self.paths, data["items"], self.guard)
+        return item_id
+
+    def confirm(self, item_id: str) -> Dict[str, Any]:
+        """The user confirmed a needs-review item still holds as written."""
+        def apply(item: Dict[str, Any], today: str) -> None:
+            item["status"] = "active"
+            item.pop("status_reason", None)
+            item["watch"] = lifecycle.watch_list(lifecycle.Repo(self.root), item)
+            item["evidence"]["commit"] = git_head(self.root) or item["evidence"].get("commit")
+            item["rev"] += 1
+            item["revisions"].append({"rev": item["rev"], "date": today, "change": "confirmed after review"})
+        done = self._set_status(item_id, ("needs-review",), apply)
+        return {"result": "confirmed", "item": item_id} if done else {"result": "rejected", "reason": f"{item_id} is not waiting for review"}
+
+    def end(self, item_id: str) -> Dict[str, Any]:
+        """The user said the item's condition is met."""
+        done = self._set_status(item_id, ("active", "needs-review"),
+                                lambda item, today: self._retire_with_undo(item, "ended: the user said it no longer applies", today))
+        return {"result": "ended", "item": item_id} if done else {"result": "rejected", "reason": f"{item_id} is not an active item"}
 
     def reconcile(self, force: bool = False) -> Dict[str, List[str]]:
         with locked(self.paths, self.guard):
@@ -296,9 +415,13 @@ class Precedent:
         except StoreCorrupt as e:
             return f"Precedent: {e}. Run `precedent repair`."
         act = domain.active(items)
-        lines = [f"Precedent: {len(act)} active, {len(items) - len(act)} retired ({self.paths.knowledge.relative_to(self.root)})."]
+        review = [i for i in items if i["status"] == "needs-review"]
+        lines = [f"Precedent: {len(act)} active, {len(review)} needs review, {len(items) - len(act) - len(review)} retired "
+                 f"({self.paths.knowledge.relative_to(self.root)})."]
         for i in act:
             lines.append(f"  {i['id']} [{i['kind']}] {i['statement']}  -> {self.where(i)}")
+        for i in review:
+            lines.append(f"  {i['id']} NEEDS REVIEW ({i.get('status_reason')}): {i['statement']}")
         cues = self._ledger().get("cues", [])
         if cues:
             counts: Dict[str, int] = {}

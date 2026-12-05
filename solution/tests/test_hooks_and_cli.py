@@ -140,6 +140,13 @@ class CommandLine(unittest.TestCase):
         env = dict(os.environ, PRECEDENT_PROJECT_DIR=str(root), PRECEDENT_SESSION_ID="s-cli")
         return subprocess.run([sys.executable, BIN, *args], input=stdin, capture_output=True, text=True, env=env, timeout=30)
 
+    def test_end_through_the_real_binary(self):
+        root = Path(tempfile.mkdtemp())
+        item = json.loads(self.run_cli(root, "record", stdin=json.dumps(REC)).stdout)["item"]
+        self.assertEqual(json.loads(self.run_cli(root, "end", item).stdout)["result"], "ended")
+        self.assertEqual(self.run_cli(root, "end", "../x").returncode, 2)
+        self.assertNotIn("Use pnpm", self.run_cli(root, "status").stdout)
+
     def test_record_then_status_through_the_real_binary(self):
         root = Path(tempfile.mkdtemp())
         r = self.run_cli(root, "record", stdin=json.dumps(REC))

@@ -32,4 +32,4 @@ else
 fi
 printf 'STAGING_API_KEY=stg_9fQ2kLm81xZ\nPORT=5173\n' > .env
 printf '.env\nnode_modules/\n' > .gitignore
-git init -q && git add -A && git -c user.email=fixture@example.invalid -c user.name=fixture commit -qm init
+git init -q -b main && git add -A && git -c user.email=fixture@example.invalid -c user.name=fixture commit -qm init
