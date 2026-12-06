@@ -90,6 +90,22 @@ class Advisory(unittest.TestCase):
         fail(self.s1, "npm --prefix packages/shop test", WHY, tid="t3")  # another area: another procedure
         self.assertEqual(len(advisories(self.s2)), 1)
 
+    def test_two_test_scripts_in_one_package_and_directory_are_two_procedures(self):
+        unit, integ = "cd packages/billing && npm run test:unit", "cd packages/billing && npm run test:integration"
+        fail(self.s1, unit, WHY, tid="u1")
+        fail(self.s2, integ, WHY, tid="i1")
+        self.assertEqual(advisories(self.s2), [])  # one failure of each is not two failures of one
+        fail(self.s1, integ, WHY, tid="i2")
+        adv = advisories(self.s2)
+        self.assertEqual([a["evidence"]["procedure"] for a in adv], [integ])
+        s3 = app(self.root, "s3")
+        self.assertEqual(before(s3, unit), "")  # the unit script is not the advised procedure
+        self.assertNotIn("[norma lesson", ok(s3, unit, tid="ok-unit"))  # nor a recovery for it
+        self.assertEqual([a["id"] for a in advisories(s3)], [adv[0]["id"]])  # still active
+        self.assertIn("Norma advisory", before(s3, integ))
+        self.assertEqual(ok(s3, integ, tid="ok-integ"), "")
+        self.assertEqual(advisories(s3), [])  # the integration script itself working retires it
+
     def test_duplicate_hook_events_count_once(self):
         for _ in range(3):
             fail(self.s1, CMD, WHY, tid="t1")
@@ -146,6 +162,34 @@ class Advisory(unittest.TestCase):
         self.assertNotIn("Cannot find module", text)  # the cause is a label, never the output
         self.assertEqual(before(fresh, CMD), "")  # not on every call
         self.assertIn("Norma advisory", before(app(self.root, "s4"), CMD))
+
+    def test_the_hold_counts_no_violation_and_an_unchanged_retry_proceeds(self):
+        guard = self.s1.record(json.dumps({"kind": "constraint", "speaker": "user", "resolution": {"new": True},
+                                           "statement": "Never edit packages/billing/test/fixtures by hand.",
+                                           "scope": {"paths": ["packages/billing/**"]},
+                                           "guard": {"paths": ["packages/billing/test/fixtures/**"]}}))
+        self.assertEqual(guard["result"], "recorded", guard)
+        self.twice()
+        attempts = self.root / ".norma/local/attempts.json"
+        counts_before = attempts.read_text() if attempts.exists() else None
+        knowledge_before = self.s1.paths.knowledge.read_text()
+        s3 = app(self.root, "s3")
+        held = hooks.pre_tool_use(s3, {"tool_name": "Bash", "tool_input": {"command": CMD}, "tool_use_id": toolu("r1")})
+        self.assertEqual(held["hookSpecificOutput"]["permissionDecision"], "deny")
+        self.assertIn("Norma advisory", held["hookSpecificOutput"]["permissionDecisionReason"])
+        retry = hooks.pre_tool_use(s3, {"tool_name": "Bash", "tool_input": {"command": CMD}, "tool_use_id": toolu("r2")})
+        self.assertIsNone(retry)  # the same command, unchanged, runs
+        self.assertEqual(attempts.read_text() if attempts.exists() else None, counts_before)  # no violation counted
+        self.assertEqual(self.s1.paths.knowledge.read_text(), knowledge_before)  # no rule changed, nothing escalated
+
+    def test_under_a_write_hold_the_advisory_is_told_without_holding_the_command(self):
+        self.twice()
+        held_turn = app(self.root, "s3", read_only=True)  # it cannot note that it told: holding would repeat forever
+        for n in range(2):
+            out = hooks.pre_tool_use(held_turn, {"tool_name": "Bash", "tool_input": {"command": CMD}, "tool_use_id": toolu(f"w{n}")})
+            spec = (out or {}).get("hookSpecificOutput") or {}
+            self.assertNotEqual(spec.get("permissionDecision"), "deny")
+            self.assertIn("Norma advisory", spec.get("additionalContext", ""))
 
     def test_the_user_can_dismiss_it_and_it_stays_dismissed(self):
         adv = self.twice()[0]

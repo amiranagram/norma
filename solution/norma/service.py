@@ -898,7 +898,7 @@ class Norma:
                     tally.get("procedures", {}).pop(ev.get("key", ""), None)
                     write_json(self._tally_path(), tally, self.guard)
                 return None
-            if failures.same_task({"goal": ev["goal"], "area": ev["area"]}, sig):
+            if advisory.same_goal(adv, sig):
                 with self._lock():
                     lesson = {"failed": ev["procedure"], "worked": sig["cmd"], "advisory": adv["id"]}
                     cue_id = self._open_cue("lesson", prompt_id, lesson)

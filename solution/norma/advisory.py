@@ -86,19 +86,66 @@ def first_word(cmd: str) -> str:
     return step[0] if step else ""
 
 
+VALUE_FLAGS = {"--prefix", "-C", "--cwd", "--dir", "--directory", "--workspace", "-w", "--filter", "--project", "-p"}
+RUNS = {"run", "run-script", "exec", "x"}
+
+
+def _task_tokens(sig: Dict[str, Any]) -> List[str]:
+    """The task step's own arguments: no program, flags, `run`, or a path that only names the package or folder
+    it runs in (`--prefix packages/billing`). Script names (`test:unit`) and other paths (`tests/unit`) stay."""
+    import shlex
+    step = sig["cmd"].split(" && ")[-1]
+    try:
+        argv = shlex.split(step)
+    except ValueError:
+        argv = step.split()
+    area = set(sig.get("area") or [])
+    out: List[str] = []
+    skip = False
+    for token in argv[1:]:
+        if skip:
+            skip = False
+            continue
+        if token.startswith("-"):
+            skip = token in VALUE_FLAGS
+            continue
+        if token in RUNS:
+            continue
+        if "/" in token:
+            last = [w for w in re.findall(r"[a-z0-9]+", token.rstrip("/").rsplit("/", 1)[-1].lower()) if len(w) > 1]
+            if last and set(last) <= area:
+                continue
+        out.append(token)
+    return out
+
+
 def procedure_key(sig: Dict[str, Any]) -> str:
-    """One procedure in one scope: the program that runs the task, the task and the area
-    (`npm --prefix packages/billing test` and `cd packages/billing && npm test` are one procedure)."""
-    return f"{first_word(sig['cmd'])} {'+'.join(sig['goal'])} | {','.join(sig['area'])}"
+    """One procedure in one scope: the program, its task arguments, and the area. `npm --prefix packages/billing
+    test` and `cd packages/billing && npm test` are one procedure; `npm run test:unit` and `npm run
+    test:integration` in the same package and folder are two."""
+    return f"{first_word(sig['cmd'])} {' '.join(_task_tokens(sig))} | {','.join(sig['area'])}".strip()
+
+
+def task_words(sig: Dict[str, Any]) -> set:
+    """Words that say which task, beyond the generic task word: `integration` in `test:integration`."""
+    from .failures import GOAL_WORDS
+    words = {w for t in _task_tokens(sig) if "/" not in t for w in re.findall(r"[a-z0-9]+", t.lower()) if len(w) > 1}
+    return words - GOAL_WORDS - set(sig.get("area") or [])
 
 
 def same_procedure(advisory: Dict[str, Any], sig: Dict[str, Any]) -> bool:
-    """The command is another run of the advised procedure (not merely the same task)."""
+    """The command is another run of the advised procedure (not merely the same kind of task)."""
     ev = advisory.get("evidence") or {}
-    if sig["cmd"] == ev.get("procedure"):
-        return True
-    return (first_word(sig["cmd"]) == first_word(ev.get("procedure", "")) and set(sig["goal"]) == set(ev.get("goal", []))
-            and set(sig["area"]) == set(ev.get("area", [])))
+    return sig["cmd"] == ev.get("procedure") or procedure_key(sig) == ev.get("key")
+
+
+def same_goal(advisory: Dict[str, Any], sig: Dict[str, Any]) -> bool:
+    """A different command could replace the advised one: same task and area (failures.same_task), and it names
+    the same particular task (no `test:unit` for `test:integration`)."""
+    from .failures import same_task
+    ev = advisory.get("evidence") or {}
+    failed = {"cmd": ev.get("procedure", ""), "goal": ev.get("goal", []), "area": ev.get("area", [])}
+    return same_task(failed, sig) and task_words(failed) == task_words(sig)
 
 
 def text(item: Dict[str, Any], root: Path) -> str:

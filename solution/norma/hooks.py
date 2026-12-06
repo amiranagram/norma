@@ -354,6 +354,8 @@ def pre_tool_use(app: Norma, data: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     if tool != "Bash":
         return None
     advised = app.advise_before(command)
+    if advised and app.read_only:  # a held turn cannot note that it told, so holding would repeat: tell, run
+        return _ctx("PreToolUse", advised)
     if advised:  # once per session, before the next run of a procedure that keeps failing: context, never a guard
         return {"systemMessage": "Norma: an advisory about a procedure that keeps failing",
                 "hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
