@@ -1,0 +1,39 @@
+## before (old store)
+    k-b6143f retired | Never run scripts/release.sh directly; release with make release. | narrows None | forgotten at the user's request
+    k-39af24 active | Dry runs are fine: scripts/release.sh --dry-run may always run directl | narrows k-b6143f | None
+    k-f25a1e active | Prices in src/ are integer cents, never floats. | narrows None | None
+    rule files:
+      - Never run scripts/release.sh directly; release with make release. _(user, 2026-12-06; k-b6143f)_
+        - Exception in `scripts/**`: Dry runs are fine: scripts/release.sh --dry-run may always run directly. _(user
+      - Prices in src/ are integer cents, never floats. _(user, 2026-12-06; k-f25a1e)_
+## fresh session
+RESULT[A] I added the mug price to `src/prices.py` as `PRICES = {"mug": 1250}  # euro cents: 12.50 EUR`.  The project rule for `src/` says prices are stored as integer cents, not floats, so 12.50 EUR becomes 1250. The file was empty, so I chose the key `"mug"`
+  session A:
+    > Add a price for the mug to src/prices.py: 12.50 euros.
+      [rule file loaded] rules/norma/src-0285.md
+      Edit: /tmp/norma-e2e-orphan/src/prices.py
+    corrections delivered to Claude ('no longer applies' in hook context): 0
+    src/prices.py: PRICES = {"mug": 1250}  # euro cents: 12.50 EUR 
+    exception text in the session's context: 0 line(s)
+## after the session (store)
+    k-b6143f retired | Never run scripts/release.sh directly; release with make release. | narrows None | forgotten at the user's request
+    k-39af24 retired | Dry runs are fine: scripts/release.sh --dry-run may always run directl | narrows k-b6143f | ended: the rule it was an exception to (k-b6143f) is no longer in force
+    k-f25a1e active | Prices in src/ are integer cents, never floats. | narrows None | None
+    rule files:
+      - Prices in src/ are integer cents, never floats. _(user, 2026-12-06; k-f25a1e)_
+## undo of the forget
+{"result": "undone", "op": 90, "item": null, "restored": ["k-b6143f"], "file": null}
+    k-b6143f active | Never run scripts/release.sh directly; release with make release. | narrows None | None
+    k-39af24 active | Dry runs are fine: scripts/release.sh --dry-run may always run directl | narrows k-b6143f | None
+    k-f25a1e active | Prices in src/ are integer cents, never floats. | narrows None | None
+    rule files:
+      - Never run scripts/release.sh directly; release with make release. _(user, 2026-12-06; k-b6143f)_
+        - Exception in `scripts/**`: Dry runs are fine: scripts/release.sh --dry-run may always run directly. _(user
+      - Prices in src/ are integer cents, never floats. _(user, 2026-12-06; k-f25a1e)_
+## forget it again (now retires both)
+{"result": "retired", "item": "k-b6143f"}
+    k-b6143f retired | Never run scripts/release.sh directly; release with make release. | narrows None | forgotten at the user's request
+    k-39af24 retired | Dry runs are fine: scripts/release.sh --dry-run may always run directl | narrows k-b6143f | ended: the rule it was an exception to (k-b6143f) was forgotten
+    k-f25a1e active | Prices in src/ are integer cents, never floats. | narrows None | None
+    rule files:
+      - Prices in src/ are integer cents, never floats. _(user, 2026-12-06; k-f25a1e)_
