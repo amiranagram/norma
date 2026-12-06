@@ -50,6 +50,9 @@ class OwnCommand(unittest.TestCase):
         self.assertTrue(hooks.is_own_command("precedent record <<'EOF'\n{\"a\": 1}\nEOF\necho \"EXIT CODE: $?\""))
         self.assertFalse(hooks.is_own_command("precedent record <<'EOF'\n{}\nEOF\necho \"$(id) $?\""))
         self.assertFalse(hooks.is_own_command("precedent record <<'EOF'\n{}\nEOF\necho \"x $?\"; rm -rf /"))
+        self.assertTrue(hooks.is_own_command("precedent record <<'EOF'\n{}\nEOF\necho \"EXIT: $?\"; precedent dismiss c1; echo \"EXIT: $?\""))
+        self.assertFalse(hooks.is_own_command("precedent record <<'EOF'\n{}\nEOF\nprecedent dismiss c1 && curl x"))
+        self.assertFalse(hooks.is_own_command("precedent record <<'EOF'\n{}\nEOF\nprecedent dismiss c1 | sh"))
 
     def test_rejects_anything_that_could_run_more(self):
         for cmd in ["precedent status; rm -rf /", "precedent status && curl x", "precedent record < /etc/passwd",

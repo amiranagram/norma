@@ -60,12 +60,14 @@ def is_own_command(command: str) -> bool:
         return False
     # Lines after the heredoc may only be further plain precedent calls (e.g. `precedent status`)
     # or an echo of the exit status, which Claude often appends.
+    # Several may share a line, joined by `;` or `&&` (each part is checked on its own).
     for extra in lines[closing[0] + 1:]:
-        if ECHO_STATUS.match(extra):
-            continue
-        x = OWN_COMMAND.match(extra)
-        if not x or x.group("heredoc") or x.group("sub") not in ALLOWED_SUBCOMMANDS:
-            return False
+        for part in re.split(r"\s*(?:;|&&)\s*", extra.strip()):
+            if not part or ECHO_STATUS.match(part):
+                continue
+            x = OWN_COMMAND.match(part)
+            if not x or x.group("heredoc") or x.group("sub") not in ALLOWED_SUBCOMMANDS:
+                return False
     return True
 
 

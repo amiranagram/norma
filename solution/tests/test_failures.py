@@ -61,6 +61,13 @@ class Steps(unittest.TestCase):
         s = failures.signature("node --test packages/billing/test/*.test.js 2>&1 | tail -12; echo done", root)
         self.assertEqual((s["cmd"], s["verified"]), ("node --test packages/billing/test/*.test.js", False))
 
+    def test_separators_inside_quotes_do_not_split(self):
+        root = project()
+        self.assertEqual(failures.split_shell("grep -E 'test|spec; x' a && b"), (["grep -E 'test|spec; x' a ", " b"], ["&&"]))
+        self.assertIsNone(failures.signature("cat x; grep -rn \"fixtures\\|test'\" packages | head -3", root))
+        self.assertIsNone(failures.signature("find . \\( -name 'invoices*' -o -name 'test;x' \\) -print 2>&1 | grep -v x", root))
+        self.assertEqual(failures.split_shell("a 2>&1 & b")[1], ["&"])
+
     def test_exit_status_comes_from_execution_metadata(self):
         o = failures.outcome
         self.assertEqual(o("npm test", {"stdout": "exit=1"}), ("ok", "npm test", 0))  # the hook event says exit 0
@@ -72,7 +79,7 @@ class Steps(unittest.TestCase):
     def test_output_resembling_a_marker_never_establishes_success(self):
         o = failures.outcome
         cases = [
-            ('npm test; echo "exit=$?"', "exit=0\n"),                            # masked success: never trusted
+            ('npm test; echo "exit=$?"', "boom\nexit=0\nexit=1x"),               # last line is not exactly the marker
             ('npm test; echo "exit=$?"', "exit=1\nprinted by the tests: exit=0"),  # marker not on the last line
             ("printf 'exit=0\\n'; exit 0; echo \"exit=$?\"", "exit=0"),        # the echo can be skipped
             ('npm test & echo "exit=$?"', "exit=0"),                               # not masked: background
@@ -85,12 +92,24 @@ class Steps(unittest.TestCase):
         self.assertEqual([o(c, {"stdout": out})[0] for c, out in cases], expected)
         self.assertFalse(failures.signature("npm test & echo done", project())["verified"])
 
+    def test_the_shells_own_marker_is_trusted(self):
+        self.assertEqual(failures.outcome('npm test 2>&1; echo "EXIT: $?"', {"stdout": "tests ok\nEXIT: 0\n"}),
+                         ("ok", "npm test 2>&1", 0))
+        self.assertEqual(failures.outcome('npm test; echo $?', {"stdout": "ok\n0"}), ("ok", "npm test", 0))
+        a = app(project())
+        fail(a, "cd packages/billing && npm test")
+        out = hooks.post_tool_use(a, {"tool_name": "Bash", "tool_input": {"command": 'node --test packages/billing/test/*.test.js 2>&1; echo "EXIT: $?"'},
+                                      "tool_response": {"stdout": "# pass 1\nEXIT: 0\n"}})
+        self.assertIn("[precedent lesson", out["hookSpecificOutput"]["additionalContext"])
+
     def test_a_marker_lookalike_cannot_complete_a_recovery(self):
         a = app(project())
         fail(a, "cd packages/billing && npm test")
-        for command, stdout in [('node --test packages/billing/test/*.test.js; echo "exit=$?"', "exit=0"),
-                                ('node --test packages/billing/test/*.test.js; echo "exit=$?"', "exit=0\nsummary printed after"),
-                                ('node --test packages/billing/test/*.test.js & echo "exit=$?"', "exit=0")]:
+        for command, stdout in [('node --test packages/billing/test/*.test.js; echo "exit=$?"', "exit=0\nsummary printed after"),
+                                ("node --test packages/billing/test/*.test.js; exit 0; echo \"exit=$?\"", "exit=0"),
+                                ('node --test packages/billing/test/*.test.js | tail -3; echo "exit=$?"', "exit=0"),
+                                ('node --test packages/billing/test/*.test.js & echo "exit=$?"', "exit=0"),
+                                ('node --test packages/billing/test/*.test.js; echo "exit=$?"', "x" * 30000 + "\nexit=0")]:
             out = hooks.post_tool_use(a, {"tool_name": "Bash", "tool_input": {"command": command},
                                           "tool_response": {"stdout": stdout}})
             self.assertIsNone(out, command)

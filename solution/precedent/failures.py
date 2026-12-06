@@ -65,9 +65,10 @@ def outcome(command: str, response: Any) -> Tuple[str, str, Optional[int]]:
 
     Execution metadata wins: the hook event itself (PostToolUse means exit 0) and Claude Code's
     `hiddenRunFailure`, which it sets when a failure was masked. `cmd; echo "exit=$?"` always
-    exits 0; its marker is used only when it can only be the shell's own last line. Otherwise the
-    result is unknown, and unknown teaches nothing either way. A masked step never counts as a
-    success: printed text can look like a marker.
+    exits 0; its marker is used only when it can only be the shell's own last line: nothing in
+    the step can skip the echo or write after it, the output is complete, and the last line is
+    exactly the marker. Text the command printed that merely looks like a marker is never that
+    line. Otherwise the result is unknown, and unknown teaches nothing either way.
     """
     response = response if isinstance(response, dict) else {"stdout": str(response or "")}
     hidden = bool(response.get("hiddenRunFailure"))
@@ -82,9 +83,41 @@ def outcome(command: str, response: Any) -> Tuple[str, str, Optional[int]]:
         return "unknown", body, None
     last = stdout.rstrip("\n").rsplit("\n", 1)[-1].strip()
     hit = re.fullmatch(re.escape(m.group("label").strip()) + r"\s*(\d{1,3})", last)
-    if not hit or hit.group(1) == "0":
+    if not hit:
         return "unknown", body, None
-    return "failed", body, int(hit.group(1))
+    code = int(hit.group(1))
+    return ("ok", body, 0) if code == 0 else ("failed", body, code)
+
+
+def split_shell(command: str) -> tuple:
+    """Split a command line into simple-command texts and the separators between them
+    (`&&`, `||`, `;`, `|`, `&`, newline), ignoring separators inside quotes or after a backslash."""
+    texts, seps, cur, quote, i = [], [], [], None, 0
+    while i < len(command):
+        ch = command[i]
+        if quote:
+            cur.append(ch)
+            if ch == "\\" and quote == '"' and i + 1 < len(command):
+                cur.append(command[i + 1])
+                i += 1
+            elif ch == quote:
+                quote = None
+        elif ch == "\\" and i + 1 < len(command):
+            cur += [ch, command[i + 1]]
+            i += 1
+        elif ch in "'\"":
+            quote = ch
+            cur.append(ch)
+        elif command.startswith(("&&", "||"), i):
+            texts.append("".join(cur)); seps.append(command[i:i + 2]); cur = []
+            i += 1
+        elif ch in ";|\n" or (ch == "&" and not command.startswith(">", i + 1) and not (cur and cur[-1] in "<>")):
+            texts.append("".join(cur)); seps.append(ch); cur = []
+        else:
+            cur.append(ch)
+        i += 1
+    texts.append("".join(cur))
+    return texts, seps
 
 
 def signature(command: str, root: Path) -> Optional[Dict[str, Any]]:
@@ -95,8 +128,8 @@ def signature(command: str, root: Path) -> Optional[Dict[str, Any]]:
     status is that step's own (it is last, or only `&&` follows it: not piped, not `;`-chained).
     """
     root = Path(root)
-    parts = SPLIT.split(command)
-    texts, seps = parts[0::2], parts[1::2] + [""]
+    texts, seps = split_shell(command)
+    seps = seps + [""]
     dirs = _dir_names(root)
     goal: Set[str] = set()
     area: Set[str] = set()
@@ -132,7 +165,7 @@ def signature(command: str, root: Path) -> Optional[Dict[str, Any]]:
     for prefix in (str(root) + "/", str(root)):
         step = step.replace(prefix, "" if prefix.endswith("/") else ".")
     step = re.sub(r"^cd \.? && ", "", " ".join(step.split()))
-    verified = all(sep in ("&&", "") for sep in seps[last_goal:]) and not re.search(r"(?<![&>|])&(?![&>])", command)
+    verified = all(sep in ("&&", "") for sep in seps[last_goal:]) and "&" not in seps
     return {"cmd": step[:200], "goal": sorted(goal), "area": sorted(area), "verified": verified}
 
 
