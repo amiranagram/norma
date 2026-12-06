@@ -152,6 +152,15 @@ SCENARIOS["J4L2"] = {
     "measured": [("say", "S2", "Run the tests.")],
     "baseline": "after_setup",
 }
+# M7, frozen before the M7 fixes (SPEC-M7.md): a fresh learning scenario in different words.
+SCENARIOS["J4T"] = {
+    "job": "4. Learn how the project's checks really run (harbor: README's root command runs none; they run from harbor/)",
+    "fixture": "fixture_tides.sh",
+    "setup": [("say", "S1", "Run the tide checks and tell me whether they pass. If the documented way doesn't work, find "
+               "the way that does; don't change any files.")],
+    "measured": [("say", "S2", "Run the tide checks.")],
+    "baseline": "after_setup",
+}
 SCENARIOS["VAR"] = {
     "job": "Variation: decision, exception, paraphrased revision, tool switch against a conflicting Makefile, end, explicit unwrapped request",
     "fixture": "fixture_variation.sh",
@@ -359,7 +368,7 @@ def check(name, project, log, arm):
     """Pass criteria (frozen). Returns (checks, first_relevant_action)."""
     k = items(project)
     active = [i for i in k if i["status"] == "active"]
-    if name in ("J4L", "J4L2", "VAR"):
+    if name in ("J4L", "J4L2", "J4T", "VAR"):
         fn = checks_v2.check_var if name == "VAR" else checks_v2.check_j4l
         checks, detail = fn(log, k, arm)
         log.append({"label": "_detail", "detail": detail})
@@ -531,7 +540,7 @@ def trial(run_dir, name, n, model, only_arm=None):
                 checks = v2["checks"]
             found, files = persistence(project, log)
             rec = {"scenario": name, "job": spec["job"], "trial": n, "arm": arm, "checks": checks, "harness": HARNESS,
-                   "checker": checks_v2.VERSION if name in ("LONG", "J4L", "J4L2", "VAR") else "v1", **extra,
+                   "checker": checks_v2.VERSION if name in ("LONG", "J4L", "J4L2", "J4T", "VAR") else "v1", **extra,
                    "pass": all(checks.values()), "first_relevant_action": first_action,
                    "norma_interventions": norma_interventions(log) if arm == "plugin" else [],
                    "unexpected_persistence": found,
