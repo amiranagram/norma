@@ -59,6 +59,16 @@ step "Publish the candidate ($CANDIDATE) upstream, then update with the README's
 git -C "$REPO" push -q "$U/srv/norma.git" HEAD:refs/heads/master
 run "claude plugin marketplace update norma && claude plugin update norma@norma"
 plugin
+step "What is installed after the update, compared with the candidate"
+mkdir -p "$U/head" && git -C "$REPO" archive HEAD solution | tar -x -C "$U/head"
+INSTALLED="$(cd "$C" && claude plugin list --json | python3 -c 'import json, os, sys
+p = [p for p in json.load(sys.stdin) if p.get("id") == "norma@norma" and os.path.realpath(p.get("projectPath") or "") == os.path.realpath(".")]
+print(p[0].get("readFromFolder") or p[0]["installPath"] if p else "")')"
+echo "  candidate $(git -C "$REPO" rev-parse --short HEAD), solution/ tree $(git -C "$REPO" rev-parse --short HEAD:solution), version $(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["version"])' "$REPO/solution/.claude-plugin/plugin.json")"
+echo "  installed at $INSTALLED, version $(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["version"])' "$INSTALLED/.claude-plugin/plugin.json")"
+echo "  files differing from the candidate's solution/ (Claude Code's .in_use marker aside): $(diff -r -q -x .in_use "$U/head/solution" "$INSTALLED" 2>&1 | wc -l)"
+printf '  the README lookup in an ordinary terminal resolves: '
+terminal "$(printf '%s' "$README_BLOCK" | sed 's/ \&\& "\$NORMA" check --staged; echo "exit \$?"/; echo "$NORMA"/')"
 step "Which norma after the update: a fresh Claude session, then an ordinary terminal"
 in_claude
 printf '$ command -v norma\n'; terminal 'command -v norma || echo "norma: not found"' | sed 's/^/  /'
@@ -73,6 +83,7 @@ claude -p --model "$M" --permission-mode acceptEdits --max-turns 12 -- "$SAY1" 2
 printf '> %s\n' "$SAY2"
 claude -p --continue --model "$M" --permission-mode acceptEdits --max-turns 12 -- "$SAY2" 2>&1 | sed 's/^/  /'
 echo "  (Claude is closed: both sessions have exited)"
+echo "  hook ledgers written by the installed plugin during those sessions: $(ls "$C/.norma/local/sessions" 2>/dev/null | wc -l)"
 step "What Norma stored"
 python3 - "$C/.norma/knowledge.json" <<'EOF'
 import json, sys
