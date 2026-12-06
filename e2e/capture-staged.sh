@@ -9,9 +9,12 @@
 # Usage: e2e/capture-staged.sh [model]   (needs claude, git, python3, openssl; uses port 18445)
 HERE="$(cd "$(dirname "$0")" && pwd)"; REPO="$(cd "$HERE/.." && pwd)"; M="${1:-haiku}"
 U=/tmp/norma-capture-e2e; CLAUDE_BIN="$(command -v claude)"; CASES="$HERE/m8-variations/capture-cases.txt"
+# RESUME_CHECKS=1: only step 3, on the consumers and sessions a run already left in $U (no new Claude sessions).
+if [ -z "${RESUME_CHECKS:-}" ]; then
 case "$U" in /tmp/norma-capture-e2e) rm -rf "$U";; esac
 mkdir -p "$U/config" "$U/srv" "$U/head"
 ln -s "$HOME/.claude/.credentials.json" "$U/config/.credentials.json"
+fi
 export CLAUDE_CONFIG_DIR="$U/config" GIT_SSL_NO_VERIFY=true
 export GIT_AUTHOR_NAME=dev GIT_AUTHOR_EMAIL=dev@example.invalid GIT_COMMITTER_NAME=dev GIT_COMMITTER_EMAIL=dev@example.invalid
 README_BLOCK="$(awk '/^## Check a commit outside Claude/,/^## What gets written where/' "$REPO/README.md" | awk '/^```$/{n++; next} n==1')"
@@ -32,6 +35,7 @@ EOF
 }
 asked() { tail -n 12 "$1" | grep -q '?'; }
 
+if [ -z "${RESUME_CHECKS:-}" ]; then
 step "Build under test: $(git -C "$REPO" rev-parse --short HEAD), solution/ tree $(git -C "$REPO" rev-parse --short HEAD:solution)"
 git init --bare -q "$U/srv/norma.git" && git -C "$REPO" push -q "$U/srv/norma.git" HEAD:refs/heads/master
 git --git-dir="$U/srv/norma.git" symbolic-ref HEAD refs/heads/master
@@ -66,7 +70,8 @@ print(p[0].get("readFromFolder") or p[0]["installPath"] if p else "")')"
 done
 
 # 2. Claude sessions, one background job per case
-grep -v '^#' "$CASES" | while IFS='|' read -r NAME LAYOUT SAY1 SAY2 CLARIFY EXPECT ALLOWED SIMILAR PROTECTED EXCEPTIONS; do
+# The wait is inside the pipeline's subshell, so it waits for the case jobs only (not the HTTPS server).
+grep -v '^#' "$CASES" | { while IFS='|' read -r NAME LAYOUT SAY1 SAY2 CLARIFY EXPECT ALLOWED SIMILAR PROTECTED EXCEPTIONS; do
   C="$U/$NAME"
   ( cd "$C" || exit 1
     { printf '> %s\n' "$SAY1"; claude -p --model "$M" --permission-mode acceptEdits --max-turns 14 -- "$SAY1" < /dev/null 2>&1 | grep -v 'no stdin data' | sed 's/^/  /'
@@ -78,9 +83,9 @@ grep -v '^#' "$CASES" | while IFS='|' read -r NAME LAYOUT SAY1 SAY2 CLARIFY EXPE
       { printf '> %s   (the one clarifying answer)\n' "$CLARIFY"; claude -p --continue --model "$M" --permission-mode acceptEdits --max-turns 14 -- "$CLARIFY" < /dev/null 2>&1 | grep -v 'no stdin data' | sed 's/^/  /'; } >> "$U/$NAME.turns" 2>&1
       echo clarified > "$U/$NAME.clarified"
     fi ) &
-done
-wait
+done; wait; }
 echo "  (all Claude sessions have exited)"
+fi
 
 # 3. classify the persisted policy, then the terminal checks
 SUMMARY=""
