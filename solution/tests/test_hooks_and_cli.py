@@ -30,13 +30,16 @@ class Cues(unittest.TestCase):
             ("No, that's wrong: tests go next to the source file", "correction"),
             ("Remember that staging deploys need a VPN", "remember"),
             ("Never edit files in generated/", "decision"),
+            ("We run database migrations with scripts/migrate.sh, never by applying SQL by hand", "decision"),
+            ("we deploy the worker through make deploy", "decision"),
         ]:
             with self.subTest(text=text):
                 self.assertEqual(cues.detect(text), label)
 
     def test_ignores_ordinary_requests(self):
         for text in ["Add a lint script to package.json", "Rename foo to bar in utils.ts",
-                     "Why does the build fail?", "/precedent:status", "loop until the queue is empty"]:
+                     "Why does the build fail?", "/precedent:status", "loop until the queue is empty",
+                     "Run the database migrations.", "Can we deploy this with the new flag?"]:
             with self.subTest(text=text):
                 self.assertIsNone(cues.detect(text))
 

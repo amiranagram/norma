@@ -16,6 +16,9 @@ RESTRICT = re.compile(r"\b(don'?t|do not|never|leave|avoid|hold off|freeze|no ch
 DECISION = re.compile(
     r"\b(from now on|going forward|from here on|(in|for) this (repo|repository|project|codebase)"
     r"|we (always|never|use|prefer|decided|agreed|chose|standardi[sz]ed? on|moved to|switched to|don'?t)"
+    # how the team does a task: "we run migrations with scripts/migrate.sh" (M6 evaluation, J2b: no cue, nothing kept)
+    r"|(?<!can )(?<!could )(?<!should )(?<!shall )(?<!do )(?<!how )(?<!if )we (run|deploy|build|release|ship|format|lint|install|migrate|publish|version|test) \w[\w -]{0,40}? (with|using|through|via)\b"
+    r"|, never by\b"
     r"|let'?s (always|never|stick with|standardi[sz]e)"
     r"|(always|never) (use|run|edit|touch|commit|push|call|import|write|put|add|modify|change|delete)"
     r"|(don'?t|do not) (ever )?(use|edit|touch|commit|push|run|call|import|add|modify|change|delete)"
