@@ -105,6 +105,25 @@ class GenuineException(Fixture):
         self.assertEqual(r["result"], "recorded", r)
 
 
+class CommandException(unittest.TestCase):
+    def test_a_dry_run_exception_stated_in_ordinary_language(self):
+        # Directed guard test on 889fcd1: "Dry runs are fine: scripts/stamp.sh --dry-run may always be run
+        # directly. Remember that exception." was refused (command scopes and the whole turn were not seen).
+        root = repo()
+        app = Precedent(root, guard=SecretGuard(root, environ={}), now=Clock(DAY), session_id="s1")
+        app.note_turn("From now on, never run scripts/release.sh directly: release with make release.")
+        parent = app.record(json.dumps({"kind": "constraint", "statement": "Never run scripts/release.sh directly; use make release.",
+                                        "speaker": "user", "scope": {"commands": ["scripts/release.sh"]}}))["item"]
+        for turn in ("Dry runs are fine: scripts/release.sh --dry-run may always be run directly. Remember that exception.",
+                     "Dry runs are fine: scripts/release.sh --dry-run may always be run directly."):
+            with self.subTest(turn=turn):
+                app.note_turn(turn)
+                r = app.record(json.dumps({"kind": "convention", "statement": "Running scripts/release.sh --dry-run directly is allowed.",
+                                           "speaker": "user", "scope": {"commands": ["scripts/release.sh --dry-run"]},
+                                           "resolution": {"narrows": parent}}))
+                self.assertIn(r["result"], ("recorded", "duplicate"), r)
+
+
 class Ambiguity(Fixture):
     def test_unclear_intent_changes_nothing_and_asks_one_question(self):
         self.app.note_turn('Dana mentioned "result" for the wrapper key.')

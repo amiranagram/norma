@@ -9,7 +9,7 @@ one, the user limited it ("only", "except", "just for" …) and named where or f
 parent's scope does not already have. A path Claude chose on retry is not that.
 
 Nothing the user wrote is stored. Per turn the session ledger keeps whether it limited something, and
-salted hashes of the words in its limiting sentences and of the parts of any path it names.
+salted hashes of its words and of the parts of any path it names, only if it limited something.
 """
 from __future__ import annotations
 
@@ -19,9 +19,9 @@ from typing import Any, Dict, Iterable, List, Set
 
 LIMIT = re.compile(r"\b(only|just for|just in|just the|except|exception|excluding|apart from|other than|but not|"
                    r"limited to|restricted to|solely|exclusively|leave the rest|the rest keep|others keep|"
-                   r"other files keep|everywhere else)\b", re.I)
+                   r"other files keep|everywhere else|(?:is|are) (?:fine|allowed|ok|okay)|may always|can always|"
+                   r"(?:is|are) exempt)\b", re.I)
 PATHLIKE = re.compile(r"[\w.-]*/[\w./*-]*|[\w-]+\.[a-z]{1,5}\b")
-SENTENCE = re.compile(r"[^.;!?\n]+(?:\.(?=\w)[^.;!?\n]*)*")
 MAX_TURNS = 12
 
 
@@ -44,16 +44,12 @@ def _words(text: str) -> Set[str]:
 
 
 def place_words(text: str) -> Set[str]:
-    """Words that can name an exception's place or audience: those of each limiting sentence, and the
-    parts of every path-like token."""
-    words: Set[str] = set()
+    """Words that can name an exception's place or audience: every word of a limiting turn, and the parts
+    of every path-like token. (Only the limiting sentence was too little: "Dry runs are fine: … --dry-run
+    may always be run directly. Remember that exception.")"""
+    words = _words(text or "")
     for token in PATHLIKE.findall(text or ""):
         words |= _parts(token)
-    for m in SENTENCE.finditer(text or ""):
-        if LIMIT.search(m.group(0)):
-            words |= _words(m.group(0))
-            for token in PATHLIKE.findall(m.group(0)):
-                words |= _parts(token)
     return words
 
 
@@ -63,6 +59,9 @@ def scope_words(scope: Dict[str, Any]) -> Set[str]:
         words |= _parts(p)
     for t in ((scope or {}).get("tasks") or {}).get("triggers", []) or []:
         words |= _words(t)
+    for c in (scope or {}).get("commands", []) or []:
+        for token in str(c).split():
+            words |= _parts(token) | _words(token)
     return words
 
 
