@@ -407,9 +407,14 @@ def post_tool_use(app: Norma, data: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         if state == "failed":  # a failure the shell hid (`cmd; echo $?`, a pipe): journal it
             app.observe_failure(step, code, data.get("prompt_id"))
             response = data.get("tool_response") if isinstance(data.get("tool_response"), dict) else {}
-            if not response.get("hiddenRunFailure"):  # Claude Code's flag says something failed, not what: ambiguous
-                app.observe_procedure_failure(step, code, str(response.get("stdout") or ""), data.get("tool_use_id"),
-                                              verdict=code is None)
+            stdout = str(response.get("stdout") or "")
+            verified = True
+            if response.get("hiddenRunFailure"):  # Claude Code says a run failed; only `step; echo $?` says which step
+                from .failures import masked_failure
+                verified, marked = masked_failure(command, stdout)
+                code = code if code is not None else marked
+            if verified:
+                app.observe_procedure_failure(step, code, stdout, data.get("tool_use_id"), verdict=code is None)
         elif state == "ok":
             lesson = app.observe_success(step, data.get("prompt_id"))
         if lesson:

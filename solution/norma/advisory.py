@@ -105,5 +105,6 @@ def text(item: Dict[str, Any], root: Path) -> str:
     return (f"Norma advisory ({item['id']}): `{ev['procedure']}`{where} has failed {ev['failures']} times "
             f"({exit_part}; {sessions} session{'s' if sessions != 1 else ''}, {ev['first']} to {ev['last']}). "
             f"No replacement procedure is verified yet. Suggested next step: {next_step(ev.get('causes', []), root)}. "
+            f"Run a candidate as a plain command (no pipe, no `; echo $?`) so its result can be verified. "
             f"If it works unchanged, this advisory is retired; if another command works for the same task, Norma "
             f"offers that as a lesson. The user can dismiss it with `norma forget {item['id']}`.")

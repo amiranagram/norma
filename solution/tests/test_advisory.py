@@ -102,6 +102,15 @@ class Advisory(unittest.TestCase):
                                           "tool_response": {"stdout": "", "hiddenRunFailure": True}, "tool_use_id": f"h{n}"})
         self.assertEqual(advisories(self.s1), [])
 
+    def test_a_masked_run_claude_code_flags_as_failed_counts_with_the_markers_code(self):
+        # The live M9 run: `cd ... && npm test 2>&1; echo "EXIT CODE: $?"`, which Claude Code flags hiddenRunFailure.
+        for n, sess in enumerate((self.s1, self.s2)):
+            hooks.post_tool_use(sess, {"tool_name": "Bash", "tool_input": {"command": f'cd {self.root}/packages/billing && npm test 2>&1; echo "EXIT CODE: $?"'},
+                                       "tool_response": {"stdout": "Error: ENOENT: no such file or directory\nEXIT CODE: 1",
+                                                         "hiddenRunFailure": True}, "tool_use_id": f"m{n}"})
+        adv = advisories(self.s2)
+        self.assertEqual([(a["evidence"]["procedure"], a["evidence"]["exits"]) for a in adv], [(CMD, [1, 1])])
+
     def test_the_same_command_in_another_area_is_another_procedure(self):
         fail(self.s1, CMD, WHY, tid="t1")
         fail(self.s2, "cd packages/shop && npm test", WHY, tid="t2")

@@ -170,6 +170,17 @@ def outcome(command: str, response: Any) -> Tuple[str, str, Optional[int]]:
     return ("ok", body, 0) if code == 0 else ("failed", body, code)
 
 
+def masked_failure(command: str, stdout: str) -> Tuple[bool, Optional[int]]:
+    """For a run Claude Code flagged as a hidden failure: (is it `step; echo "...$?"`, the step's exit code from the
+    marker when the marker is exactly the last line). Only that shape names the step that failed."""
+    m = MASKED.match(command.strip())
+    if not m or SKIPS_ECHO.search(m.group("body")):
+        return False, None
+    last = (stdout or "").rstrip("\n").rsplit("\n", 1)[-1].strip()
+    hit = re.fullmatch(re.escape(m.group("label").strip()) + r"\s*(\d{1,3})", last)
+    return True, (int(hit.group(1)) if hit else None)
+
+
 def split_shell(command: str) -> tuple:
     """Split a command line into simple-command texts and the separators between them
     (`&&`, `||`, `;`, `|`, `&`, newline), ignoring separators inside quotes or after a backslash."""
