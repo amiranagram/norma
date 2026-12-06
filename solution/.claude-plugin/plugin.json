@@ -1,6 +1,6 @@
 {
   "name": "norma",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Learns your project's decisions and conventions while you work, with who, when and why; brings each back only where it applies; replaces outdated CLAUDE.md lines; retires rules that stop being true.",
   "author": {
     "name": "Amir Rami"
