@@ -22,6 +22,7 @@ PROTOCOL = """Precedent (a project-knowledge plugin) is active in this project. 
   precedent record <<'EOF'
   {"kind": "decision|convention|procedure|constraint", "statement": "<the rule itself, one imperative line, without the reason>", "rationale": "<their reason, or null>", "speaker": "user | named:<Name>", "scope": {}, "conditions": [], "cue": "<cue id if one was given>"}
   EOF
+  Run it as a Bash call of its own: nothing chained before or after it, not even cd.
 - speaker: "named:<Name>" whenever the user attributes the decision to someone else ("Sara decided..."), otherwise "user".
 - scope: omit it (or {}) for knowledge that applies everywhere in the project. Otherwise:
   "paths": ["packages/billing/**"] when it concerns one area of the repo: it loads when files there are touched and before new files there are created. For where code goes or how code is written, scope the area's source tree ("packages/billing/src/**"): not the whole package (its README and configs do not need it) and not only the destination folder.
@@ -70,6 +71,32 @@ def is_own_command(command: str) -> bool:
             if not x or x.group("heredoc") or x.group("sub") not in ALLOWED_SUBCOMMANDS:
                 return False
     return True
+
+
+CD_PREFIX = re.compile(r"^\s*cd\s+(?P<dir>'[^'\n]+'|\"[^\"\n$`]+\"|[^\s;&|<>$`'\"]+)\s*&&\s*")
+OWN_MENTION = re.compile(r"(?:^|[;&|(\n]|&&)\s*precedent\s+(?:" + "|".join(ALLOWED_SUBCOMMANDS) + r")\b")
+
+
+def own_call(command: str, root: Path, cwd: Optional[str] = None) -> Optional[str]:
+    """The `precedent ...` call if `command` is one, allowing a leading `cd <project root> &&`
+    (Claude often adds it; it changes nothing because our CLI always works on the project root)."""
+    m = CD_PREFIX.match(command)
+    if m:
+        target = m.group("dir").strip("'\"")
+        base = Path(cwd) if cwd else Path(root)
+        try:
+            same = (base / target).resolve() == Path(root).resolve()
+        except OSError:
+            same = False
+        if not same:
+            return None
+        command = command[m.end():]
+    return command if is_own_command(command) else None
+
+
+def mixed_own_call(command: str) -> bool:
+    """A Bash command that calls our CLI but also does something else: never auto-allowed."""
+    return bool(OWN_MENTION.search(command))
 
 
 def _ctx(event: str, text: str) -> Dict[str, Any]:
@@ -274,13 +301,20 @@ def guard_output(found: Dict[str, Any]) -> Dict[str, Any]:
 def pre_tool_use(app: Precedent, data: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     tool = data.get("tool_name")
     command = str((data.get("tool_input") or {}).get("command") or "") if tool == "Bash" else ""
-    if command and is_own_command(command):
-        if app.read_only and command.split()[1] in MUTATING:
+    own = own_call(command, app.root, data.get("cwd")) if command else None
+    if own:
+        if app.read_only and own.split()[1] in MUTATING:
             return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
                                            "permissionDecisionReason": "Precedent: the user asked in this request not to remember "
                                            "this or not to write files, so nothing is recorded or changed now."}}
         return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "allow",
                                        "permissionDecisionReason": "Precedent's own knowledge CLI"}}
+    if command and mixed_own_call(command):
+        # Claude Code's own checks would refuse the heredoc with a confusing message; say what works instead.
+        return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
+                                       "permissionDecisionReason": "Precedent: run `precedent` as a Bash call of its own, with "
+                                       "nothing before or after it (no cd, no other commands; the JSON goes in the quoted "
+                                       "heredoc `<<'EOF'`). Run any other commands in a separate call. Nothing ran."}}
     # First-write delivery comes before guards: it is context, never a violation, and is not counted.
     if tool == "Write":
         path = (data.get("tool_input") or {}).get("file_path") or ""
@@ -324,7 +358,7 @@ def post_tool_use_failure(app: Precedent, data: Dict[str, Any]) -> Optional[Dict
     """A Bash command exited non-zero: journal what it was for (never its output)."""
     command = ((data.get("tool_input") or {}).get("command") or "").strip()
     code = None
-    if data.get("tool_name") == "Bash" and command and not data.get("is_interrupt") and not is_own_command(command):
+    if data.get("tool_name") == "Bash" and command and not data.get("is_interrupt") and not own_call(command, app.root, data.get("cwd")):
         from .failures import exit_code
         code = exit_code(str(data.get("error") or ""))
     if code:
@@ -352,7 +386,8 @@ def post_tool_use(app: Precedent, data: Dict[str, Any]) -> Optional[Dict[str, An
         if any(parts):
             return _ctx("PostToolUse", "\n".join(p for p in parts if p))
         return None
-    if data.get("tool_name") != "Bash" or not (command.startswith("precedent record") or command.startswith("precedent undo")):
+    own = own_call(command, app.root, data.get("cwd")) if data.get("tool_name") == "Bash" else None
+    if not own or not (own.startswith("precedent record") or own.startswith("precedent undo")):
         return None
     response = data.get("tool_response")
     stdout = response.get("stdout", "") if isinstance(response, dict) else str(response or "")
