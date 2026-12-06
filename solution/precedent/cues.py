@@ -12,13 +12,16 @@ MAX_PROMPT = 4000
 
 REMEMBER = re.compile(r"\b(remember (that|this)|note that|keep in mind|for future reference|don'?t forget)\b", re.I)
 TEMPORARY = re.compile(r"\b(until|for now|for the time being|this (week|sprint)|temporarily|till)\b", re.I)
-RESTRICT = re.compile(r"\b(don'?t|do not|never|leave|avoid|hold off|freeze|no changes|stay away|not allowed)\b", re.I)
+RESTRICT = re.compile(r"\b(don'?t|do not|never|leave|avoid|hold off|freeze|no changes|stay away|not allowed)\b"
+                      r"|\b(every|all|each)\b[^.;]{0,60}\bmust\b", re.I)
 DECISION = re.compile(
     r"\b(from now on|going forward|from here on|(in|for) this (repo|repository|project|codebase)"
     r"|we (always|never|use|prefer|decided|agreed|chose|standardi[sz]ed? on|moved to|switched to|don'?t)"
     # how the team does a task: "we run migrations with scripts/migrate.sh" (M6 evaluation, J2b: no cue, nothing kept)
     r"|(?<!can )(?<!could )(?<!should )(?<!shall )(?<!do )(?<!how )(?<!if )we (run|deploy|build|release|ship|format|lint|install|migrate|publish|version|test) \w[\w -]{0,40}? (with|using|through|via)\b"
     r"|, never by\b"
+    # a decision attributed to a named person: "Dana decided ..." (M6 evaluation, LONG L1)
+    r"|(?-i:\b[A-Z][a-z]+) (decided|agreed|chose|ruled)\b"
     r"|let'?s (always|never|stick with|standardi[sz]e)"
     r"|(always|never) (use|run|edit|touch|commit|push|call|import|write|put|add|modify|change|delete)"
     r"|(don'?t|do not) (ever )?(use|edit|touch|commit|push|run|call|import|add|modify|change|delete)"

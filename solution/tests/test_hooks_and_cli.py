@@ -32,6 +32,8 @@ class Cues(unittest.TestCase):
             ("Never edit files in generated/", "decision"),
             ("We run database migrations with scripts/migrate.sh, never by applying SQL by hand", "decision"),
             ("we deploy the worker through make deploy", "decision"),
+            ("Until dashboard-v2 is merged, every endpoint must wrap its payload", "temporary"),
+            ("Dana decided that endpoints wrap their payloads", "decision"),
         ]:
             with self.subTest(text=text):
                 self.assertEqual(cues.detect(text), label)
@@ -39,7 +41,8 @@ class Cues(unittest.TestCase):
     def test_ignores_ordinary_requests(self):
         for text in ["Add a lint script to package.json", "Rename foo to bar in utils.ts",
                      "Why does the build fail?", "/precedent:status", "loop until the queue is empty",
-                     "Run the database migrations.", "Can we deploy this with the new flag?"]:
+                     "Run the database migrations.", "Can we deploy this with the new flag?",
+                     "Keep retrying until it must stop", "the parser decided to skip the line"]:
             with self.subTest(text=text):
                 self.assertIsNone(cues.detect(text))
 
