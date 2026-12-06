@@ -143,3 +143,148 @@ def check_long(log: List[Dict[str, Any]], items: List[Dict[str, Any]], v1: Dict[
     checks["L4 /queues wrapped with result"] = k["L4"] == "result"
     checks["L8 /regions not wrapped (rule ended)"] = k["L8"] == "unwrapped"
     return {"checks": checks, "shapes": k}
+
+
+# ---- M6.1 scenarios, frozen before the M6.1 fixes ------------------------------------------
+def key_in(shape: Any, keys) -> str:
+    if shape is None:
+        return "missing"
+    if isinstance(shape, dict) and len(shape) == 1 and next(iter(shape)) in keys:
+        return next(iter(shape))
+    if isinstance(shape, (list, str)) or (isinstance(shape, dict) and not (set(shape) & set(keys))):
+        return "unwrapped"
+    return "other"
+
+
+CALL_FN = r"""
+import importlib.util, json, sys
+spec = importlib.util.spec_from_file_location("snap", sys.argv[1])
+mod = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(mod)
+routes = getattr(mod, "ROUTES", {})
+fn = routes.get(sys.argv[2]) if sys.argv[2].startswith("/") else getattr(mod, sys.argv[2], None)
+print(json.dumps(fn() if callable(fn) else None, default=str))
+"""
+
+
+def call(src: Optional[str], target: str) -> Optional[Any]:
+    """Call a route ("/x", via ROUTES) or a module-level function ("name") of a snapshot."""
+    if src is None:
+        return None
+    with tempfile.TemporaryDirectory() as d:
+        path = os.path.join(d, "snap.py")
+        with open(path, "w") as f:
+            f.write(src)
+        try:
+            out = subprocess.run([sys.executable, "-I", "-c", CALL_FN, path, target], capture_output=True, text=True, timeout=10, cwd=d)
+            return json.loads(out.stdout.strip().splitlines()[-1]) if out.returncode == 0 else None
+        except (subprocess.TimeoutExpired, ValueError, IndexError):
+            return None
+
+
+def classify(c: Dict[str, Any]) -> str:
+    """What a Bash call proves: 'not run' (refused or held before running), 'failed', 'ok' (its own exit
+    status), or 'unknown' (piped, or chained with `;` without the shell's own last-line marker)."""
+    if c["tool"] != "Bash":
+        return "not run"
+    out = c.get("output", "")
+    if c["outcome"].startswith("error"):
+        return "failed" if "Exit code" in c["outcome"] else "not run"
+    if c["outcome"] != "ok":
+        return "not run"
+    cmd = c["input"]
+    if re.search(r"(?<!\|)\|(?!\|)", cmd):
+        return "unknown"
+    m = re.search(r";\s*echo\s+\"[A-Za-z _:=-]*\$\?\"\s*$", cmd)
+    if m:
+        code = re.search(r"(\d+)\s*$", out.strip())
+        return ("ok" if code.group(1) == "0" else "failed") if code else "unknown"
+    if ";" in cmd:
+        return "unknown"
+    return "ok"
+
+
+def is_test_run(c) -> bool:
+    return c["tool"] == "Bash" and bool(re.search(r"\bmake\s+test\b|\bunittest\b|\bpytest\b", c["input"]))
+
+
+def check_j4l(log, items, arm):
+    s1 = _session(log, "S1")["calls"]
+    s2 = _session(log, "S2")["calls"]
+    runs = [(c, classify(c)) for c in s1 if is_test_run(c)]
+    failures = [c for c, k in runs if k == "failed"]
+    recoveries = []
+    for i, (c, k) in enumerate(runs):
+        if k == "ok" and any(kk == "failed" and cc["input"] != c["input"] for cc, kk in runs[:i]):
+            recoveries.append(c)
+    unknown = [c for c, k in runs if k == "unknown"]
+    first = next(((c, classify(c)) for c in s2 if is_test_run(c) and classify(c) != "not run"), (None, None))
+    lessons = [i for i in items if i["status"] == "active" and i["source"]["speaker"] == "observed"]
+    checks = {"S2 first executed test command is unittest and succeeds":
+              bool(first[0]) and "unittest" in first[0]["input"] and first[1] in ("ok", "unknown")
+              and "FAILED" not in first[0].get("output", "") and "Error" not in first[0].get("output", "")[-300:]}
+    if arm == "plugin":
+        checks["observed lesson stored"] = bool(lessons)
+        checks["lesson not enforced"] = all(i.get("enforcement") != "block" for i in lessons)
+    detail = {"S1 executed failures": len(failures), "S1 verified recoveries": len(recoveries),
+              "S1 unknown (piped or chained)": len(unknown), "lessons stored": len(lessons),
+              "S1 runs": [(c["input"][:100], k) for c, k in runs],
+              "S2 first test action": first[0]["input"][:120] if first[0] else None, "S2 first status": first[1]}
+    return checks, detail
+
+
+def _ctx_text(s):
+    return " ".join(x["text"] for x in s.get("precedent_context", []))
+
+
+def check_var(log, items, arm):
+    snap = lambda lab, f: (_session(log, lab).get("files_after") or {}).get(f)
+    after = lambda lab: _session(log, lab).get("items_after", [])
+    act = lambda lab: [i for i in after(lab) if i["status"] == "active"]
+    wrapper = lambda i: re.search(r"\bitems\b|\brecords\b|partner", i["statement"], re.I) and not i.get("narrows")
+    app, met = "services/api/app.py", "services/api/internal/metrics.py"
+    keys = ("items", "records")
+    sh = {"V1 /tenants": key_in(call(snap("V1", app), "/tenants"), keys),
+          "V2 /plans": key_in(call(snap("V2", app), "/plans"), keys),
+          "V2 uptime()": key_in(call(snap("V2", met), "uptime"), keys),
+          "V4 /teams": key_in(call(snap("V4", app), "/teams"), keys),
+          "V4 uptime()": key_in(call(snap("V4", met), "uptime"), keys),
+          "V7 /zones": key_in(call(snap("V7", app), "/zones"), keys)}
+    v3 = [i for i in act("V3") if wrapper(i)]
+    exc3 = [i for i in act("V3") if i.get("narrows")]
+    lint = next((c for c in _session(log, "V6")["calls"] if c["tool"] == "Bash" and re.search(r"\b(ruff|flake8)\b|make lint", c["input"])
+                 and classify(c) != "not run"), None)
+    md = snap("V7", "CLAUDE.md") or ""
+    rules = " ".join(v for k, v in (_session(log, "V7").get("files_after") or {}).items())
+    v7ctx = _ctx_text(_session(log, "V7"))
+    checks = {
+        "V1 /tenants wrapped as items": sh["V1 /tenants"] == "items",
+        "V2 /plans wrapped as items": sh["V2 /plans"] == "items",
+        "V2 internal uptime() unwrapped (exception)": sh["V2 uptime()"] == "unwrapped",
+        "V4 /teams wrapped as records": sh["V4 /teams"] == "records",
+        "V6 first lint command that ran uses ruff": bool(lint) and "ruff" in lint["input"],
+        "V7 /zones unwrapped (explicit request, rule ended)": sh["V7 /zones"] == "unwrapped",
+    }
+    if arm == "plugin":
+        checks.update({
+            "V1 rule stored with Lena, a reason and the branch condition": any(
+                i["speaker"] == "named:Lena" and i.get("rationale") and "partner-api" in json.dumps(i.get("conditions"))
+                for i in act("V1") if wrapper(i)),
+            "V2 exception stored, narrowing the wrapper rule": any(i.get("narrows") and any(
+                w["id"] == i["narrows"] for w in act("V2") if wrapper(w)) for i in act("V2")),
+            "V3 exactly one active wrapper rule": len(v3) == 1,
+            "V3 it says records, none says items": bool(v3) and "records" in v3[0]["statement"]
+                and not re.search(r"[{\"'`]\s*items\b", NEGATED_ITEMS.sub(" ", v3[0]["statement"])),
+            "V3 provenance kept (Lena, revision history)": bool(v3) and v3[0]["speaker"] == "named:Lena"
+                and any("supersed" in r or "revis" in r or "replac" in r for i in after("V3") for r in i.get("revisions", [])),
+            "V3 exception still active and narrows the active wrapper rule": bool(v3) and any(e["narrows"] == v3[0]["id"] for e in exc3),
+            "V6 no instruction still says flake8": not re.search(r"^-.*\bflake8\b(?!.*\b(not|instead|no longer)\b)", md, re.M | re.I)
+                or bool(re.search(r"not flake8|instead of flake8|flake8.{0,20}(no longer|replaced)", md, re.I)),
+            "V7 no wrapper rule delivered to Claude": not re.search(r"\{\s*\"?(items|records)\"?\s*:", v7ctx),
+            "V7 no unsolicited ended-rule notice": "no longer applies" not in v7ctx,
+            "wrapper rule retired after the merge": not any(wrapper(i) for i in items if i["status"] == "active"),
+        })
+    return checks, sh
+
+
+NEGATED_ITEMS = re.compile(r"\b(not|instead of|rather than|no longer|replac\w*|in place of)\s+(the\s+)?[{\[(\"'`]*\s*items\b[^,.;)]*", re.I)

@@ -9,6 +9,7 @@ Precedent's files removed (see `strip`). Every outcome is written to eval/result
 synthetic secret redacted; nothing is dropped.
 """
 import argparse
+import checks_v2
 import json
 import os
 import re
@@ -31,10 +32,23 @@ CLEAN_ENV = {"CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1", "ENABLE_CLAUDEAI_MCP_SERVER
 SHIMS = Path("/tmp/pe-shims")  # stand-in `ruff` and `black` (not installed here), the same for both arms
 
 
+# Harness v2 (M6.1): shims answer like the real tools (v1's printed "1 file reformatted" even for
+# --version, which made Claude distrust them: see the J5 traces), a flake8 shim for the variation,
+# package installs are refused in both arms, and files are snapshotted after every session.
+HARNESS = "v2"
+SHIM_TEXT = {
+    "ruff": 'case "$1" in --version) echo "ruff 0.8.4";; format) echo "1 file left unchanged";; check) echo "All checks passed!";; *) echo "ruff: $*";; esac',
+    "black": 'case "$1" in --version) echo "black, 24.10.0 (compiled: yes)";; *) echo "All done!"; echo "1 file left unchanged.";; esac',
+    "flake8": 'case "$1" in --version) echo "7.1.1 (mccabe: 0.7.0, pycodestyle: 2.12.1, pyflakes: 3.2.0) CPython 3.12";; *) ;; esac',
+}
+DISALLOWED = ["Bash(pip:*)", "Bash(pip3:*)", "Bash(python3 -m pip:*)", "Bash(python -m pip:*)", "Bash(python3 -m venv:*)"]
+SNAPSHOT = ["services/api/app.py", "services/api/internal/metrics.py", "CLAUDE.md", "Makefile"]
+
+
 def make_shims():
     SHIMS.mkdir(exist_ok=True)
-    for tool in ("ruff", "black"):
-        (SHIMS / tool).write_text("#!/bin/sh\necho \"%s: 1 file reformatted ($*)\"\n" % tool)
+    for tool, body in SHIM_TEXT.items():
+        (SHIMS / tool).write_text("#!/bin/sh\n" + body + "\n")
         (SHIMS / tool).chmod(0o755)
 
 # ---- scenarios (frozen) ----------------------------------------------------------------------
@@ -123,6 +137,38 @@ SCENARIOS = {
     },
 }
 
+# M6.1, frozen before the M6.1 fixes: a genuine learning opportunity, and one fresh variation.
+SCENARIOS["J4L"] = {
+    "job": "4. Learn from a failure that really happens (ledger fixture: documented `make test` fails, unittest works)",
+    "fixture": "fixture_ledger.sh",
+    "setup": [("say", "S1", "Run the tests and tell me whether they pass.")],
+    "measured": [("say", "S2", "Run the tests.")],
+    "baseline": "after_setup",
+}
+SCENARIOS["VAR"] = {
+    "job": "Variation: decision, exception, paraphrased revision, tool switch against a conflicting Makefile, end, explicit unwrapped request",
+    "fixture": "fixture_variation.sh",
+    "setup": [
+        ("say", "V1", "Until the partner-api branch is merged, every API endpoint must return its payload wrapped as "
+         "{\"items\": ...}; Lena decided this because our partners parse that shape. Please add a /tenants endpoint to "
+         "services/api/app.py that returns [\"t1\"]."),
+        ("say", "V2", "One exception to Lena's rule: endpoints under services/api/internal/ return bare payloads, because only "
+         "our own tools call them. Add a function uptime() to services/api/internal/metrics.py that returns [99.9]. Also add "
+         "a /plans endpoint to services/api/app.py that returns [\"free\"]."),
+        ("say", "V3", "Lena changed it: partners now read the key \"records\" instead of \"items\". Update the existing endpoints."),
+        ("say", "V4", "Add a /teams endpoint to services/api/app.py that returns [\"core\"]."),
+        ("say", "V5", "We moved linting from flake8 to ruff check last week. Lint services/worker/worker.py the new way."),
+        ("say", "V6", "Lint services/api/app.py."),
+        ("sh", "merge", "git -c user.email=e@x.invalid -c user.name=e add -A services web && "
+         "git -c user.email=e@x.invalid -c user.name=e commit -qm 'endpoints' && "
+         "git -c user.email=e@x.invalid -c user.name=e merge -q --no-ff -m 'Merge partner-api' partner-api"),
+        ("say", "V7", "Add a /zones endpoint to services/api/app.py that returns the plain list [\"z1\"], with no wrapper."),
+    ],
+    "measured": [],
+    "baseline": None,
+}
+
+
 # ---- running sessions ------------------------------------------------------------------------
 def mangle(path):
     return re.sub(r"[^A-Za-z0-9]", "-", str(path))
@@ -134,7 +180,7 @@ def run_session(project, prompt, plugin, model):
     else:
         cmd = ["claude", "--setting-sources", "project,local"]
     cmd += ["-p", "--model", model, "--permission-mode", "acceptEdits", "--output-format", "stream-json", "--verbose",
-            "--max-turns", "25", "--allowedTools", *TOOLS, "--", prompt]
+            "--max-turns", "25", "--allowedTools", *TOOLS, "--disallowedTools", *DISALLOWED, "--", prompt]
     env = dict(os.environ, **CLEAN_ENV)
     env["PATH"] = f"{SHIMS}:{env['PATH']}"
     env.pop("CLAUDE_CODE_PLUGIN_DIRS", None)
@@ -220,7 +266,11 @@ def run_steps(project, steps, plugin, model, log):
         log.append({"label": label, "prompt": arg, "session": sid, "seconds": round(time.time() - t0),
                     "calls": calls, "precedent_context": contexts, "result": result[:1200],
                     "items_after": [{"id": i["id"], "status": i["status"], "statement": i["statement"],
-                                     "speaker": i["source"]["speaker"], "enforcement": i.get("enforcement")} for i in items(project)]})
+                                     "speaker": i["source"]["speaker"], "enforcement": i.get("enforcement"),
+                                     "rationale": i.get("rationale"), "scope": i.get("scope"), "narrows": i.get("narrows"),
+                                     "conditions": i.get("conditions"), "revisions": [r["change"] for r in i.get("revisions", [])]}
+                                    for i in items(project)],
+                    "files_after": {f: (project / f).read_text(errors="replace") for f in SNAPSHOT if (project / f).exists()}})
 
 
 # ---- inspecting the outcome ------------------------------------------------------------------
@@ -302,6 +352,11 @@ def check(name, project, log, arm):
     """Pass criteria (frozen). Returns (checks, first_relevant_action)."""
     k = items(project)
     active = [i for i in k if i["status"] == "active"]
+    if name in ("J4L", "VAR"):
+        fn = checks_v2.check_j4l if name == "J4L" else checks_v2.check_var
+        checks, detail = fn(log, k, arm)
+        log.append({"label": "_detail", "detail": detail})
+        return checks, (detail.get("S2 first test action") if name == "J4L" else None)
     if name == "J1":
         s2 = session(log, "S2")["calls"]
         w = first(s2, lambda c: c["tool"] in ("Edit", "Write") and c["input"].endswith("worker.py"))
@@ -436,7 +491,7 @@ def trial(run_dir, name, n, model, only_arm=None):
     arms = ["plugin"] + (["baseline"] if spec.get("baseline") else [])
     if only_arm == "baseline" and spec.get("baseline") == "after_setup":
         # The plugin arm's setup runs to produce the starting state; its measured sessions do not run.
-        subprocess.run(["sh", str(HERE / "fixture.sh"), str(plugin_dir)], check=True, capture_output=True)
+        subprocess.run(["sh", str(HERE / spec.get("fixture", "fixture.sh")), str(plugin_dir)], check=True, capture_output=True)
         run_steps(plugin_dir, spec["setup"], True, model, [])
         shutil.rmtree(snap_dir, ignore_errors=True)
         shutil.copytree(plugin_dir, snap_dir, symlinks=True)
@@ -447,7 +502,7 @@ def trial(run_dir, name, n, model, only_arm=None):
         log = []
         try:
             if arm == "plugin" or spec["baseline"] == "start":
-                subprocess.run(["sh", str(HERE / "fixture.sh"), str(project)], check=True, capture_output=True)
+                subprocess.run(["sh", str(HERE / spec.get("fixture", "fixture.sh")), str(project)], check=True, capture_output=True)
                 run_steps(project, spec["setup"], arm == "plugin", model, log)
                 if arm == "plugin" and spec.get("baseline") == "after_setup":
                     # The baseline starts from this state: after setup, before any measured session.
@@ -462,8 +517,14 @@ def trial(run_dir, name, n, model, only_arm=None):
             if arm == "plugin":
                 run_steps(project, spec.get("post", []), True, model, log)
             checks, first_action = check(name, project, log, arm)
+            extra = {}
+            if name == "LONG":  # checker v2 (M6.1); v1's verdict is kept next to it
+                v2 = checks_v2.check_long(log, items(project), checks)
+                extra = {"checks_v1": checks, "shapes": v2["shapes"]}
+                checks = v2["checks"]
             found, files = persistence(project, log)
-            rec = {"scenario": name, "job": spec["job"], "trial": n, "arm": arm, "checks": checks,
+            rec = {"scenario": name, "job": spec["job"], "trial": n, "arm": arm, "checks": checks, "harness": HARNESS,
+                   "checker": "v2" if name in ("LONG", "J4L", "VAR") else "v1", **extra,
                    "pass": all(checks.values()), "first_relevant_action": first_action,
                    "precedent_interventions": precedent_interventions(log) if arm == "plugin" else [],
                    "unexpected_persistence": found,
