@@ -17,7 +17,7 @@
   - L5: 0/3.
   - Overall: 0/3 (L5, and L8 1/3).
 - **Guard regression found and fixed.** The directed guard test on 889fcd1 caught a regression: the dry-run exception was refused. I fixed it (cda1c87: command scopes, the whole limiting turn, permission phrasing). The guard test then passed: rc2 denied, the log unchanged, the dry run allowed, the path block held.
-- **Final checks.** The Python 3.9 suite (165 tests) passes and ./check says "All good".
+- **Final checks.** The Python 3.9 suite (164 tests) passes and ./check says "All good".
 - **Demo.** Wrote `demo/rehearse.sh` and rehearsed three times.
   - Rehearsals 1 and 2: no real denial, because the fresh session declined on its own.
   - Rehearsal 3: the user asked to try anyway. It passed in 27 s: rule kept in passing, where and why shown, a PreToolUse denial with `ops/release.log` unchanged, the merge, then the same release succeeding.
