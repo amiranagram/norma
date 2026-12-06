@@ -21,3 +21,14 @@ Its words differ from the existing fixtures: "checks", "tide calculations", harb
 - **Runs:** 3 trials on 7400703 (the release candidate, from a detached worktree) and 3 on the M7
   candidate. Same harness (this commit's `eval/`), model haiku, and settings. Results go in
   `eval/results/m7-rc/` and `eval/results/m7-candidate/`.
+
+## Addendum (before any M7 fix): J4T2
+
+J4T's S1 ends "don't change any files". Norma's hold (`cues.hold`) reads that as "no file writes at all", so the
+whole turn is read-only. Nothing is journaled, so no lesson can be offered. That is the agreed privacy behaviour,
+and recording would itself write files. J4T on 7400703 therefore measures the hold, not learning: 0/3, and no
+lesson note in any trial, although each S1 had an executed failure and a verified recovery.
+
+J4T2 is the same fixture and checker, with S1 "Run the tide checks and tell me whether they pass. If the
+documented way doesn't work, find the way that does." (the hold phrase removed). S2 is unchanged. Same runs:
+3 trials on 7400703 and 3 on the candidate.

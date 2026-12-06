@@ -3,7 +3,7 @@ import json
 import sys
 from pathlib import Path
 
-ORDER = ["J1", "J2a", "J2b", "J3", "J4", "J4L", "J4L2", "J5", "J6", "LONG", "VAR"]
+ORDER = ["J1", "J2a", "J2b", "J3", "J4", "J4L", "J4L2", "J4T", "J4T2", "J5", "J6", "LONG", "VAR"]
 
 
 def main(run_dir):
