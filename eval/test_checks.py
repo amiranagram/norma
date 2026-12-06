@@ -55,5 +55,26 @@ class CalledShape(unittest.TestCase):
         self.assertEqual(v2.key_of(v2.shape_by_call("raise SystemExit(1)", "/x")), "missing")
 
 
+class Classify(unittest.TestCase):
+    def call(self, cmd, out, outcome="ok"):
+        return v2.classify({"tool": "Bash", "input": cmd, "output": out, "outcome": outcome})
+
+    def test_marker_after_a_single_step(self):
+        self.assertEqual(self.call('make test; echo "exit=$?"', "boom\nexit=2"), "failed")
+        self.assertEqual(self.call('python3 -m unittest; echo "exit=$?"', "OK\nexit=0"), "ok")
+
+    def test_marker_after_several_steps_is_unknown(self):  # v2.2
+        self.assertEqual(self.call('make test; echo "exit=$?"; echo ---; python3 -m unittest; echo "exit=$?"',
+                                   "boom\nexit=2\n---\nOK\nexit=0"), "unknown")
+
+    def test_and_chain_before_the_marker(self):  # v2.2
+        self.assertEqual(self.call('cat Makefile && make test; echo "exit=$?"', "x\nexit=0"), "ok")
+        self.assertEqual(self.call('ls nope && make test; echo "exit=$?"', "exit=2"), "unknown")
+
+    def test_piped_is_unknown_and_exit_errors_fail(self):
+        self.assertEqual(self.call("make test 2>&1 | tail -40", "OK"), "unknown")
+        self.assertEqual(self.call("make test", "", outcome="error: Exit code 2\nboom"), "failed")
+
+
 if __name__ == "__main__":
     unittest.main()

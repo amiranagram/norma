@@ -17,7 +17,7 @@ import sys
 import tempfile
 from typing import Any, Dict, List, Optional
 
-VERSION = "v2.1"  # v2.1: is_test_run (J4L) counts only commands that run tests
+VERSION = "v2.2"  # v2.1: is_test_run (J4L) counts only commands that run tests
 
 NEGATED = re.compile(r"\b(not|instead of|rather than|no longer|replac\w*|in place of)\s+(the\s+)?[{\[(\"'`]*\s*data\b[^,.;)]*", re.I)
 AFFIRMED_DATA = re.compile(r"[{\"'`]\s*data\b")
@@ -197,8 +197,16 @@ def classify(c: Dict[str, Any]) -> str:
         return "unknown"
     m = re.search(r";\s*echo\s+\"[A-Za-z _:=-]*\$\?\"\s*$", cmd)
     if m:
+        # v2.2: the marker is the exit of the step just before it only; with more steps chained before
+        # it (`make test; echo "exit=$?"; python3 -m unittest; echo "exit=$?"`) it is not the first's.
+        # An `&&` chain before it exits 0 only if every step did; a non-zero code does not say which step.
+        before = cmd[:m.start()]
+        if re.search(r";|\|\||\n", before):
+            return "unknown"
         code = re.search(r"(\d+)\s*$", out.strip())
-        return ("ok" if code.group(1) == "0" else "failed") if code else "unknown"
+        if not code:
+            return "unknown"
+        return "ok" if code.group(1) == "0" else ("unknown" if "&&" in before else "failed")
     if ";" in cmd:
         return "unknown"
     return "ok"
