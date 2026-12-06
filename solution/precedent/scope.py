@@ -172,7 +172,10 @@ GENERIC_SEGMENTS = {"packages", "package", "apps", "app", "src", "lib", "libs", 
 def area_words(paths: Iterable[str]) -> set:
     words = set()
     for p in paths:
-        for seg in p.split("/"):
+        segs = p.rstrip("/").split("/")
+        if not p.endswith("/") and not any(ch in segs[-1] for ch in "*?{["):
+            segs = segs[:-1]  # it names a file (Makefile, services/billing/app.py): only directories are areas
+        for seg in segs:
             if any(ch in seg for ch in "*?{["):
                 continue
             for w in re.findall(r"[a-z0-9]+", seg.lower()):

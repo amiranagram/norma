@@ -81,6 +81,13 @@ class Areas(unittest.TestCase):
         self.assertEqual(area_words(["apps/admin-portal/src/**/*.ts"]), {"admin", "portal"})
         self.assertEqual(area_words(["src/**"]), set())
 
+    def test_a_file_is_not_an_area(self):
+        # M6.1 J4L2: a lesson scoped to ["Makefile", "tests/**"] never reached "Run the tests." because
+        # "makefile" became an area the prompt had to name. Only directories are areas.
+        self.assertEqual(area_words(["Makefile", "tests/**"]), set())
+        self.assertEqual(area_words(["services/billing/app.py"]), {"billing"})
+        self.assertTrue(area_mentioned(["Makefile", "tests/**"], "Run the tests."))
+
     def test_prompt_must_name_the_area(self):
         self.assertTrue(area_mentioned(["packages/billing/**"], "Add a hook to the billing package"))
         self.assertTrue(area_mentioned(["packages/billing/**"], "Billing needs an overdue-invoices hook"))
