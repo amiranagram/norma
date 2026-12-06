@@ -221,3 +221,47 @@ class Recovery(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PipedTestRunnerVerdict(unittest.TestCase):
+    """M7 review (J4 final t1, t2): Claude piped every test run through `| tail`, so Norma never saw a verified
+    failure. `tail` keeps the runner's own final verdict line; for unittest and pytest that line is trusted."""
+    NONE_RAN = "\n----------------------------------------------------------------------\nRan 0 tests in 0.000s\n\nNO TESTS RAN"
+    PASSED = "test_health (tests.test_app.AppTest.test_health) ... ok\n\n" + "-" * 70 + "\nRan 1 test in 0.001s\n\nOK"
+
+    def test_unittest_and_pytest_verdicts_through_tail(self):
+        o = failures.outcome
+        self.assertEqual(o("python3 -m unittest 2>&1 | tail -15", {"stdout": self.NONE_RAN}), ("failed", "python3 -m unittest 2>&1", None))
+        self.assertEqual(o("cd services/api && python3 -m unittest -v 2>&1 | tail -n 5", {"stdout": self.PASSED}),
+                         ("ok", "cd services/api && python3 -m unittest -v 2>&1", 0))
+        self.assertEqual(o("python3 -m unittest | tail", {"stdout": "Ran 3 tests\n\nFAILED (failures=1, errors=1)\n"})[0], "failed")
+        self.assertEqual(o("python3 -m unittest | tail", {"stdout": "Ran 3 tests\n\nOK (skipped=1)"})[0], "ok")
+        self.assertEqual(o("pytest -q 2>&1 | tail -3", {"stdout": "...\n========== 3 passed in 0.12s =========="})[0], "ok")
+        self.assertEqual(o("python3 -m pytest 2>&1 | tail -3", {"stdout": "==== 1 failed, 2 passed in 0.30s ===="})[0], "failed")
+        self.assertEqual(o("pytest | tail -2", {"stdout": "======= no tests ran in 0.01s ======="})[0], "failed")
+
+    def test_the_marker_after_a_tail_pipe_is_tails_so_the_verdict_line_decides(self):
+        o = failures.outcome
+        self.assertEqual(o('python3 -m unittest 2>&1 | tail -8; echo "exit=$?"', {"stdout": self.NONE_RAN + "\nexit=0"}),
+                         ("failed", "python3 -m unittest 2>&1", None))
+        self.assertEqual(o('python3 -m unittest 2>&1 | tail -8; echo "exit=$?"', {"stdout": "boom\nexit=0"})[0], "unknown")
+
+    def test_nothing_else_is_read_from_output(self):
+        o = failures.outcome
+        self.assertEqual(o("cat build.log | tail -5", {"stdout": "OK"}), ("ok", "cat build.log | tail -5", 0))  # as before
+        self.assertFalse(failures.signature("cat build.log | tail -5", project()) and
+                         failures.signature("cat build.log | tail -5", project())["verified"])
+        for command, stdout in [("python3 -m unittest | head -5", "OK"),                 # head can cut the verdict
+                                ("python3 -m unittest | grep -v warn | tail -3", "OK"),  # filtered
+                                ("python3 -m unittest | tail -3", "tests printed OK\nmore"),  # not a verdict line
+                                ("python3 -m unittest | tail -3", "x" * 30000 + "\nOK")]:      # too long to trust
+            self.assertNotEqual(o(command, {"stdout": stdout})[1], command.split(" |")[0], command)
+
+    def test_a_piped_failure_then_a_piped_recovery_offers_the_lesson(self):
+        a = app(project())
+        for command, stdout in [("python3 -m unittest 2>&1 | tail -15", self.NONE_RAN),
+                                ("cd packages/billing && python3 -m unittest -v 2>&1 | tail -15", self.PASSED)]:
+            out = hooks.post_tool_use(a, {"tool_name": "Bash", "tool_input": {"command": command},
+                                          "tool_response": {"stdout": stdout}})
+        self.assertIn("[norma lesson", out["hookSpecificOutput"]["additionalContext"])
+        self.assertIn("`cd packages/billing && python3 -m unittest -v`", out["hookSpecificOutput"]["additionalContext"])

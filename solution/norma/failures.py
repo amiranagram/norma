@@ -67,6 +67,38 @@ SKIPS_ECHO = re.compile(r"(^|[\s;&|(`])(exit|exec|return|kill|trap|wait|disown|n
                         r"|(?<![&>|])&(?![&>])|\$\(|`")
 MAX_TRUSTED_OUTPUT = 20000
 
+# `<test runner> | tail [-n N]`: the pipe's status is tail's, but tail keeps the runner's own last line, which
+# for unittest and pytest is its verdict (M7 review: J4 final t1 and t2 piped every run, so nothing was verified).
+TAIL = re.compile(r"^(?P<body>[^|;&`$()]*?(?:&&[^|;&`$()]*?)*)\s*\|\s*tail(?:\s+-n\s*\d+|\s+-\d+)?\s*$", re.S)
+RUNNER = re.compile(r"(?:^|&&)\s*(?:python3?\s+-m\s+(?P<mod>unittest|pytest)|(?P<bin>pytest))\b(?!\S)")
+UNITTEST_VERDICT = re.compile(r"^(?P<ok>OK(?: \([a-z_]+=\d+(?:, [a-z_]+=\d+)*\))?)$|^(?:FAILED \([a-z_]+=\d+(?:, [a-z_]+=\d+)*\)|NO TESTS RAN)$")
+PYTEST_VERDICT = re.compile(r"^=+ (?P<summary>[^=]+?) in [\d.]+s(?: \([\d:]+\))? =+$")
+
+
+def _tail_pipe(command: str) -> Optional[str]:
+    """The runner step of `<cd ... &&> <step> [2>&1] | tail [-n N]`, or None (no other pipes, separators, subshells)."""
+    t = TAIL.match(command.strip().replace("2>&1", "\x00"))
+    return t.group("body").replace("\x00", "2>&1").strip() if t else None
+
+
+def _runner_verdict(body: str, text: str) -> Optional[str]:
+    """'ok' or 'failed' from a unittest or pytest run's final line (as kept by tail), or None."""
+    m = RUNNER.search(body.replace("2>&1", " "))
+    lines = [l.strip() for l in text.rstrip().split("\n") if l.strip()]
+    if not m or not lines or len(text) > MAX_TRUSTED_OUTPUT:
+        return None
+    last = lines[-1]
+    if m.group("mod") == "unittest":
+        v = UNITTEST_VERDICT.match(last)
+        return None if not v else "ok" if v.group("ok") else "failed"
+    v = PYTEST_VERDICT.match(last)
+    if not v:
+        return None
+    words = v.group("summary")
+    if re.search(r"\b(failed|errors?)\b", words) or words.strip() == "no tests ran":
+        return "failed"
+    return "ok" if re.search(r"\bpassed\b", words) else None
+
 
 def outcome(command: str, response: Any) -> Tuple[str, str, Optional[int]]:
     """How the task step of a command that exited 0 really went: ("ok" | "failed" | "unknown", step, code).
@@ -80,15 +112,25 @@ def outcome(command: str, response: Any) -> Tuple[str, str, Optional[int]]:
     """
     response = response if isinstance(response, dict) else {"stdout": str(response or "")}
     hidden = bool(response.get("hiddenRunFailure"))
+    stdout = str(response.get("stdout") or "")
     m = MASKED.match(command.strip())
     if not m:
+        step = _tail_pipe(command)
+        if step and not hidden and not response.get("interrupted"):
+            verdict = _runner_verdict(step, stdout)
+            if verdict:
+                return verdict, step, (0 if verdict == "ok" else None)
         return ("failed", command, None) if hidden else ("ok", command, 0)
     body = m.group("body")
     if hidden:
         return "failed", body, None
-    stdout = str(response.get("stdout") or "")
     if response.get("interrupted") or len(stdout) > MAX_TRUSTED_OUTPUT or SKIPS_ECHO.search(body):
         return "unknown", body, None
+    step = _tail_pipe(body)
+    if step:  # `runner | tail; echo $?`: the marker is tail's status, so only the runner's verdict line decides
+        lines = stdout.rstrip("\n").split("\n")
+        verdict = _runner_verdict(step, "\n".join(lines[:-1])) if len(lines) > 1 else None
+        return (verdict, step, (0 if verdict == "ok" else None)) if verdict else ("unknown", body, None)
     last = stdout.rstrip("\n").rsplit("\n", 1)[-1].strip()
     hit = re.fullmatch(re.escape(m.group("label").strip()) + r"\s*(\d{1,3})", last)
     if not hit:

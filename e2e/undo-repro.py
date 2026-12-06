@@ -1,4 +1,5 @@
 """Repro: undo of an older change restores a rule while a newer replacement is active; and a plain
+# Run: python3 -I e2e/undo-repro.py  (-I: e2e/inspect.py would shadow the standard inspect module)
 `undo` in session A reverts session B's later change."""
 import json, sys
 import os; H = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "solution"); sys.path.insert(0, H); sys.path.insert(0, os.path.join(H, "tests"))
