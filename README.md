@@ -1,48 +1,64 @@
 # Norma
 
-A Claude Code plugin that gives Claude a project memory it can trust. While you work, Norma records the decisions and conventions you state in passing, with who said them, when and why, and the working procedure when a command fails and another one fixes it. It brings each one back only where it applies, replaces outdated lines in `CLAUDE.md` instead of piling on contradicting ones, and retires rules when their condition is met or the code they name has moved.
+Norma is a Claude Code plugin that remembers what your project has decided, so you never have to say it twice. When you state a decision, convention or temporary restriction, Claude records it with who said it, when and why. Norma brings each rule back only where it applies, replaces outdated `CLAUDE.md` lines instead of piling on contradicting ones, learns the working procedure when a failing command gets fixed, and retires a rule when its end condition is met or the code it names moves.
 
-## Install
+## Requirements
+
+- macOS or Linux, and Claude Code.
+- Python 3.9 or newer as `python3`. Norma uses only the standard library, so there is nothing to install.
+- `git` is optional. Without it, branch conditions and rename tracking are unavailable, and rules that need them go to review.
+
+If `python3` is missing or too old, Norma says so once at session start and stays out of the way.
+
+## Installation
 
 ```
-/plugin install norma --marketplace amiranagram/norma
+claude plugin marketplace add amiranagram/norma
+claude plugin install norma@norma
 ```
 
-To try it from a clone: `claude --plugin-dir ./plugins/norma`.
+To update, then start a new session (Claude Code installs a new version only when the version number changes):
 
-To update: `claude plugin marketplace update norma`, then `claude plugin update norma@norma`, and start a new Claude session. Claude Code installs a new version only when the plugin's version number changes.
+```
+claude plugin marketplace update norma
+claude plugin update norma@norma
+```
 
-**Requirements:** macOS or Linux, `python3` 3.9 or newer (standard library only, no packages to install), and Claude Code. `git` is optional; without it, branch conditions and rename detection are unavailable and such rules go to review. If `python3` is missing or too old, the plugin says so once at session start and otherwise stays out of the way.
+To remove it: `claude plugin uninstall norma@norma`.
 
-## What works today
+## Usage
 
-| Job | What Norma does |
+Work as usual. When you state something durable, such as "we use pnpm, never npm", "Sara decided responses are wrapped in `data`" or "freeze migrations/legacy/ until the migration branch merges", Claude records it with `norma record`. A hook flags messages that look like project knowledge, and Claude is reminded once if it neither records nor dismisses them. Say "don't remember this" and nothing from that request is kept.
+
+What Norma does with a rule:
+
+- **Delivers it where it applies.** Path rules become `.claude/rules/norma/*.md` files that Claude Code loads when matching files are touched. Task and command rules are injected when a matching request or command arrives.
+- **Keeps `CLAUDE.md` clean.** A rule that replaces a `CLAUDE.md` line rewrites that line in place. An exception keeps the line and adds a scoped exception. Similar wording never becomes a duplicate.
+- **Learns from failures.** When a command fails and a different one then works for the same task, Claude is asked whether that is how the project works, and records the procedure if so. A command that keeps failing with no known fix becomes an advisory that Claude hears once before running it again.
+- **Retires it.** A rule can end after a date, when a branch merges, when a path appears or disappears, or when you say so. When a file it names moves, the rule follows; when the move is uncertain, the rule waits for your review.
+- **Enforces it.** A rule that forbids a command or protects files reminds Claude on the first breach and blocks the second, in any session. Say "block this from now on" to block from the first attempt. Procedures Norma observed never block unless you confirm them.
+
+Claude runs the `norma` command for you; you can run it too:
+
+| Command | What it does |
 |---|---|
-| Remember what was agreed, and why | When you state a decision, convention, constraint or temporary restriction, Claude records it with `norma record`: the statement, the reason, who said it (`user`, or the person you name, such as "Sara decided…") and the date. A hook flags messages that look like such knowledge (including team procedures such as "we run migrations with scripts/migrate.sh"), and Claude is reminded once if it neither records nor dismisses them. `norma record` runs as a Bash call of its own; a leading `cd` to the project root is fine, and any other command chained to it is turned away with that instruction. If you say "don't remember this" or ask for no file writes, Norma keeps nothing from that request and holds `norma record`; asking to leave the code untouched does not stop recording. |
-| Apply a rule only where it belongs | Rules scoped to paths become `.claude/rules/norma/*.md` files with `paths:` frontmatter, which Claude Code loads natively when those files are touched. Before Claude creates a new file in such an area, the rule is delivered once. Task rules (triggers, aliases, exclusions such as "release" but not "release notes") are injected when a matching request arrives. Command rules are delivered before a matching command runs. An area rule ("billing hooks go in `packages/billing/src/hooks/`") reaches a request that names both its area and its subject, and nothing else. |
-| Keep the instructions clean | Before adding a rule, Norma compares it with existing rules and with the lines people wrote in `CLAUDE.md` files. A replacement rewrites the outdated line in place. An exception keeps the broader line and adds a scoped exception. Similar wording never becomes a duplicate. `norma undo` reverts a change line by line and keeps unrelated edits made since. |
-| Learn from a failure and its fix | When a command fails and a different command then succeeds for the same task in the same part of the project (even with other work in between), Claude is asked once to judge it and, if it is how the project works, records the working procedure with `"speaker": "observed"`. The failed and working command lines are kept as evidence; the failure output never is. A cause is recorded only when the failure output showed it. A success counts only from the real exit status of the step itself: a pipe or a background job never proves a fix, a `cmd; echo "exit=$?"` run counts only when the marker can only be the shell's own last line (or Claude Code's metadata reports a hidden failure), and output that merely looks like a marker leaves the result unknown. The same command succeeding on retry is treated as transient and teaches nothing; failures with no verified fix stay as session-local metadata and never become rules. A command line that contains a secret is replaced by a placeholder. |
-| Know when a rule stops applying | Temporary rules end on their own: after a date, when a branch is merged, when a path appears or disappears, or when you say so. Every session that had the rule in context is told once that it ended or changed, whichever session caused it; a session that never had it is told nothing. Exceptions to a rule end with it. Undo will not bring back a rule whose end condition still holds. Deleting an unmerged branch does not end the rule. When a file a rule names is moved, the reference is updated if the move is certain (git rename or identical content). If the move is ambiguous or the file is gone, the rule goes to review and is not applied until you confirm it. A rule forbidding a file stays while that file is absent. |
-| Stop a rule being broken twice | A rule you stated (or a lesson you confirmed) can carry a guard: commands it forbids (`scripts/stamp.sh`, matched however it is run: `sh`, `./`, after a `cd`, inside `bash -c`) or files it protects (edits, redirections, `tee`, `sed -i`, `cp`, `mv`, `rm`). The first breach runs, and Claude gets the rule and the alternative with the result. The second distinct breach, even in another session, is denied before it runs (a `PreToolUse` deny with the rule, the reason, who set it and the permitted alternative), and the rule is revised to blocking. Say "block this from now on" and it blocks from the first attempt. Exceptions you state ("dry runs are fine") are let through, and retiring the rule lifts the block at once. Repeated hook events, the same command again in one request and first-write context delivery never count as attempts. Lessons Norma observed stay advisory: they never block unless you confirm them. Bash detection is best effort; edit tools are matched exactly. |
-| Never keep a secret | Every byte Norma writes is checked first against the values in your `.env*` files, secret-named environment variables and known token formats. A match is refused before anything reaches disk, and the error names the field, never the value. At each session start, a sweep removes anything that has since become a known secret from every copy Norma controls. |
+| `norma status` | List what Norma knows, with ids |
+| `norma undo [id]` | Revert this session's last change, or the latest change to one rule |
+| `norma forget <id>` | Retire a rule |
+| `norma end <id>` | End a temporary rule because its condition is met |
+| `norma confirm <id>` | Keep a rule that needs review, as written |
+| `norma enforce <id>` | Block breaches of a guarded rule from the first attempt |
+| `norma enable-check <id>`, `norma disable-check <id>` | Check commits against a file rule, or stop |
+| `norma reconcile [--force]` | Regenerate the rule files from the store |
+| `norma repair` | Restore the store from its last good copy |
 
-Useful commands, which Claude runs for you as well: `norma status`, `norma undo [id]`, `norma forget <id>`, `norma end <id>`, `norma confirm <id>`, `norma enforce <id>`, `norma enable-check <id>`, `norma disable-check <id>`, `norma reconcile [--force]`, `norma repair`.
+## Checking commits
 
-## When a procedure keeps failing
+A rule that protects files can also be checked on commits you make outside Claude. Say you told Claude "Freeze migrations/legacy/ until the migration branch merges; its README is the exception."
 
-If the same project command fails twice for the same task and area (in one session or across sessions), and no fix has been seen, Norma keeps one **advisory**. The next time Claude is about to run that command, in any session, it is told once, before the run: what failed, where, how often (exit codes, sessions, dates), that no replacement is verified, and a next step based on what was seen (for example "an import could not be resolved: check where and how the project says to run it", with the files in your project that describe how it runs things). Unrelated work never hears about it.
-
-Only real failures count: a known non-zero exit of the task step itself, or the test runner's own verdict. Denied or interrupted commands, ambiguous outcomes, network and timeout errors, and machine-specific failures (command not found, permission denied, killed) do not. Two reports of one run count once. A procedure is the program with its own task arguments, in its area: `npm --prefix packages/billing test` and `cd packages/billing && npm test` are one procedure; `npm run test:unit` and `npm run test:integration` in the same package are two, and one script working never retires or replaces the other's advisory. Output is read to tell these apart and then dropped: Norma keeps the command (never one containing a secret), its exit codes and a cause label.
-
-An advisory is evidence, not a rule: it has no guard, cannot be enforced, confirmed or checked on commits, and is never written to a rule file. If the same command later works, Norma retires it. If a different command works for the same task, Norma offers that as a lesson, and recording the lesson replaces the advisory. `norma forget <id>` dismisses it for good. `norma status` lists it. The one-time hold is not a guard breach: it counts no violation, and re-issuing the same command in that session runs it. Under a write hold ("don't change any files") the advisory is told without holding the command.
-
-## Check a commit outside Claude
-
-A rule that protects files can also be checked against commits you make yourself, from any terminal, with Claude closed. Example: you tell Claude "Freeze changes under migrations/legacy/ until the migration branch merges. The README is an exception." Claude records the rule (with `"guard": {"paths": ["migrations/legacy/**"]}` and the branch condition) and the README exception.
-
-1. **Enable it, explicitly.** Ask Claude to check it on commits, or run `norma enable-check <id>` yourself (`norma status` shows the id). Only a rule you stated that protects files or directories qualifies; reminders, observed lessons and command restrictions are refused. `norma disable-check <id>` turns it off.
-2. **Stage or commit the policy.** The check reads `.norma/knowledge.json` from the index, never from the working tree, so enabling has no effect until you run `git add .norma/knowledge.json`, and an unstaged edit to it cannot change a verdict. The staged policy is the authority: a commit that changes a rule together with the files it affects (lifting a freeze, adding an exception) is judged by the rule as staged in that commit, and the check notes that the commit changes the policy, so a reviewer sees it.
-3. **Run the check once by hand.** Use the Norma that Claude Code runs for this project: `claude plugin list --json` names it (`installPath`, or `readFromFolder` for a plugin installed from a local folder). Its `enabled` describes the directory you run it in and is repeated on every entry, other projects' installs included, so the lookup runs from the repository root and keeps only the `norma@norma` install for all your projects or for this one:
+1. Enable the check: ask Claude, or run `norma enable-check <id>`. Only a rule you stated that protects files qualifies.
+2. Stage the policy with `git add .norma/knowledge.json`. The check reads the staged store, never the working tree, so a commit that changes a rule is judged by the rule as staged in it.
+3. Run it once. This finds the Norma install that Claude Code uses for this project and runs its check:
 
 ```
 cd "$(git rev-parse --show-toplevel)"
@@ -58,9 +74,9 @@ if len(found) != 1 or None in found:
 print(found.pop() + "/bin/norma")')" && "$NORMA" check --staged; echo "exit $?"
 ```
 
-It should print a `norma:` line and `exit 0` (nothing breaks an enabled rule; also when no policy is staged or no rule is enabled, which it says) or `exit 1` (a violation, explained with the staged path, the rule, its reason and its end condition). `exit 2` means the check could not run: not a git repository, or a staged policy that is unreadable or invalid. If no install applies, or two installs of different versions do (say, one for all projects and an older one for this project), the lookup names them and stops with `exit 2` without running anything. From a clone of this repository, `<clone>/plugins/norma/bin/norma check --staged` works too.
+`exit 0` means nothing breaks an enabled rule. `exit 1` names the staged path, the rule, its reason and its end condition. `exit 2` means the check could not run: not a git repository, an invalid staged policy, or no single matching install.
 
-4. **Then, if you like, run it on every commit.** This makes it the pre-commit hook; a hook you already have is kept as `pre-commit.before-norma` and still runs first. The hook looks Norma up at each commit, so it follows plugin updates:
+4. Optionally, make it your pre-commit hook. A hook you already have is kept as `pre-commit.before-norma` and runs first:
 
 ```
 HOOK="$(git rev-parse --git-path hooks)/pre-commit"
@@ -71,7 +87,7 @@ if [ ! -e "$HOOK" ]; then
   mkdir -p "$(dirname "$HOOK")"
   cat > "$HOOK" <<'HOOK_EOF'
 #!/bin/sh
-# Norma's staged check (README: "Check a commit outside Claude"). A hook that was here before runs first.
+# Norma's staged check (README: "Checking commits"). A hook that was here before runs first.
 if [ -x "$0.before-norma" ]; then "$0.before-norma" "$@" || exit $?; fi
 cd "$(git rev-parse --show-toplevel)" || exit 2
 NORMA="$(claude plugin list --json 2>/dev/null | python3 -c 'import json, os, sys
@@ -91,35 +107,31 @@ HOOK_EOF
 fi
 ```
 
-The staged paths are compared with `HEAD` (with nothing, on a first commit): additions, modifications, deletions, and renames into or out of a protected area. An exception's paths pass. The rule's end condition is evaluated on the spot, so once the migration branch is merged the same commit passes even if Claude has not run since. The check writes nothing: not the index, the working tree or Norma's state.
+The check compares staged paths with `HEAD`, lets exceptions through, evaluates end conditions on the spot and writes nothing.
 
-## What gets written where
+## Data and privacy
 
-| Path | Committed? | What it holds |
+| Path | Commit it? | What it holds |
 |---|---|---|
-| `.norma/knowledge.json` | yes, if you commit it | The canonical store: each rule's statement, reason, who said it and when, scope, conditions, watched files (path plus a short content hash), status and revision history. It holds only references to evidence, never raw text. |
-| `.claude/rules/norma/*.md` | yes, if you commit it | Generated from the store. Each file carries a hash header, so hand edits are detected and kept, never overwritten. |
-| `CLAUDE.md` (any level) | yours | Changed only when a rule explicitly replaces one of its lines: one line, in place. Code blocks, comments and tag blocks such as `<work-log>` are never touched. |
-| `.norma/local/` | no (its own `.gitignore`) | A lock, the last good copy of the store, per-session ledgers (cue ids, which rule revisions are in the session's context, failed task commands with exit codes awaiting a fix, the session transcript's path, and for a pending replace-or-exception decision the id of the prompt that raised it; never prompt text, word hashes or command output), the undo log, and `attempts.json` (per rule: a count and short hashes of the attempts, never the command). Session ledgers are pruned after 7 days. |
+| `.norma/knowledge.json` | yes | The store: each rule's statement, reason, who said it and when, scope, conditions and history |
+| `.claude/rules/norma/*.md` | yes | Rule files generated from the store; hand edits are detected and kept |
+| `.norma/local/` | no, it ignores itself | A lock, a backup, the undo log and session metadata (pruned after 7 days) |
 
-Nothing else is written. Prompts, transcripts, command output and secret values are never stored.
+Norma changes a `CLAUDE.md` file only when a rule replaces one of its lines: that one line, in place.
 
-**Privacy.** Norma stores the project rules it selects: the statement, reason, who said it and when, and where it applies. It does not store what you type. To decide whether a rule is a new exception or a replacement, it can read the relevant turns of the current session's transcript (from the turn that raised the decision onward) at that moment, and keeps nothing from them. Turns where you said "don't remember this" or "no file writes" are skipped. Earlier development builds kept salted per-word fingerprints of prompts in session ledgers; this version no longer stores them, and it removes any left over at the next session start or ordinary prompt.
+- Norma stores rules, never prompts, transcripts or command output. To tell an exception from a replacement, it reads the relevant turns of the current transcript at that moment and keeps nothing from them.
+- Every write is checked against the values in your `.env*` files, secret-named environment variables and known token formats. A match is refused before it reaches disk.
+- Norma makes no network requests and no model calls of its own. Its only external program is local `git`, used read-only.
 
-## Network
+## Contributing
 
-None. Norma makes no network requests and no model calls of its own: the Claude session you are already running does the understanding. Its only external program is local `git`, used read-only (`rev-parse`, `ls-files`, `diff`, `merge-base`, `symbolic-ref`). It never fetches, pulls, pushes or commits. The manifest declares an empty `network.hosts` list.
-
-## How it works
-
-Hooks (`SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `PostToolUseFailure`, `InstructionsLoaded` and `Stop`) call the `norma` command in `plugins/norma/bin`. Every hook fails open, so Norma can never block your work by crashing. Design decisions are recorded in [`adrs/`](adrs/README.md).
-
-## Development
+Norma is Python 3.9 with the standard library only. Hooks in `plugins/norma/hooks/` call `plugins/norma/bin/norma`, and every hook fails open. [`AGENTS.md`](AGENTS.md) holds the conventions and [`adrs/`](adrs/README.md) the design decisions.
 
 ```
 PYTHONPATH=plugins/norma python3 -m unittest discover -s tests
+claude plugin validate plugins/norma
 ```
 
 ## License
 
-MIT for the original Norma code; see `LICENSE`. Files from Proxify's challenge starter kit (`check`, `try-plugin`, the work-log setup) keep their original terms.
+MIT; see [`LICENSE`](LICENSE). `check`, `try-plugin` and the work-log setup come from Proxify's challenge starter kit and keep their original terms.

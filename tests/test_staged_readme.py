@@ -1,5 +1,5 @@
 """The README's staged-check instructions, run literally: the shell blocks of
-"Check a commit outside Claude" against a stand-in `claude` that answers `plugin list --json` the way Claude
+"Checking commits" against a stand-in `claude` that answers `plugin list --json` the way Claude
 Code 2.1 does (a project-scope plugin is enabled only from the project root; `readFromFolder` for a plugin
 installed from a local folder)."""
 import os
@@ -41,7 +41,7 @@ print(json.dumps(entries))
 
 def blocks():
     text = README.read_text()
-    section = text[text.index("## Check a commit outside Claude"):text.index("## What gets written where")]
+    section = text[text.index("## Checking commits"):text.index("## Data and privacy")]
     found = re.findall(r"```\n(.*?)```", section, re.S)
     assert len(found) == 2, found
     return found
