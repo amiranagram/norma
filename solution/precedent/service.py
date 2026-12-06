@@ -173,14 +173,14 @@ class Precedent:
 
     def _note_pending(self, record: Dict[str, Any], result: Dict[str, Any]) -> None:
         """A decision is pending: later retries are judged against the turn that raised it (its prompt id)
-        and the user's turns after it. Kept: the prompt id and the scope Claude proposed."""
+        and the user's turns after it. Kept: that prompt's id, nothing else."""
         ledger = self._ledger()
         turns = intent.user_turns(ledger.get("transcript"))
         if not turns:
             return
         pending = ledger.setdefault("pending", {})
         for c in result["candidates"]:
-            pending.setdefault(c["id"], {"since": turns[-1][0], "scope": record["scope"]})
+            pending.setdefault(c["id"], {"since": turns[-1][0]})
         ledger["pending"] = dict(list(pending.items())[-20:])
         self._save_ledger(ledger)
 

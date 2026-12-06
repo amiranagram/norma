@@ -10,7 +10,7 @@ command or for whom, with a word the parent's scope does not already have. A pat
 retry is not that.
 
 Nothing the user wrote is stored, not even as hashes. The session ledger keeps the transcript's path
-and, for a pending decision, the id of the prompt that raised it and the scope Claude proposed. The
+and, for a pending decision, the id of the prompt that raised it. The
 user's turns are read from the transcript (read-only) only when an exception is being recorded; turns
 in which the user asked not to remember anything, or for no file writes, are not evidence.
 """

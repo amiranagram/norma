@@ -157,11 +157,11 @@ class NothingRawIsKept(Fixture):
         self.assertNotIn("turns", ledger)
         self.assertNotIn("salt", ledger)
 
-    def test_a_pending_decision_keeps_a_prompt_id_and_the_proposed_scope_only(self):
+    def test_a_pending_decision_keeps_only_a_prompt_id(self):
         say(self.app, 'Dana says use "result" instead of "data".')
         self.assertEqual(self.rec(REVISED)["result"], "needs_decision")
         ledger = json.loads(next(self.app.paths.sessions.glob("*.json")).read_text())
-        self.assertEqual(ledger["pending"][self.parent], {"since": "p2", "scope": {"paths": ["services/api/**"]}})
+        self.assertEqual(ledger["pending"][self.parent], {"since": "p2"})
 
     def test_held_turns_are_not_evidence(self):
         say(self.app, 'Dana says use "result" instead of "data".')
