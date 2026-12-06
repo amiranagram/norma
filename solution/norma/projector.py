@@ -106,9 +106,9 @@ def render(items: List[Dict[str, Any]], md_present: Optional[set] = None) -> Dic
     Items that live in a CLAUDE.md line (`md_present`) are skipped; if that line went missing
     they fall back to a rule file, so knowledge is never silently lost.
     """
-    from .items import orphaned
+    from .items import orphaned, suspended
     md_present = md_present or set()
-    items = [i for i in items if i["id"] not in md_present and not orphaned(i, items)]
+    items = [i for i in items if i["id"] not in md_present and not orphaned(i, items) and not suspended(i, items)]
     by_id = {i["id"]: i for i in items}
     groups: Dict[str, Dict[str, Any]] = {}
     exceptions: Dict[str, List[Dict[str, Any]]] = {}

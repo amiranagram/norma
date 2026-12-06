@@ -137,7 +137,8 @@ def session_start(app: Norma, data: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         notices.append(f"Norma: {e}. Run `norma repair`.")
         items = []
     app.prune_sessions()
-    active = [i for i in items if i.get("status") == "active"]
+    from .items import active as in_force
+    active = in_force(items)
     summary = f"Norma currently holds {len(active)} active item(s)."
     shown = [n for n in notices + context_notices if n]
     out = _ctx("SessionStart", PROTOCOL + "\n" + summary + ("\n" + "\n".join(shown) if shown else ""))

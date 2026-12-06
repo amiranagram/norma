@@ -656,12 +656,16 @@ class Norma:
             return f"Norma: {e}. Run `norma repair`."
         act = domain.active(items)
         review = [i for i in items if i["status"] == "needs-review"]
-        lines = [f"Norma: {len(act)} active, {len(review)} needs review, {len(items) - len(act) - len(review)} retired "
+        waiting = [i for i in items if i["status"] == "active" and domain.suspended(i, items)]
+        retired = [i for i in items if i["status"] == "retired" or (i["status"] == "active" and domain.orphaned(i, items))]
+        lines = [f"Norma: {len(act)} active, {len(review)} needs review, {len(retired)} retired "
                  f"({self.paths.knowledge.relative_to(self.root)})."]
         for i in act:
             lines.append(f"  {i['id']} [{i['kind']}] {i['statement']}  -> {self.where(i)}")
         for i in review:
             lines.append(f"  {i['id']} NEEDS REVIEW ({i.get('status_reason')}): {i['statement']}")
+        for i in waiting:
+            lines.append(f"  {i['id']} waits for {i['narrows']} (an exception to it, in force again once it is confirmed): {i['statement']}")
         cues = self._ledger().get("cues", [])
         if cues:
             counts: Dict[str, int] = {}

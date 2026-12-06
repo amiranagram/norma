@@ -283,8 +283,23 @@ def orphaned(item: Dict[str, Any], items: List[Dict[str, Any]]) -> bool:
     return parent is not None and parent.get("status") not in ("active", "needs-review")
 
 
+def suspended(item: Dict[str, Any], items: List[Dict[str, Any]]) -> bool:
+    """An exception whose rule needs review: it waits with that rule (kept active, so it resumes when the rule is
+    confirmed) and is not delivered, projected or enforced on its own meanwhile (M7 consistency pass)."""
+    parent_id = item.get("narrows")
+    if not parent_id or not str(parent_id).startswith("k-"):
+        return False
+    parent = find_item(items, parent_id)
+    return parent is not None and parent.get("status") == "needs-review"
+
+
+def in_force(item: Dict[str, Any], items: List[Dict[str, Any]]) -> bool:
+    """The one test of whether an item applies now: active, and not an exception without its rule in force."""
+    return item.get("status") == "active" and not orphaned(item, items) and not suspended(item, items)
+
+
 def active(items: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-    return [i for i in items if i.get("status") == "active" and not orphaned(i, items)]
+    return [i for i in items if in_force(i, items)]
 
 
 def find_item(items: List[Dict[str, Any]], item_id: str) -> Optional[Dict[str, Any]]:

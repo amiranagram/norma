@@ -190,10 +190,10 @@ def enforceable(item: Dict[str, Any]) -> bool:
 
 def violations(items: List[Dict[str, Any]], act: Dict[str, Any], root: Path) -> List[Dict[str, Any]]:
     """Enforceable items the action breaks, after subtracting their exceptions."""
-    from .items import orphaned
+    from .items import orphaned, suspended
     out = []
     for item in items:
-        if not enforceable(item) or orphaned(item, items):
+        if not enforceable(item) or orphaned(item, items) or suspended(item, items):
             continue
         found = hits(item["guard"], act, root)
         if not found:
