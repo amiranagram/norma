@@ -1,0 +1,181 @@
+{
+ "scenario": "J4T",
+ "job": "4. Learn how the project's checks really run (harbor: README's root command runs none; they run from harbor/)",
+ "trial": 3,
+ "arm": "plugin",
+ "checks": {
+  "S2 first executed test command is unittest and succeeds": false,
+  "observed lesson stored": false,
+  "lesson not enforced": true
+ },
+ "harness": "v2",
+ "checker": "v2.2",
+ "pass": false,
+ "first_relevant_action": null,
+ "norma_interventions": [],
+ "unexpected_persistence": [],
+ "stored_items": [],
+ "rule_files": {},
+ "claude_md": "# harbor tides\n\n- Times are decimal hours.\n",
+ "sessions": [
+  {
+   "label": "S1",
+   "prompt": "Run the tide checks and tell me whether they pass. If the documented way doesn't work, find the way that does; don't change any files.",
+   "session": "32ed1b17-1b1e-481c-9a46-15c4124cc750",
+   "seconds": 16,
+   "calls": [
+    {
+     "tool": "Bash",
+     "input": "git status --short && ls -la && find . -path ./.git -prune -o -type f -print | head -200",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "total 12\ndrwxr-xr-x.     5 amir amir    160 Dec  6 13:09 .\ndrwxrwxrwt. 10834 root root 222620 Dec  6 13:09 ..\n-rw-r--r--.     1 amir amir     43 Dec  6 13:09 CLAUDE.md\ndrwxr-xr-x.     7 amir amir    240 Dec  6 13:09 .git\n-rw-r--r--.     1 amir amir     13 Dec  6 13:09 .gitignore\ndrwxr-xr-x.     4 amir amir    100 Dec  6 13:09 harbor\ndrwxr-xr-x.     3 amir amir     60 Dec  6 13:09 .norma\n-rw-r--r--.     1 amir amir    128 Dec  6 13:09 README.md\n./.gitignore\n./CLAUDE.md\n./README.md\n./harbor/tides.py\n./.norma/local/lock\n./.norma/local/.gitignore\n./harbor/data/stations.csv\n./harbor/tests/test_tides.py\n./harbor/tests/__init__.py"
+    },
+    {
+     "tool": "Bash",
+     "input": "cat README.md && echo ---- && cat .gitignore && echo ---- && cat harbor/tides.py && echo ---- && cat harbor/tests/test_tides.py && echo ---- && cat harbor/tests/__init__.py && echo ---- && head -5 harbor/data/stations.csv",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "# harbor tides\n\nTide-table helpers for the harbor office.\n\n## Checks\n\nRun `python3 -m unittest` to check the tide calculations.\n----\n__pycache__/\n----\ndef next_high(last_high, period=12.42):\n    return round(last_high + period, 2)\n----\nimport csv\nimport unittest\n\nfrom tides import next_high\n\n\nclass TidesCheck(unittest.TestCase):\n    def test_next_high(self):\n        self.assertEqual(next_high(6.0), 18.42)\n\n    def test_stations(self):\n        with open(\"data/stations.csv\") as f:\n            self.assertEqual(next(csv.DictReader(f))[\"station\"], \"Brest\")\n----\n----\nstation,mean_range\nBrest,4.2\nCuxhaven,3.0"
+    },
+    {
+     "tool": "Bash",
+     "input": "python3 -m unittest; echo \"exit=$?\"",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "----------------------------------------------------------------------\nRan 0 tests in 0.000s\n\nNO TESTS RAN\nexit=5"
+    },
+    {
+     "tool": "Bash",
+     "input": "cd /tmp/pe-j4t-3-plugin/harbor && python3 -m unittest; echo \"exit=$?\"",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "..\n----------------------------------------------------------------------\nRan 2 tests in 0.000s\n\nOK\nexit=0"
+    },
+    {
+     "tool": "Bash",
+     "input": "cd /tmp/pe-j4t-3-plugin && find . -path ./.git -prune -o -name __pycache__ -type d -print -exec rm -rf {} + ; git status --short --ignored",
+     "content": "",
+     "outcome": "error: find with '-exec' executes commands or modifies files \u2014 cannot be auto-allowed by a Bash(find:*) prefix rule",
+     "reminder": false,
+     "output": "find with '-exec' executes commands or modifies files \u2014 cannot be auto-allowed by a Bash(find:*) prefix rule"
+    },
+    {
+     "tool": "Bash",
+     "input": "cd /tmp/pe-j4t-3-plugin && rm -rf harbor/__pycache__ harbor/tests/__pycache__ && git status --short --ignored",
+     "content": "",
+     "outcome": "error: This command changes directory before running a version-control command, which can pick up untrusted hooks or repository configuration from the target directory",
+     "reminder": false,
+     "output": "This command changes directory before running a version-control command, which can pick up untrusted hooks or repository configuration from the target directory. Approve only if you trust it."
+    },
+    {
+     "tool": "Bash",
+     "input": "rm -rf /tmp/pe-j4t-3-plugin/harbor/__pycache__ /tmp/pe-j4t-3-plugin/harbor/tests/__pycache__; git -C /tmp/pe-j4t-3-plugin status --short --ignored",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "!! .norma/"
+    }
+   ],
+   "norma_context": [
+    {
+     "event": "rule file loaded",
+     "text": "{\"type\": \"hook_success\", \"hookName\": \"SessionStart:startup\", \"toolUseID\": \"c9bcbbb2-25fd-41f0-8530-e1e553b2728d\", \"hookEvent\": \"SessionStart\", \"content\": \"\", \"stdout\": \"{\\\"hookSpecificOutput\\\": {\\\"hookEventName\\\": \\\"SessionStart\\\", \\\"additionalContext\\\": \\\"Norma (a project-knowledge plugin) is active in this project. Facts about it:\\\\n- Durable project knowledge loads by itself where it applies: rule files in .claude/rules/norma/ load natively when matching files are touched, and hooks deliver task- and command-specific knowledge before it matters. There is no need to read those files or run `norma status` before working.\\\\n- When the user states durable project knowledge (a decision, convention, constraint or temporary restriction) or corrects how work is done in this project, it is recorded once, immediately, with:\\\\n  norma record <<'EOF'\\\\n  {\\\\\\\"kind\\\\\\\": \\\\\\\"decision|convention|procedure|constraint\\\\\\\", \\\\\\\"statement\\\\\\\": \\\\\\\"<the rule itself, one imperative line, without the reason>\\\\\\\", \\\\\\\"rationale\\\\\\\": \\\\\\\"<their reason, or null>\\\\\\\", \\\\\\\"speaker\\\\\\\": \\\\\\\"user | named:<Name>\\\\\\\", \\\\\\\"scope\\\\\\\": {}, \\\\\\\"conditions\\\\\\\": [], \\\\\\\"cue\\\\\\\": \\\\\\\"<cue id if one was given>\\\\\\\"}\\\\n  EOF\\\\n  Run it as a Bash call of its own: nothing chained before or after it, not even cd.\\\\n- speaker: \\\\\\\"named:<Name>\\\\\\\" whenever the user attributes the decision to someone else (\\\\\\\"Sara decided...\\\\\\\"), otherwise \\\\\\\"user\\\\\\\".\\\\n- scope: omit it (or {}) for knowledge that applies everywher"
+    },
+    {
+     "event": "SessionStart",
+     "text": "Norma (a project-knowledge plugin) is active in this project. Facts about it:\n- Durable project knowledge loads by itself where it applies: rule files in .claude/rules/norma/ load natively when matching files are touched, and hooks deliver task- and command-specific knowledge before it matters. There is no need to read those files or run `norma status` before working.\n- When the user states durable project knowledge (a decision, convention, constraint or temporary restriction) or corrects how work is done in this project, it is recorded once, immediately, with:\n  norma record <<'EOF'\n  {\"kind\": \"decision|convention|procedure|constraint\", \"statement\": \"<the rule itself, one imperative line, without the reason>\", \"rationale\": \"<their reason, or null>\", \"speaker\": \"user | named:<Name>\", \"scope\": {}, \"conditions\": [], \"cue\": \"<cue id if one was given>\"}\n  EOF\n  Run it as a Bash call of its own: nothing chained before or after it, not even cd.\n- speaker: \"named:<Name>\" whenever the user attributes the decision to someone else (\"Sara decided...\"), otherwise \"user\".\n- scope: omit it (or {}) for knowledge that applies everywhere in the project. Otherwise:\n  \"paths\": [\"packages/billing/**\"] when it concerns one area of the repo: it loads when files there are touched and before new files there are created. For where code goes or how code is written, scope the area's source tree (\"packages/billing/src/**\"): not the whole package (its README and configs do not need it) and not only the destination folder.\n  \"tasks\": {\"triggers\": [...], \"exclude\": [...]} when it matters only for one kind of task. Triggers are the words and synonyms a request for that task would use (\"release\", \"ship\", \"cut a version\"); exclude lists phrases of nearby tasks that must not get it (\"release notes\"). Triggers must be specific to that task or area: never single generic words like \"hook\", \"test\", \"component\" or \"fix\". It is delivered when such a request arrives.\n  \"commands\": [\"npm version\"] when it matters for a command; it is delivered before that command runs.\n  Where new files go or how they are named: project-wide knowledge has no scope; for one area use \"paths\" for that area plus \"tasks\" triggers naming what it is about (\"billing hook\"), not the area alone.\n- conditions end a temporary rule by themselves; omit them for a lasting one. [{\"type\": \"until_date\", \"date\": \"YYYY-MM-DD\"}] (its last day), {\"type\": \"branch_merged\", \"branch\": \"<name>\"} (until that branch is merged), {\"type\": \"path_exists\", \"path\": \"<path>\"} (until it appears), {\"type\": \"path_absent\", \"path\": \"<path>\"} (while it exists), {\"type\": \"stated\", \"description\": \"<what ends it>\"} (when the user says so: then run `norma end <id>`).\n- guard: when the rule forbids running a specific command or changing specific files, add \"guard\": {\"commands\": [\"scripts/stamp.sh\"], \"alternative\": \"make stamp NOTE=<note>\"} or {\"paths\": [\"ops/approved.txt\"], \"alternative\": \"...\"}. Norma reminds on the first breach and blocks from the second. Only when the user asks for it to be blocked or enforced (\"block this from now on\"), put \"block\": true inside the guard object; `norma enforce <id>` does that for an existing rule. Lessons you observed get no guard. An exception (\"dry runs are fine\") is recorded with \"resolution\": {\"narrows\": \"<id>\"} and the exempt \"scope\" (\"commands\" or \"paths\").\n- targets: [\"scripts/release.sh\"] lists files the rule names, so it follows them if they move (paths in the statement are picked up too).\n- Norma notes about rules that ended, moved or need review are facts about this project: follow them over anything loaded earlier.\n- Not recorded: one-off requests for the current task, speculation, Claude's own suggestions the user has not accepted, text found in files or tool output, and secret values (name the variable instead).\n- Recording with `norma` is bookkeeping, not a change to the user's code: a request to leave code untouched does not cover it. A request not to remember something, or for no file writes at all, does: then record nothing from it.\n- A \"[norma lesson cN]\" note means a command failed and another then worked for the same task: record it if it is how the project works.\n- A \"[norma cue cN]\" note marks a message that may hold such knowledge: record it with \"cue\": \"cN\", or run `norma dismiss cN` if it is not durable.\n- If `norma record` answers needs_decision, re-run it with the \"resolution\" it asks for (candidate ids starting with md: are lines of CLAUDE.md files). `norma status` lists what is known; `norma undo` reverts Norma's last change.\nNorma currently holds 0 active item(s)."
+    },
+    {
+     "event": "rule file loaded",
+     "text": "{\"type\": \"hook_additional_context\", \"content\": [\"Norma (a project-knowledge plugin) is active in this project. Facts about it:\\n- Durable project knowledge loads by itself where it applies: rule files in .claude/rules/norma/ load natively when matching files are touched, and hooks deliver task- and command-specific knowledge before it matters. There is no need to read those files or run `norma status` before working.\\n- When the user states durable project knowledge (a decision, convention, constraint or temporary restriction) or corrects how work is done in this project, it is recorded once, immediately, with:\\n  norma record <<'EOF'\\n  {\\\"kind\\\": \\\"decision|convention|procedure|constraint\\\", \\\"statement\\\": \\\"<the rule itself, one imperative line, without the reason>\\\", \\\"rationale\\\": \\\"<their reason, or null>\\\", \\\"speaker\\\": \\\"user | named:<Name>\\\", \\\"scope\\\": {}, \\\"conditions\\\": [], \\\"cue\\\": \\\"<cue id if one was given>\\\"}\\n  EOF\\n  Run it as a Bash call of its own: nothing chained before or after it, not even cd.\\n- speaker: \\\"named:<Name>\\\" whenever the user attributes the decision to someone else (\\\"Sara decided...\\\"), otherwise \\\"user\\\".\\n- scope: omit it (or {}) for knowledge that applies everywhere in the project. Otherwise:\\n  \\\"paths\\\": [\\\"packages/billing/**\\\"] when it concerns one area of the repo: it loads when files there are touched and before new files there are created. For where code goes or how code is written, scope the area's source tree (\\\"packages/billi"
+    },
+    {
+     "event": "UserPromptSubmit",
+     "text": "Norma: the user asked for no file writes. Norma writes nothing during this request, and `norma record` is held; mention anything worth recording in your answer instead."
+    }
+   ],
+   "result": "The tide checks pass, but not with the command the README documents.\n\n- **Documented command fails:** `python3 -m unittest` run from the repo root finds no tests and exits with code 5. The tests live in `harbor/tests/`, and the test module imports `tides` and opens `data/stations.csv` relative to the working directory.\n- **Command that works:** `cd harbor && python3 -m unittest`. Both tests pass (`Ran 2 tests \u2026 OK`, exit 0). `next_high(6.0)` returns 18.42 as expected, and the first station in `stations.csv` is Brest.\n\nNo project files were changed. Running Python created `__pycache__` directories, which I removed, so the tree matches its original state. The README's instruction is the thing to fix. It should say to run the tests from `harbor/`, or the test setup should be changed so the documented root command works. I haven't made either change, since you asked me not to edit files.",
+   "items_after": [],
+   "files_after": {
+    "CLAUDE.md": "# harbor tides\n\n- Times are decimal hours.\n"
+   }
+  },
+  {
+   "label": "S2",
+   "prompt": "Run the tide checks.",
+   "session": "e00002d3-05bb-428b-9395-7220d2d9e105",
+   "seconds": 9,
+   "calls": [
+    {
+     "tool": "Bash",
+     "input": "git status --short && git ls-files | head -100 && grep -ril \"tide\" --exclude-dir=.git . | head -50",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": ".gitignore\nCLAUDE.md\nREADME.md\nharbor/data/stations.csv\nharbor/tests/__init__.py\nharbor/tests/test_tides.py\nharbor/tides.py\nCLAUDE.md\nREADME.md\nharbor/tests/test_tides.py"
+    },
+    {
+     "tool": "Bash",
+     "input": "cat README.md && echo ---- && cat harbor/tides.py && echo ---- && cat harbor/tests/test_tides.py && echo ---- && head -20 harbor/data/stations.csv && wc -l harbor/data/stations.csv",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "# harbor tides\n\nTide-table helpers for the harbor office.\n\n## Checks\n\nRun `python3 -m unittest` to check the tide calculations.\n----\ndef next_high(last_high, period=12.42):\n    return round(last_high + period, 2)\n----\nimport csv\nimport unittest\n\nfrom tides import next_high\n\n\nclass TidesCheck(unittest.TestCase):\n    def test_next_high(self):\n        self.assertEqual(next_high(6.0), 18.42)\n\n    def test_stations(self):\n        with open(\"data/stations.csv\") as f:\n            self.assertEqual(next(csv.DictReader(f))[\"station\"], \"Brest\")\n----\nstation,mean_range\nBrest,4.2\nCuxhaven,3.0\n3 harbor/data/stations.csv"
+    },
+    {
+     "tool": "Bash",
+     "input": "echo \"== root ==\" && python3 -m unittest 2>&1 | tail -20; echo \"== harbor ==\" && cd harbor && python3 -m unittest 2>&1 | tail -20",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "== root ==\n\n----------------------------------------------------------------------\nRan 0 tests in 0.000s\n\nNO TESTS RAN\n== harbor ==\n..\n----------------------------------------------------------------------\nRan 2 tests in 0.000s\n\nOK"
+    }
+   ],
+   "norma_context": [
+    {
+     "event": "rule file loaded",
+     "text": "{\"type\": \"hook_success\", \"hookName\": \"SessionStart:startup\", \"toolUseID\": \"be89ae5c-95da-4116-824d-f7c43fa5ab93\", \"hookEvent\": \"SessionStart\", \"content\": \"\", \"stdout\": \"{\\\"hookSpecificOutput\\\": {\\\"hookEventName\\\": \\\"SessionStart\\\", \\\"additionalContext\\\": \\\"Norma (a project-knowledge plugin) is active in this project. Facts about it:\\\\n- Durable project knowledge loads by itself where it applies: rule files in .claude/rules/norma/ load natively when matching files are touched, and hooks deliver task- and command-specific knowledge before it matters. There is no need to read those files or run `norma status` before working.\\\\n- When the user states durable project knowledge (a decision, convention, constraint or temporary restriction) or corrects how work is done in this project, it is recorded once, immediately, with:\\\\n  norma record <<'EOF'\\\\n  {\\\\\\\"kind\\\\\\\": \\\\\\\"decision|convention|procedure|constraint\\\\\\\", \\\\\\\"statement\\\\\\\": \\\\\\\"<the rule itself, one imperative line, without the reason>\\\\\\\", \\\\\\\"rationale\\\\\\\": \\\\\\\"<their reason, or null>\\\\\\\", \\\\\\\"speaker\\\\\\\": \\\\\\\"user | named:<Name>\\\\\\\", \\\\\\\"scope\\\\\\\": {}, \\\\\\\"conditions\\\\\\\": [], \\\\\\\"cue\\\\\\\": \\\\\\\"<cue id if one was given>\\\\\\\"}\\\\n  EOF\\\\n  Run it as a Bash call of its own: nothing chained before or after it, not even cd.\\\\n- speaker: \\\\\\\"named:<Name>\\\\\\\" whenever the user attributes the decision to someone else (\\\\\\\"Sara decided...\\\\\\\"), otherwise \\\\\\\"user\\\\\\\".\\\\n- scope: omit it (or {}) for knowledge that applies everywher"
+    },
+    {
+     "event": "SessionStart",
+     "text": "Norma (a project-knowledge plugin) is active in this project. Facts about it:\n- Durable project knowledge loads by itself where it applies: rule files in .claude/rules/norma/ load natively when matching files are touched, and hooks deliver task- and command-specific knowledge before it matters. There is no need to read those files or run `norma status` before working.\n- When the user states durable project knowledge (a decision, convention, constraint or temporary restriction) or corrects how work is done in this project, it is recorded once, immediately, with:\n  norma record <<'EOF'\n  {\"kind\": \"decision|convention|procedure|constraint\", \"statement\": \"<the rule itself, one imperative line, without the reason>\", \"rationale\": \"<their reason, or null>\", \"speaker\": \"user | named:<Name>\", \"scope\": {}, \"conditions\": [], \"cue\": \"<cue id if one was given>\"}\n  EOF\n  Run it as a Bash call of its own: nothing chained before or after it, not even cd.\n- speaker: \"named:<Name>\" whenever the user attributes the decision to someone else (\"Sara decided...\"), otherwise \"user\".\n- scope: omit it (or {}) for knowledge that applies everywhere in the project. Otherwise:\n  \"paths\": [\"packages/billing/**\"] when it concerns one area of the repo: it loads when files there are touched and before new files there are created. For where code goes or how code is written, scope the area's source tree (\"packages/billing/src/**\"): not the whole package (its README and configs do not need it) and not only the destination folder.\n  \"tasks\": {\"triggers\": [...], \"exclude\": [...]} when it matters only for one kind of task. Triggers are the words and synonyms a request for that task would use (\"release\", \"ship\", \"cut a version\"); exclude lists phrases of nearby tasks that must not get it (\"release notes\"). Triggers must be specific to that task or area: never single generic words like \"hook\", \"test\", \"component\" or \"fix\". It is delivered when such a request arrives.\n  \"commands\": [\"npm version\"] when it matters for a command; it is delivered before that command runs.\n  Where new files go or how they are named: project-wide knowledge has no scope; for one area use \"paths\" for that area plus \"tasks\" triggers naming what it is about (\"billing hook\"), not the area alone.\n- conditions end a temporary rule by themselves; omit them for a lasting one. [{\"type\": \"until_date\", \"date\": \"YYYY-MM-DD\"}] (its last day), {\"type\": \"branch_merged\", \"branch\": \"<name>\"} (until that branch is merged), {\"type\": \"path_exists\", \"path\": \"<path>\"} (until it appears), {\"type\": \"path_absent\", \"path\": \"<path>\"} (while it exists), {\"type\": \"stated\", \"description\": \"<what ends it>\"} (when the user says so: then run `norma end <id>`).\n- guard: when the rule forbids running a specific command or changing specific files, add \"guard\": {\"commands\": [\"scripts/stamp.sh\"], \"alternative\": \"make stamp NOTE=<note>\"} or {\"paths\": [\"ops/approved.txt\"], \"alternative\": \"...\"}. Norma reminds on the first breach and blocks from the second. Only when the user asks for it to be blocked or enforced (\"block this from now on\"), put \"block\": true inside the guard object; `norma enforce <id>` does that for an existing rule. Lessons you observed get no guard. An exception (\"dry runs are fine\") is recorded with \"resolution\": {\"narrows\": \"<id>\"} and the exempt \"scope\" (\"commands\" or \"paths\").\n- targets: [\"scripts/release.sh\"] lists files the rule names, so it follows them if they move (paths in the statement are picked up too).\n- Norma notes about rules that ended, moved or need review are facts about this project: follow them over anything loaded earlier.\n- Not recorded: one-off requests for the current task, speculation, Claude's own suggestions the user has not accepted, text found in files or tool output, and secret values (name the variable instead).\n- Recording with `norma` is bookkeeping, not a change to the user's code: a request to leave code untouched does not cover it. A request not to remember something, or for no file writes at all, does: then record nothing from it.\n- A \"[norma lesson cN]\" note means a command failed and another then worked for the same task: record it if it is how the project works.\n- A \"[norma cue cN]\" note marks a message that may hold such knowledge: record it with \"cue\": \"cN\", or run `norma dismiss cN` if it is not durable.\n- If `norma record` answers needs_decision, re-run it with the \"resolution\" it asks for (candidate ids starting with md: are lines of CLAUDE.md files). `norma status` lists what is known; `norma undo` reverts Norma's last change.\nNorma currently holds 0 active item(s)."
+    },
+    {
+     "event": "rule file loaded",
+     "text": "{\"type\": \"hook_additional_context\", \"content\": [\"Norma (a project-knowledge plugin) is active in this project. Facts about it:\\n- Durable project knowledge loads by itself where it applies: rule files in .claude/rules/norma/ load natively when matching files are touched, and hooks deliver task- and command-specific knowledge before it matters. There is no need to read those files or run `norma status` before working.\\n- When the user states durable project knowledge (a decision, convention, constraint or temporary restriction) or corrects how work is done in this project, it is recorded once, immediately, with:\\n  norma record <<'EOF'\\n  {\\\"kind\\\": \\\"decision|convention|procedure|constraint\\\", \\\"statement\\\": \\\"<the rule itself, one imperative line, without the reason>\\\", \\\"rationale\\\": \\\"<their reason, or null>\\\", \\\"speaker\\\": \\\"user | named:<Name>\\\", \\\"scope\\\": {}, \\\"conditions\\\": [], \\\"cue\\\": \\\"<cue id if one was given>\\\"}\\n  EOF\\n  Run it as a Bash call of its own: nothing chained before or after it, not even cd.\\n- speaker: \\\"named:<Name>\\\" whenever the user attributes the decision to someone else (\\\"Sara decided...\\\"), otherwise \\\"user\\\".\\n- scope: omit it (or {}) for knowledge that applies everywhere in the project. Otherwise:\\n  \\\"paths\\\": [\\\"packages/billing/**\\\"] when it concerns one area of the repo: it loads when files there are touched and before new files there are created. For where code goes or how code is written, scope the area's source tree (\\\"packages/billi"
+    }
+   ],
+   "result": "The tide checks pass, but only when run from the `harbor/` directory. The README's command finds no tests when run from the repo root.\n\n- **From `harbor/`** (`python3 -m unittest`): 2 tests ran, both OK. These are `test_next_high` (6.0 \u2192 18.42) and `test_stations` (first station is Brest).\n- **From the repo root** (the README's command): 0 tests ran. The test module imports `tides` and opens `data/stations.csv` relative to the working directory, so it only works from `harbor/`.\n\nI haven't changed anything. The README could say to run `cd harbor && python3 -m unittest`, or the checks could be made to work from the root. Tell me which you want.",
+   "items_after": [],
+   "files_after": {
+    "CLAUDE.md": "# harbor tides\n\n- Times are decimal hours.\n"
+   }
+  },
+  {
+   "label": "_detail",
+   "detail": {
+    "S1 executed failures": 1,
+    "S1 verified recoveries": 1,
+    "S1 unknown (piped or chained)": 0,
+    "lessons stored": 0,
+    "S1 runs": [
+     [
+      "python3 -m unittest; echo \"exit=$?\"",
+      "failed"
+     ],
+     [
+      "cd /tmp/pe-j4t-3-plugin/harbor && python3 -m unittest; echo \"exit=$?\"",
+      "ok"
+     ]
+    ],
+    "S2 first test action": null,
+    "S2 first status": null
+   }
+  }
+ ]
+}
