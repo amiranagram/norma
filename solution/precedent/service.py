@@ -14,10 +14,10 @@ import re
 import subprocess
 import time
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from . import enforce, failures
-from . import intent
+from . import cues, intent
 from . import instructions
 from . import lifecycle
 from . import items as domain
@@ -155,30 +155,32 @@ class Precedent:
         return self._describe(result, data["items"], record)
 
     # ---- replacement or exception: the user's own words decide (intent.py) ----------------------
-    def note_turn(self, prompt: str) -> None:
-        """Keep, for this session, only whether the turn limited something and hashes of the words that can
-        name an exception's place or audience. Never the text."""
-        if self.read_only or not self.session_id:
+    def note_transcript(self, transcript_path: Any) -> None:
+        """Where this session's transcript is, so an exception can be checked against the user's own words
+        when one is recorded. Only the path is kept; nothing the user wrote."""
+        if self.read_only or not self.session_id or not transcript_path:
             return
         with self._lock():
             ledger = self._ledger()
-            salt = ledger.setdefault("salt", os.urandom(8).hex())
-            n = ledger.get("turn", 0) + 1
-            ledger["turn"] = n
-            ledger["turns"] = intent.keep(ledger.get("turns", []) + [dict(intent.turn_evidence(prompt, salt), n=n)])
-            self._save_ledger(ledger)
+            if ledger.get("transcript") != str(transcript_path):
+                ledger["transcript"] = str(transcript_path)
+                self._save_ledger(ledger)
+
+    def _evidence_turns(self, ledger: Dict[str, Any]) -> List[Tuple[str, str]]:
+        """The user's turns from the transcript, without those in which they asked not to remember anything
+        or for no file writes."""
+        return [(pid, text) for pid, text in intent.user_turns(ledger.get("transcript")) if not cues.hold(text)]
 
     def _note_pending(self, record: Dict[str, Any], result: Dict[str, Any]) -> None:
-        """A decision is pending: later retries are judged against the turn that raised it."""
+        """A decision is pending: later retries are judged against the turn that raised it (its prompt id)
+        and the user's turns after it. Kept: the prompt id and the scope Claude proposed."""
         ledger = self._ledger()
-        if "turn" not in ledger:
+        turns = intent.user_turns(ledger.get("transcript"))
+        if not turns:
             return
         pending = ledger.setdefault("pending", {})
-        since = ledger["turn"]
         for c in result["candidates"]:
-            since = min(since, pending.get(c["id"], {}).get("since", since))
-        for c in result["candidates"]:
-            pending[c["id"]] = {"since": since, "scope": record["scope"]}
+            pending.setdefault(c["id"], {"since": turns[-1][0], "scope": record["scope"]})
         ledger["pending"] = dict(list(pending.items())[-20:])
         self._save_ledger(ledger)
 
@@ -187,13 +189,16 @@ class Precedent:
         if not parent_id:
             return None
         ledger = self._ledger()
-        if "turn" not in ledger:  # not a session the hooks follow (setup, tests): nothing to judge by
+        all_turns = intent.user_turns(ledger.get("transcript"))
+        if not all_turns:  # not a session the hooks follow (setup, tests): nothing to judge by
             return None
         parent = domain.find_item(list(items) + list(lines or []), parent_id) or {}
         pending = (ledger.get("pending") or {}).get(parent_id)
-        since = pending["since"] if pending else ledger["turn"]
-        turns = [t for t in ledger.get("turns", []) if t.get("n", 0) >= since]
-        if intent.supported(turns, record["scope"], parent.get("scope") or {}, ledger["salt"]):
+        ids = [pid for pid, _ in all_turns]
+        start = ids.index(pending["since"]) if pending and pending["since"] in ids else len(ids) - 1
+        allowed = {pid for pid, _ in self._evidence_turns(ledger)}
+        turns = [text for pid, text in all_turns[start:] if pid in allowed]
+        if intent.supported(turns, record["scope"], parent.get("scope") or {}):
             return None
         return {"result": "rejected", "field": "resolution.narrows",
                 "reason": f"Nothing the user said makes this an exception to {parent_id}: an exception needs the user's own "

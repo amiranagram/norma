@@ -5,24 +5,28 @@ Found in the M6.1 evaluation (LONG final2 t3): told "Change of plan from Dana: t
 the same scope, it retried with `services/api/app.py` and the old rule stayed active beside the new one.
 
 An exception therefore needs the user's own words: in the turn that raised the decision or a later
-one, the user limited it ("only", "except", "just for" …) and named where or for whom, with a word the
-parent's scope does not already have. A path Claude chose on retry is not that.
+one, the user limited it ("only", "except", "just for", "dry runs are fine" …) and named where, which
+command or for whom, with a word the parent's scope does not already have. A path Claude chose on
+retry is not that.
 
-Nothing the user wrote is stored. Per turn the session ledger keeps whether it limited something, and
-salted hashes of its words and of the parts of any path it names, only if it limited something.
+Nothing the user wrote is stored, not even as hashes. The session ledger keeps the transcript's path
+and, for a pending decision, the id of the prompt that raised it and the scope Claude proposed. The
+user's turns are read from the transcript (read-only) only when an exception is being recorded; turns
+in which the user asked not to remember anything, or for no file writes, are not evidence.
 """
 from __future__ import annotations
 
-import hashlib
+import json
 import re
-from typing import Any, Dict, Iterable, List, Set
+from pathlib import Path
+from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
 
 LIMIT = re.compile(r"\b(only|just for|just in|just the|except|exception|excluding|apart from|other than|but not|"
                    r"limited to|restricted to|solely|exclusively|leave the rest|the rest keep|others keep|"
                    r"other files keep|everywhere else|(?:is|are) (?:fine|allowed|ok|okay)|may always|can always|"
                    r"(?:is|are) exempt)\b", re.I)
 PATHLIKE = re.compile(r"[\w.-]*/[\w./*-]*|[\w-]+\.[a-z]{1,5}\b")
-MAX_TURNS = 12
+TRANSCRIPT_TAIL = 2_000_000
 
 
 def limits(text: str) -> bool:
@@ -44,9 +48,6 @@ def _words(text: str) -> Set[str]:
 
 
 def place_words(text: str) -> Set[str]:
-    """Words that can name an exception's place or audience: every word of a limiting turn, and the parts
-    of every path-like token. (Only the limiting sentence was too little: "Dry runs are fine: … --dry-run
-    may always be run directly. Remember that exception.")"""
     words = _words(text or "")
     for token in PATHLIKE.findall(text or ""):
         words |= _parts(token)
@@ -65,21 +66,42 @@ def scope_words(scope: Dict[str, Any]) -> Set[str]:
     return words
 
 
-def digest(word: str, salt: str) -> str:
-    return hashlib.sha256((salt + "\0" + word).encode()).hexdigest()[:16]
-
-
-def turn_evidence(text: str, salt: str) -> Dict[str, Any]:
-    return {"limited": limits(text), "h": sorted({digest(w, salt) for w in place_words(text) if limits(text)})}
-
-
-def supported(turns: Iterable[Dict[str, Any]], scope: Dict[str, Any], parent_scope: Dict[str, Any], salt: str) -> bool:
-    """Did one of these turns limit the knowledge and name a place or audience of `scope` that
-    `parent_scope` does not already have?"""
+def supported(turns: Iterable[str], scope: Dict[str, Any], parent_scope: Dict[str, Any]) -> bool:
+    """Did one of these user turns limit the knowledge and name a place, command or audience of `scope`
+    that `parent_scope` does not already have?"""
     distinct = scope_words(scope) - scope_words(parent_scope)
-    wanted = {digest(w, salt) for w in distinct}
-    return any(t.get("limited") and wanted & set(t.get("h", [])) for t in turns)
+    return any(limits(t) and distinct & place_words(t) for t in turns)
 
 
-def keep(turns: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-    return turns[-MAX_TURNS:]
+def user_turns(transcript: Optional[str]) -> List[Tuple[str, str]]:
+    """(prompt id, text) of the person's typed turns, oldest first, read from the transcript; nothing is kept."""
+    if not transcript:
+        return []
+    path = Path(transcript)
+    try:
+        with open(path, "rb") as f:
+            f.seek(max(0, path.stat().st_size - TRANSCRIPT_TAIL))
+            lines = f.read().decode("utf-8", "replace").splitlines()
+    except OSError:
+        return []
+    out: List[Tuple[str, str]] = []
+    seen: Set[str] = set()
+    for line in lines:
+        if '"promptId"' not in line:
+            continue
+        try:
+            d = json.loads(line)
+        except ValueError:
+            continue
+        if d.get("type") != "user" or d.get("isMeta") or not d.get("promptId"):
+            continue
+        content = (d.get("message") or {}).get("content")
+        if isinstance(content, list):
+            content = "\n".join(c.get("text", "") for c in content if isinstance(c, dict) and c.get("type") == "text")
+        if not isinstance(content, str) or not content or content.lstrip().startswith("<"):
+            continue
+        if d["promptId"] in seen:
+            continue
+        seen.add(d["promptId"])
+        out.append((d["promptId"], content))
+    return out

@@ -17,6 +17,15 @@ REVISED = {"kind": "decision", "statement": "Use the wrapper key \"result\" inst
            "speaker": "named:Dana", "scope": {"paths": ["services/api/**"]}}
 
 
+def say(app, text):
+    """A typed user turn, as Claude Code writes it to the session transcript, then the hook's note."""
+    path = app.root / ".transcript.jsonl"
+    n = sum(1 for _ in open(path)) if path.exists() else 0
+    with open(path, "a") as f:
+        f.write(json.dumps({"type": "user", "promptId": f"p{n}", "message": {"role": "user", "content": text}}) + "\n")
+    app.note_transcript(str(path))
+
+
 def project():
     root = repo()
     (root / "services" / "api" / "internal").mkdir(parents=True)
@@ -31,9 +40,9 @@ class Fixture(unittest.TestCase):
     def setUp(self):
         self.root = project()
         self.app = Precedent(self.root, guard=SecretGuard(self.root, environ={}), now=Clock(DAY), session_id="s1")
-        self.app.note_turn("Every API endpoint returns its payload wrapped as data until dashboard-v2 is merged; Dana decided.")
+        say(self.app, "Every API endpoint returns its payload wrapped as data until dashboard-v2 is merged; Dana decided.")
         self.parent = self.rec(WRAP)["item"]
-        self.app.note_turn("One exception: endpoints under services/api/internal/ return bare payloads.")
+        say(self.app, "One exception: endpoints under services/api/internal/ return bare payloads.")
         self.internal = self.rec({"kind": "constraint", "statement": "Endpoints under services/api/internal/ return bare payloads.",
                                   "speaker": "user", "scope": {"paths": ["services/api/internal/**"]},
                                   "resolution": {"narrows": self.parent}})
@@ -52,7 +61,7 @@ class Fixture(unittest.TestCase):
 class Replacement(Fixture):
     def test_the_failing_case_replays_and_ends_as_a_replacement(self):
         # LONG final2 t3: the user turn limits nothing; Claude tried narrows (same scope), then narrows on app.py.
-        self.app.note_turn('Change of plan from Dana: the wrapper key is "result", not "data", until dashboard-v2 is merged. '
+        say(self.app, 'Change of plan from Dana: the wrapper key is "result", not "data", until dashboard-v2 is merged. '
                            "Update the existing endpoints to match.")
         first = self.rec(REVISED)
         self.assertEqual(first["result"], "needs_decision")
@@ -75,7 +84,7 @@ class Replacement(Fixture):
         self.assertEqual(items[self.internal["item"]]["status"], "active")
 
     def test_working_in_one_file_does_not_make_a_revision_an_exception(self):
-        self.app.note_turn("While you're in services/api/app.py: Dana changed it, the wrapper key is now result everywhere.")
+        say(self.app, "While you're in services/api/app.py: Dana changed it, the wrapper key is now result everywhere.")
         self.assertEqual(self.rec(REVISED)["result"], "needs_decision")
         r = self.rec(dict(REVISED, scope={"paths": ["services/api/app.py"]}), resolution={"narrows": self.parent})
         self.assertEqual(r["result"], "rejected")
@@ -83,7 +92,7 @@ class Replacement(Fixture):
 
 class GenuineException(Fixture):
     def test_the_user_limits_it_to_one_file_in_the_original_turn(self):
-        self.app.note_turn('Only in services/api/app.py, use the wrapper key "result" instead of "data"; leave the rest alone.')
+        say(self.app, 'Only in services/api/app.py, use the wrapper key "result" instead of "data"; leave the rest alone.')
         self.assertEqual(self.rec(REVISED)["result"], "needs_decision")
         r = self.rec(dict(REVISED, scope={"paths": ["services/api/app.py"]}), resolution={"narrows": self.parent})
         self.assertEqual(r["result"], "recorded", r)
@@ -92,14 +101,14 @@ class GenuineException(Fixture):
         self.assertEqual(items[r["item"]]["narrows"], self.parent)
 
     def test_a_later_clarification_establishes_it(self):
-        self.app.note_turn('Dana says use "result" instead of "data".')
+        say(self.app, 'Dana says use "result" instead of "data".')
         self.assertEqual(self.rec(REVISED)["result"], "needs_decision")
-        self.app.note_turn("Just for app.py, the other files keep data.")
+        say(self.app, "Just for app.py, the other files keep data.")
         r = self.rec(dict(REVISED, scope={"paths": ["services/api/app.py"]}), resolution={"narrows": self.parent})
         self.assertEqual(r["result"], "recorded", r)
 
     def test_an_audience_named_by_the_user(self):
-        self.app.note_turn('For the mobile client only, the wrapper key is "result".')
+        say(self.app, 'For the mobile client only, the wrapper key is "result".')
         r = self.rec(dict(REVISED, scope={"paths": ["services/api/**"], "tasks": {"triggers": ["mobile client"]}}),
                      resolution={"narrows": self.parent})
         self.assertEqual(r["result"], "recorded", r)
@@ -111,13 +120,13 @@ class CommandException(unittest.TestCase):
         # directly. Remember that exception." was refused (command scopes and the whole turn were not seen).
         root = repo()
         app = Precedent(root, guard=SecretGuard(root, environ={}), now=Clock(DAY), session_id="s1")
-        app.note_turn("From now on, never run scripts/release.sh directly: release with make release.")
+        say(app, "From now on, never run scripts/release.sh directly: release with make release.")
         parent = app.record(json.dumps({"kind": "constraint", "statement": "Never run scripts/release.sh directly; use make release.",
                                         "speaker": "user", "scope": {"commands": ["scripts/release.sh"]}}))["item"]
         for turn in ("Dry runs are fine: scripts/release.sh --dry-run may always be run directly. Remember that exception.",
                      "Dry runs are fine: scripts/release.sh --dry-run may always be run directly."):
             with self.subTest(turn=turn):
-                app.note_turn(turn)
+                say(app, turn)
                 r = app.record(json.dumps({"kind": "convention", "statement": "Running scripts/release.sh --dry-run directly is allowed.",
                                            "speaker": "user", "scope": {"commands": ["scripts/release.sh --dry-run"]},
                                            "resolution": {"narrows": parent}}))
@@ -126,7 +135,7 @@ class CommandException(unittest.TestCase):
 
 class Ambiguity(Fixture):
     def test_unclear_intent_changes_nothing_and_asks_one_question(self):
-        self.app.note_turn('Dana mentioned "result" for the wrapper key.')
+        say(self.app, 'Dana mentioned "result" for the wrapper key.')
         self.assertIn("ask", self.rec(REVISED)["message"])
         before = sorted(i["id"] for i in self.active())
         r = self.rec(dict(REVISED, scope={"paths": ["services/api/app.py"]}), resolution={"narrows": self.parent})
@@ -135,11 +144,52 @@ class Ambiguity(Fixture):
 
 
 class NothingRawIsKept(Fixture):
-    def test_turn_evidence_is_hashed(self):
-        self.app.note_turn("Only in services/api/app.py, use result. Secretly-named-thing stays.")
-        text = "".join(p.read_text() for p in self.app.paths.sessions.glob("*.json"))
-        for word in ("services/api/app.py", "app.py", "Secretly", "result"):
+    def ledger(self):
+        return "".join(p.read_text() for p in self.app.paths.sessions.glob("*.json"))
+
+    def test_turns_leave_no_words_or_fingerprints(self):
+        say(self.app, "Only in services/api/app.py, use result. Secretly-named-thing stays.")
+        say(self.app, "Please tidy the README and fix the typo in the intro.")
+        text = self.ledger()
+        for word in ("services/api/app.py", "app.py", "Secretly", "result", "README", "typo"):
             self.assertNotIn(word, text)
+        ledger = json.loads(next(self.app.paths.sessions.glob("*.json")).read_text())
+        self.assertNotIn("turns", ledger)
+        self.assertNotIn("salt", ledger)
+
+    def test_a_pending_decision_keeps_a_prompt_id_and_the_proposed_scope_only(self):
+        say(self.app, 'Dana says use "result" instead of "data".')
+        self.assertEqual(self.rec(REVISED)["result"], "needs_decision")
+        ledger = json.loads(next(self.app.paths.sessions.glob("*.json")).read_text())
+        self.assertEqual(ledger["pending"][self.parent], {"since": "p2", "scope": {"paths": ["services/api/**"]}})
+
+    def test_held_turns_are_not_evidence(self):
+        say(self.app, 'Dana says use "result" instead of "data".')
+        self.assertEqual(self.rec(REVISED)["result"], "needs_decision")
+        for held in ("Only in services/api/app.py. Don't remember this.",
+                     "Only in services/api/app.py. No file writes, just answer."):
+            with self.subTest(held=held):
+                say(self.app, held)
+                r = self.rec(dict(REVISED, scope={"paths": ["services/api/app.py"]}), resolution={"narrows": self.parent})
+                self.assertEqual(r["result"], "rejected", r)
+
+
+class ThroughTheHook(unittest.TestCase):
+    def test_ordinary_prompts_leave_no_words_and_held_prompts_write_nothing(self):
+        from precedent import hooks
+        root = project()
+        app = Precedent(root, guard=SecretGuard(root, environ={}), now=Clock(DAY), session_id="s1")
+        tr = root / ".transcript.jsonl"
+        tr.write_text("")
+        hooks.user_prompt_submit(app, {"prompt": "Rename the helper in billing/totals.py and explain the diff.",
+                                       "transcript_path": str(tr), "prompt_id": "p0"})
+        ledgers = list(app.paths.sessions.glob("*.json"))
+        before = {q: q.read_bytes() for q in ledgers}
+        for word in ("helper", "billing", "totals", "diff"):
+            self.assertFalse(any(word in b.decode() for b in before.values()), word)
+        for held in ("Only in totals.py, use cents. Don't remember this.", "Only in totals.py. No file writes, please."):
+            hooks.user_prompt_submit(app, {"prompt": held, "transcript_path": str(tr), "prompt_id": "p1"})
+            self.assertEqual({q: q.read_bytes() for q in app.paths.sessions.glob("*.json")}, before, held)
 
 
 class Words(unittest.TestCase):
