@@ -905,14 +905,31 @@ class Norma:
                 return dict(lesson, cue=cue_id)
         return None
 
+    def _steps(self, command: str) -> List[Dict[str, Any]]:
+        """Signatures of every task step in a command line (each with the `cd` before it), not only the last one:
+        a retry chained with other commands is still a retry (RC live run)."""
+        texts, _ = failures.split_shell(command)
+        sigs, cd = [], None
+        for text in texts:
+            words = text.split()
+            if not words:
+                continue
+            if words[0] == "cd":
+                cd = text.strip()
+                continue
+            sig = failures.signature(f"{cd} && {text.strip()}" if cd else text, self.root)
+            if sig:
+                sig["cmd"] = self._safe_cmd(sig)
+                sigs.append(sig)
+        return sigs
+
     def advise_before(self, command: str) -> Optional[str]:
         """The advisory text when this command runs an advised procedure and this session has not heard it yet."""
-        sig = failures.signature(command, self.root) if command else None
-        if sig is None:
+        sigs = self._steps(command) if command else []
+        if not sigs:
             return None
-        sig["cmd"] = self._safe_cmd(sig)
         for adv in self._active_advisories():
-            if not advisory.same_procedure(adv, sig):
+            if not any(advisory.same_procedure(adv, sig) for sig in sigs):
                 continue
             with self._lock():
                 ledger = self._ledger()

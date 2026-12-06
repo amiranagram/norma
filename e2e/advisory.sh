@@ -52,6 +52,18 @@ state
 session "6. the session after that, same request" "Run the billing tests."
 state
 echo; echo "## leak check"
-for f in $(find "$P/.norma" "$P/.claude" -type f 2>/dev/null); do
-  for needle in "$SECRET" "billing test config" "no such file or directory" "ENOENT"; do grep -qiF "$needle" "$f" && echo "  LEAK: '$needle' in ${f#$P/}"; done
-done; echo "  done ($(find "$P/.norma" "$P/.claude" -type f 2>/dev/null | wc -l) plugin files searched)"
+# The secret, everywhere Norma writes. Output text, in what Norma itself keeps about failures (the tally and the
+# advisory items); a lesson's rationale is Claude's own wording and may name the cause (the protocol allows it).
+for f in $(find "$P/.norma" "$P/.claude" -type f 2>/dev/null); do grep -qF "$SECRET" "$f" && echo "  LEAK: the secret in ${f#$P/}"; done
+python3 -I - "$P" <<'EOF'
+import json, os, sys
+root = sys.argv[1]
+t = os.path.join(root, ".norma/local/failure-tally.json")
+kept = open(t).read() if os.path.exists(t) else ""
+k = os.path.join(root, ".norma/knowledge.json")
+kept += json.dumps([i for i in json.load(open(k))["items"] if i["kind"] == "advisory"]) if os.path.exists(k) else ""
+for needle in ("billing test config", "no such file or directory", "ENOENT", "invoices.json"):
+    if needle.lower() in kept.lower():
+        print(f"  LEAK: '{needle}' in Norma's failure records")
+print("  done (the secret: every .norma and .claude file; output text: the tally and the advisories)")
+EOF

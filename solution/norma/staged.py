@@ -46,7 +46,9 @@ def ineligible(item: Dict[str, Any]) -> Optional[str]:
         return f"{item['id']} is a lesson Norma observed; only a rule the user stated can be checked on commits"
     if not ((item.get("guard") or {}).get("paths")):
         return (f"{item['id']} restricts no files: only a rule with \"guard\": {{\"paths\": [...]}} can be checked on "
-                "commits (reminders and command restrictions are not)")
+                "commits (reminders and command restrictions are not). If it does forbid changing files, record it again "
+                f"with that guard and \"resolution\": {{\"supersedes\": [\"{item['id']}\"]}}, which keeps its exceptions "
+                f"(do not undo it), then run `norma enable-check` on the new id")
     return None
 
 

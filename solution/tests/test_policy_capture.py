@@ -148,6 +148,17 @@ class Capture(unittest.TestCase):
         self.assertEqual(self.enable()["result"], "enabled")
         self.assertNotIn("staged_check", open(os.path.join(self.root, ".norma/local/unresolved-exceptions.json")).read())
 
+    def test_a_rule_without_a_file_guard_is_told_how_to_add_one_and_keep_its_exceptions(self):
+        # RC live run: the freeze was recorded without a guard; Claude undid it to add one and lost the exception.
+        rule = self.a.record(json.dumps({"kind": "constraint", "speaker": "user", "resolution": {"new": True},
+                                         "statement": "Do not modify migrations/legacy/ until the migration branch is merged.",
+                                         "scope": {"paths": ["migrations/legacy/**"]},
+                                         "conditions": [{"type": "branch_merged", "branch": "migration"}]}))
+        out = self.a.enable_check(rule["item"])
+        self.assertEqual(out["result"], "rejected")
+        self.assertIn(f'"supersedes": ["{rule["item"]}"]', out["reason"])
+        self.assertIn("keeps its exceptions", out["reason"])
+
     def test_explicit_family_wording_still_gets_the_wildcard(self):
         self.freeze("Freeze migrations/legacy/ until the migration branch merges.")
         out = self.exception("migrations/legacy/README*", said="Anything in migrations/legacy/ starting with README is exempt.")

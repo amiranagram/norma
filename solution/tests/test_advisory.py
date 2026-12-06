@@ -191,6 +191,14 @@ class Advisory(unittest.TestCase):
             self.assertNotEqual(spec.get("permissionDecision"), "deny")
             self.assertIn("Norma advisory", spec.get("additionalContext", ""))
 
+    def test_a_retry_chained_with_other_commands_is_still_told_before_it_runs(self):
+        # RC live run: `cd packages/billing && npm test 2>&1; echo "exit=$?"; cd <root> && node --test ...; echo ...`
+        self.twice()
+        chained = (f'cd {self.root}/packages/billing && npm test 2>&1; echo "exit=$?"; '
+                   f'cd {self.root} && node --test packages/billing/test/invoices.test.js 2>&1; echo "exit=$?"')
+        self.assertIn("Norma advisory", before(app(self.root, "s3"), chained))
+        self.assertEqual(before(app(self.root, "s4"), f'cd {self.root} && node --test packages/billing/test/x.test.js'), "")
+
     def test_the_user_can_dismiss_it_and_it_stays_dismissed(self):
         adv = self.twice()[0]
         self.assertEqual(self.s2.forget(adv["id"])["result"], "retired")
