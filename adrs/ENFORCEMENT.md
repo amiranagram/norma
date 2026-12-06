@@ -14,6 +14,7 @@ This matrix links each ADR to its primary enforcement. Read the ADR before chang
 | TECH-008 | Tested | [`test_lifecycle.py`](../tests/test_lifecycle.py), [`test_branch_hint.py`](../tests/test_branch_hint.py), [`test_review_exception.py`](../tests/test_review_exception.py) |
 | TECH-009 | Tested | [`test_staged.py`](../tests/test_staged.py), [`test_staged_readme.py`](../tests/test_staged_readme.py), [`test_policy_capture.py`](../tests/test_policy_capture.py) |
 | PROCESS-001 | Review | [`adrs/README.md`](README.md), category indexes, [`.coderabbit.yaml`](../.coderabbit.yaml) |
-| PROCESS-002 | Review | [`./check`](../check) (plugin validation), [`plugin.json`](../plugins/norma/.claude-plugin/plugin.json) version |
+| PROCESS-002 | Superseded | See PROCESS-003 |
+| PROCESS-003 | Automated | [`tests.yml`](../.github/workflows/tests.yml), [`static.yml`](../.github/workflows/static.yml), [`release.yml`](../.github/workflows/release.yml) |
 
 `Review` is human-enforced, `Tested` has executable coverage, and `Automated` has a static or CI gate.

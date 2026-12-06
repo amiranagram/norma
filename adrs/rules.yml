@@ -129,7 +129,7 @@ rules:
 
   - id: PROCESS-002
     title: Tests and Release
-    status: Accepted
+    status: Superseded
     path: adrs/process/PROCESS-002-tests-and-release.md
     scope: tests, plugin validation, versioning, what ships
     triggers:
@@ -139,3 +139,19 @@ rules:
       - plugin.json
       - validate
     enforcement: review
+    superseded_by: PROCESS-003
+
+  - id: PROCESS-003
+    title: CI and Releases
+    status: Accepted
+    path: adrs/process/PROCESS-003-ci-and-releases.md
+    scope: tests, CI workflows, plugin validation, versioning, releases, what ships
+    triggers:
+      - test
+      - release
+      - version
+      - plugin.json
+      - validate
+      - workflow
+      - github actions
+    enforcement: automated

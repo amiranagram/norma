@@ -1,0 +1,110 @@
+name: Release
+
+# Started by /release after the notes are approved. The release is the plugin.json version bump on master:
+# Claude Code installs a new version when that number changes.
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: SemVer bump
+        required: true
+        type: choice
+        options: [patch, minor, major]
+      sha:
+        description: The master commit the release was prepared for
+        required: true
+        type: string
+      title:
+        description: Release title
+        required: true
+        type: string
+      notes:
+        description: Release notes (Markdown)
+        required: true
+        type: string
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  release:
+    name: Release
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      BUMP: ${{ inputs.bump }}
+      SHA: ${{ inputs.sha }}
+      TITLE: ${{ inputs.title }}
+      NOTES: ${{ inputs.notes }}
+      MANIFEST: plugins/norma/.claude-plugin/plugin.json
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          ref: master
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Check the target commit
+        run: |
+          head="$(git rev-parse HEAD)"
+          [ "$head" = "$SHA" ] || { echo "::error::master is at $head, not the prepared $SHA"; exit 1; }
+          for workflow in tests.yml static.yml; do
+            conclusion="$(gh run list --workflow "$workflow" --commit "$SHA" --limit 1 --json conclusion --jq '.[0].conclusion // "missing"')"
+            [ "$conclusion" = success ] || { echo "::error::$workflow for $SHA: $conclusion"; exit 1; }
+          done
+
+      - name: Compute the version
+        id: version
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, os, re, subprocess, sys
+          strict = re.compile(r"^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$")
+          tags = subprocess.run(["git", "tag", "--list", "v*"], capture_output=True, text=True, check=True).stdout.split()
+          bad = [t for t in tags if not strict.match(t)]
+          if bad:
+              sys.exit(f"::error::malformed version tags: {', '.join(bad)}")
+          versions = sorted(tuple(map(int, strict.match(t).groups())) for t in tags)
+          current = json.load(open(os.environ["MANIFEST"]))["version"]
+          if versions and current != "%d.%d.%d" % versions[-1]:
+              sys.exit(f"::error::plugin.json says {current}, the latest tag is v%d.%d.%d" % versions[-1])
+          major, minor, patch = versions[-1] if versions else (0, 0, 0)
+          new = {"major": (major + 1, 0, 0), "minor": (major, minor + 1, 0), "patch": (major, minor, patch + 1)}[os.environ["BUMP"]]
+          if new < tuple(map(int, current.split("."))):
+              sys.exit(f"::error::{os.environ['BUMP']} gives %d.%d.%d, below plugin.json's {current}" % new)
+          print("version=%d.%d.%d" % new)
+          print(f"current={current}")
+          PY
+
+      - name: Bump plugin.json
+        if: steps.version.outputs.version != steps.version.outputs.current
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          python3 - <<'PY'
+          import json, os
+          path = os.environ["MANIFEST"]
+          manifest = json.load(open(path))
+          manifest["version"] = os.environ["VERSION"]
+          with open(path, "w") as f:
+              f.write(json.dumps(manifest, indent=2) + "\n")
+          PY
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -qam "Release v$VERSION"
+          git push origin HEAD:master
+
+      - name: Publish the release
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          notes="$(mktemp)"
+          printf '%s\n' "$NOTES" > "$notes"
+          gh release create "v$VERSION" --target "$(git rev-parse HEAD)" --title "$TITLE" --notes-file "$notes"

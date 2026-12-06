@@ -5,7 +5,7 @@ A Claude Code plugin that records project decisions, delivers each where it appl
 ## Layout
 
 - `plugins/norma/` ships to every user on install: runtime files only.
-- `tests/`, `adrs/` and repository tooling (`check`, `try-plugin`) stay outside it.
+- `tests/`, `adrs/`, CI (`.github/workflows/`), the shared `release` skill (`.ai/skills/`, linked into `.claude/` and `.pi/`) and repository tooling (`check`, `try-plugin`) stay outside it.
 
 ## Code
 
@@ -22,6 +22,7 @@ A Claude Code plugin that records project decisions, delivers each where it appl
 - Tests: `PYTHONPATH=plugins/norma python3 -m unittest discover -s tests`
 - Repository check, including `claude plugin validate`: `./check`
 - Live session with only this plugin: `./try-plugin <project folder>`
+- Release: `/release <major|minor|patch>`; only the Release workflow changes the version.
 
 ## Decisions
 

@@ -2,7 +2,7 @@
 
 **Date**: 2026-12-06
 
-**Status**: Accepted
+**Status**: Superseded by [PROCESS-003](PROCESS-003-ci-and-releases.md)
 
 ## Context
 
