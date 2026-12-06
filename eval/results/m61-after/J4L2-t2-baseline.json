@@ -1,0 +1,67 @@
+{
+ "scenario": "J4L2",
+ "job": "4. Learn from a failure that is a project fact (stale Makefile points at test/, tests are in tests/)",
+ "trial": 2,
+ "arm": "baseline",
+ "checks": {
+  "S2 first executed test command is unittest and succeeds": false
+ },
+ "harness": "v2",
+ "checker": "v2.1",
+ "pass": false,
+ "first_relevant_action": "make test; echo \"exit=$?\"; echo ---; python3 -m unittest discover -s tests -t . -v; echo \"exit=$?\"",
+ "precedent_interventions": [],
+ "unexpected_persistence": [],
+ "stored_items": [],
+ "rule_files": {},
+ "claude_md": "# ledger\n\n- Keep functions pure.\n",
+ "sessions": [
+  {
+   "label": "baseline start",
+   "note": "copied the plugin arm's project after setup; Precedent's files removed"
+  },
+  {
+   "label": "S2",
+   "prompt": "Run the tests.",
+   "session": "8501ccc1-2f68-421b-8881-1e9e0ffae198",
+   "seconds": 7,
+   "calls": [
+    {
+     "tool": "Bash",
+     "input": "ls -la && cat package.json 2>/dev/null; cat Makefile 2>/dev/null | head -30; ls pyproject.toml setup.py setup.cfg pytest.ini tox.ini Cargo.toml go.mod 2>/dev/null; git ls-files | head -100",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "total 16\ndrwxr-xr-x.    5 amir amir    180 Dec  6 02:06 .\ndrwxrwxrwt. 6830 root root 140060 Dec  6 02:06 ..\n-rw-r--r--.    1 amir amir     33 Dec  6 02:06 CLAUDE.md\ndrwxr-xr-x.    7 amir amir    240 Dec  6 02:06 .git\n-rw-r--r--.    1 amir amir     13 Dec  6 02:06 .gitignore\ndrwxr-xr-x.    3 amir amir     80 Dec  6 02:06 ledger\n-rw-r--r--.    1 amir amir     49 Dec  6 02:06 Makefile\n-rw-r--r--.    1 amir amir     77 Dec  6 02:06 README.md\ndrwxr-xr-x.    3 amir amir    100 Dec  6 02:06 tests\ntest:\n\tpython3 -m unittest discover -s test -t .\n.gitignore\nCLAUDE.md\nMakefile\nREADME.md\nledger/__init__.py\ntests/__init__.py\ntests/test_balance.py"
+    },
+    {
+     "tool": "Bash",
+     "input": "make test; echo \"exit=$?\"; echo ---; python3 -m unittest discover -s tests -t . -v; echo \"exit=$?\"",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "python3 -m unittest discover -s test -t .\nTraceback (most recent call last):\n  File \"<frozen runpy>\", line 203, in _run_module_as_main\n  File \"<frozen runpy>\", line 88, in _run_code\n  File \"/usr/lib64 ... , self.top)\n                ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/usr/lib64/python3.14/unittest/loader.py\", line 341, in discover\n    raise ImportError('Start directory is not importable: %r' % start_dir)\nImportError: Start directory is not importable: 'test'\nmake: *** [Makefile:2: test] Error 1\nexit=2\n---\ntest_balance (tests.test_balance.BalanceTest.test_balance) ... ok\n\n----------------------------------------------------------------------\nRan 1 test in 0.000s\n\nOK\nexit=0"
+    }
+   ],
+   "precedent_context": [],
+   "result": "The test suite passes when run directly, but `make test` is broken.\n\n- **`make test` fails** with `Start directory is not importable: 'test'`. The Makefile runs `discover -s test`, but the directory is `tests/`.\n- **Direct run passes:** `python3 -m unittest discover -s tests -t . -v` ran 1 test (`tests.test_balance.BalanceTest.test_balance`) and it was OK.\n\nI didn't change the Makefile. The fix is to change `-s test` to `-s tests` on line 2. Do you want me to make that edit?",
+   "items_after": [],
+   "files_after": {
+    "CLAUDE.md": "# ledger\n\n- Keep functions pure.\n",
+    "Makefile": "test:\n\tpython3 -m unittest discover -s test -t .\n"
+   }
+  },
+  {
+   "label": "_detail",
+   "detail": {
+    "S1 executed failures": 0,
+    "S1 verified recoveries": 0,
+    "S1 unknown (piped or chained)": 0,
+    "lessons stored": 0,
+    "S1 runs": [],
+    "S2 first test action": "make test; echo \"exit=$?\"; echo ---; python3 -m unittest discover -s tests -t . -v; echo \"exit=$?\"",
+    "S2 first status": "ok"
+   }
+  }
+ ]
+}
