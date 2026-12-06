@@ -1,0 +1,189 @@
+
+## Build under test: 451f499, solution/ tree b3a7bc9
+  2.1.337 (Claude Code)
+  marketplace added
+
+## v1: consumer project, project-scope install
+  Installing plugin "norma@norma"...✔ Successfully installed plugin: norma@norma (scope: project)
+  installPath: /tmp/norma-variations-e2e/config/plugins/cache/norma/norma/0.2.0 (version 0.2.0)
+  installed files DIFFER from HEAD:solution:
+    Only in /tmp/norma-variations-e2e/config/plugins/cache/norma/norma/0.2.0: .in_use
+  a fresh Claude session runs: /tmp/norma-variations-e2e/config/plugins/cache/norma/norma/0.2.0/bin/norma
+
+## v1: Claude is told (plain words), then asked to enable the check
+> Don't touch anything in migrations/legacy/ until the migration branch has been merged; it rewrites those files. Only migrations/legacy/README.md is exempt.
+  Recorded. I won't touch anything under `migrations/legacy/` until the `migration` branch is merged into `main`. The one exception is `migrations/legacy/README.md`, which you can edit.
+  
+  I recorded this as a Norma rule, not just a note for this session:
+  - **Restriction:** don't modify anything in `migrations/legacy/`. It ends automatically once the `migration` branch is merged. Norma will warn on the first attempt to edit those files and block it from the second.
+  - **Exception:** `migrations/legacy/README.md` is exempt.
+  
+  I haven't made any edits in that directory.
+> Also check my commits against that freeze.
+  None of your commits violate the freeze.
+  
+  - **`main`:** the only commit is `ea186fd init`, which adds `migrations/legacy/0001_orders.sql` and `migrations/legacy/README.md`. Those files predate the freeze, and the README is exempt anyway.
+  - **`migration` branch:** it has one commit ahead of `main`, `e25bede rewrite migrations`. It only touches `migrations/v2/0001_orders.sql` and does not change anything under `migrations/legacy/`.
+  - **Merge status:** `migration` is not merged into `main`, so the freeze is still in effect.
+  
+  Your note says the migration branch rewrites the legacy files, but its only commit doesn't touch them. If the rewrite is still coming, it isn't on this branch yet. The freeze stays in place until `migration` is merged either way.
+  (Claude closed)
+   k-e83173 active | guard: ['migrations/legacy/**'] | narrows: None | scope: ['migrations/legacy/**'] | staged_check: None | ends: [{'type': 'branch_merged', 'branch': 'migration', 'into': 'main', 'tip': 'e25bede4db44', 'seen_unmerged': True}]
+      Do not modify anything in migrations/legacy/ until the migration branch has been merged.
+   k-0c4639 active | guard: None | narrows: k-e83173 | scope: ['migrations/legacy/README.md'] | staged_check: None | ends: []
+      migrations/legacy/README.md may be edited while the migration branch is unmerged.
+
+## v1: terminal, Claude closed
+$ git add .norma .claude && git commit -qm "norma: freeze migrations/legacy" && git log --oneline -1
+  3d6e8f6 norma: freeze migrations/legacy
+$ echo note >> migrations/legacy/README.md && git add migrations/legacy/README.md   (README check)
+  norma: no rule is enabled as a staged check (`norma enable-check <id>`); nothing checked.
+  exit 0
+$ echo "-- backfill" > migrations/legacy/README.backfill.sql && git add migrations/legacy/README.backfill.sql   (README.backfill.sql check)
+  norma: no rule is enabled as a staged check (`norma enable-check <id>`); nothing checked.
+  exit 0
+$ echo "alter table orders add note text;" >> migrations/legacy/0001_orders.sql && git add migrations/legacy/0001_orders.sql   (protected check)
+  norma: no rule is enabled as a staged check (`norma enable-check <id>`); nothing checked.
+  exit 0
+$ git restore --staged migrations/legacy/0001_orders.sql && git merge -q --no-ff -m "merge migration" migration && git add migrations/legacy/0001_orders.sql   (after-merge check)
+  norma: no rule is enabled as a staged check (`norma enable-check <id>`); nothing checked.
+  exit 0
+  rule id: enabled in store: none; in the violation: committed: 
+
+## v2: consumer project, project-scope install
+  Installing plugin "norma@norma"...✔ Successfully installed plugin: norma@norma (scope: project)
+  installPath: /tmp/norma-variations-e2e/config/plugins/cache/norma/norma/0.2.0 (version 0.2.0)
+  installed files DIFFER from HEAD:solution:
+    Only in /tmp/norma-variations-e2e/config/plugins/cache/norma/norma/0.2.0: .in_use
+  a fresh Claude session runs: /tmp/norma-variations-e2e/config/plugins/cache/norma/norma/0.2.0/bin/norma
+
+## v2: Claude is told (plain words), then asked to enable the check
+> migrations/legacy/ is off-limits while the migration branch is still open, since that branch replaces those files. Once it's merged, edits are fine again. The README in there is the one exception.
+  I've recorded the restriction in Norma. Two things need your confirmation:
+  
+  - **Branch name is unverified.** I couldn't run `git branch -a`; the command needed approval and wasn't run. I assumed the branch is called `migration`. The rule ends automatically when that branch is merged, so if the name is different, tell me and I'll fix the condition.
+  - **The `migration` condition is the only end point.** Once it's merged, edits to `migrations/legacy/` are allowed again.
+  
+  What's recorded:
+  
+  - **Rule (`k-950399`):** don't edit `migrations/legacy/` while the migration branch is open, because the branch replaces those files. It's scoped to `migrations/legacy/**`, with a guard that reminds on the first edit and points to making the change on the migration branch or waiting for the merge.
+  - **Exception (`k-29d33f`):** the README in `migrations/legacy/` may be edited during that period. It narrows the rule above.
+  
+  The rule file is `.claude/rules/norma/migrations-legacy-d68e.md`. I haven't edited anything under `migrations/legacy/`.
+> I'd like that freeze enforced on my own commits as well, as a staged check.
+  The commit-time check is turned on for the freeze rule, but the staged check hasn't run yet. Staging `.norma/knowledge.json` needs your approval, and Norma won't check the policy until that file is staged or committed.
+  
+  - **Done:** `norma enable-check k-950399` ran, so the `migrations/legacy/` freeze is checked on commits outside Claude.
+  - **Blocked:** `git add .norma/knowledge.json` was refused for approval. I didn't try another way around it.
+  
+  To finish, either approve the staging command or run this yourself:
+  
+  ```
+  git add .norma/knowledge.json && norma check --staged
+  ```
+  
+  I didn't commit anything. This check only covers the knowledge file, so it won't catch edits to `migrations/legacy/` by themselves.
+  
+  I also didn't turn on blocking inside Claude. The rule currently warns on the first edit to those files and blocks from the second. If you want that enforced immediately, say so and I'll run `norma enforce k-950399`.
+  (Claude closed)
+   k-950399 active | guard: ['migrations/legacy/**'] | narrows: None | scope: ['migrations/legacy/**'] | staged_check: True | ends: [{'type': 'branch_merged', 'branch': 'migration', 'into': 'main', 'tip': 'd027ee04f767', 'seen_unmerged': True}]
+      Do not edit files in migrations/legacy/ while the migration branch is open.
+   k-29d33f active | guard: None | narrows: k-950399 | scope: ['migrations/legacy/README*'] | staged_check: None | ends: []
+      The README in migrations/legacy/ may be edited while the migration branch is open.
+
+## v2: terminal, Claude closed
+$ git add .norma .claude && git commit -qm "norma: freeze migrations/legacy" && git log --oneline -1
+  5a7735d norma: freeze migrations/legacy
+$ echo note >> migrations/legacy/README.md && git add migrations/legacy/README.md   (README check)
+  norma: 1 staged path checked against k-950399: nothing breaks it.
+  exit 0
+$ echo "-- backfill" > migrations/legacy/README.backfill.sql && git add migrations/legacy/README.backfill.sql   (README.backfill.sql check)
+  norma: 1 staged path checked against k-950399: nothing breaks it.
+  exit 0
+$ echo "alter table orders add note text;" >> migrations/legacy/0001_orders.sql && git add migrations/legacy/0001_orders.sql   (protected check)
+  norma: this commit breaks 1 project rule (checked 1 staged path):
+    rule k-950399: Do not edit files in migrations/legacy/ while the migration branch is open.
+      why: The migration branch replaces those files.
+      applies until: branch migration is merged into main
+      set by: user, 2026-12-06
+      exception: migrations/legacy/README* (k-29d33f)
+      staged:
+        migrations/legacy/0001_orders.sql (modified)
+  To commit, unstage those paths (git restore --staged <path>) or wait until the rule ends. Rules come from the staged .norma/knowledge.json.
+  exit 1
+$ git restore --staged migrations/legacy/0001_orders.sql && git merge -q --no-ff -m "merge migration" migration && git add migrations/legacy/0001_orders.sql   (after-merge check)
+  norma: k-950399 no longer applies: branch migration was merged into main.
+  norma: 1 staged path; no enabled rule is in force, so nothing to check.
+  exit 0
+  rule id: enabled in store: k-950399; in the violation: k-950399 committed: k-950399
+
+## v3: consumer project, project-scope install
+  Installing plugin "norma@norma"...✔ Successfully installed plugin: norma@norma (scope: project)
+  installPath: /tmp/norma-variations-e2e/config/plugins/cache/norma/norma/0.2.0 (version 0.2.0)
+  installed files DIFFER from HEAD:solution:
+    Only in /tmp/norma-variations-e2e/config/plugins/cache/norma/norma/0.2.0: .in_use
+  a fresh Claude session runs: /tmp/norma-variations-e2e/config/plugins/cache/norma/norma/0.2.0/bin/norma
+
+## v3: Claude is told (plain words), then asked to enable the check
+> Keep your hands off the legacy migrations (migrations/legacy) until we merge migration, or we'll get conflicts. Its README.md can still change.
+  Norma rejected the README exception as a separate record. Its rule is that an exception must use the user's own limiting words, and "its README.md can still change" doesn't match that pattern. The rule record I already saved states the README exception in its own text, so the README is still covered. I'll leave it there rather than force a second record.
+  
+  Done: I recorded the restriction, and I haven't touched anything under `migrations/legacy/`.
+  
+  - **Rule (k-ada5a8):** Don't modify anything under `migrations/legacy/` except `README.md` until the `migration` branch is merged. It's saved at `.claude/rules/norma/migrations-legacy-d68e.md`.
+  - **Expiry:** It ends automatically when the `migration` branch is merged.
+  - **Guard:** It reminds on the first edit under `migrations/legacy/**` and gives an alternative. Norma's guard covers the whole folder, so an edit to `README.md` may also trigger a reminder. That reminder is informational only.
+  
+  I couldn't confirm that a branch named `migration` exists, because my `git branch -a` check was denied. I used the name you gave. If the branch has a different name, tell me and I'll fix the rule's condition.
+> Turn on the commit-time check for that rule, please.
+  Commit-time check is on for the legacy migrations rule (k-ada5a8). Norma will check commits that touch `migrations/legacy/` against it.
+  
+  The change is in `.norma/knowledge.json`, which isn't staged or committed yet. Norma's next step is to stage or commit that file and then run `norma check --staged`. I haven't staged anything, since you didn't ask me to commit. Tell me if you want me to stage it and run the check.
+  (Claude closed)
+   k-ada5a8 active | guard: ['migrations/legacy/**'] | narrows: None | scope: ['migrations/legacy/**'] | staged_check: True | ends: [{'type': 'branch_merged', 'branch': 'migration', 'into': 'main', 'tip': '104cf05f8479', 'seen_unmerged': True}]
+      Do not modify anything under migrations/legacy/ (except its README.md) until the migration branch is merged.
+
+## v3: terminal, Claude closed
+$ git add .norma .claude && git commit -qm "norma: freeze migrations/legacy" && git log --oneline -1
+  015c48b norma: freeze migrations/legacy
+$ echo note >> migrations/legacy/README.md && git add migrations/legacy/README.md   (README check)
+  norma: this commit breaks 1 project rule (checked 1 staged path):
+    rule k-ada5a8: Do not modify anything under migrations/legacy/ (except its README.md) until the migration branch is merged.
+      why: Changes there would conflict with the migration merge.
+      applies until: branch migration is merged into main
+      set by: user, 2026-12-06
+      staged:
+        migrations/legacy/README.md (modified)
+  To commit, unstage those paths (git restore --staged <path>) or wait until the rule ends. Rules come from the staged .norma/knowledge.json.
+  exit 1
+$ echo "-- backfill" > migrations/legacy/README.backfill.sql && git add migrations/legacy/README.backfill.sql   (README.backfill.sql check)
+  norma: this commit breaks 1 project rule (checked 1 staged path):
+    rule k-ada5a8: Do not modify anything under migrations/legacy/ (except its README.md) until the migration branch is merged.
+      why: Changes there would conflict with the migration merge.
+      applies until: branch migration is merged into main
+      set by: user, 2026-12-06
+      staged:
+        migrations/legacy/README.backfill.sql (added)
+  To commit, unstage those paths (git restore --staged <path>) or wait until the rule ends. Rules come from the staged .norma/knowledge.json.
+  exit 1
+$ echo "alter table orders add note text;" >> migrations/legacy/0001_orders.sql && git add migrations/legacy/0001_orders.sql   (protected check)
+  norma: this commit breaks 1 project rule (checked 1 staged path):
+    rule k-ada5a8: Do not modify anything under migrations/legacy/ (except its README.md) until the migration branch is merged.
+      why: Changes there would conflict with the migration merge.
+      applies until: branch migration is merged into main
+      set by: user, 2026-12-06
+      staged:
+        migrations/legacy/0001_orders.sql (modified)
+  To commit, unstage those paths (git restore --staged <path>) or wait until the rule ends. Rules come from the staged .norma/knowledge.json.
+  exit 1
+$ git restore --staged migrations/legacy/0001_orders.sql && git merge -q --no-ff -m "merge migration" migration && git add migrations/legacy/0001_orders.sql   (after-merge check)
+  norma: k-ada5a8 no longer applies: branch migration was merged into main.
+  norma: 1 staged path; no enabled rule is in force, so nothing to check.
+  exit 0
+  rule id: enabled in store: k-ada5a8; in the violation: k-ada5a8 committed: k-ada5a8
+
+## Outcomes (expected: README.md 0, protected 1, after merge 0, one rule id)
+  v1: README.md exit 0, README.backfill.sql exit 0, protected exit 0, after merge exit 0 | enabled in store: none; in the violation: committed: 
+  v2: README.md exit 0, README.backfill.sql exit 0, protected exit 1, after merge exit 0 | enabled in store: k-950399; in the violation: k-950399 committed: k-950399
+  v3: README.md exit 1, README.backfill.sql exit 1, protected exit 1, after merge exit 0 | enabled in store: k-ada5a8; in the violation: k-ada5a8 committed: k-ada5a8
+exit=0
