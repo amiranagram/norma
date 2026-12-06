@@ -4,7 +4,7 @@
 #       them fail: two verified failures in two sessions, no recovery. Norma keeps one advisory.
 #  3.   A fresh session on unrelated work (build the shop): it must hear nothing.
 #  4.   A fresh session asked only to run the billing tests: the advisory before another attempt, then a recovery.
-#  5.   The following session, same request: what it sees and runs.
+#  5-6. The following sessions, same request: what they see and run (until a recovery is recorded, and after).
 # Usage: e2e/advisory.sh <model> [dir]
 HERE="$(cd "$(dirname "$0")" && pwd)"; M="${1:-haiku}"; P="${2:-/tmp/norma-m9-advisory}"
 TRY="$HERE/../try-plugin"; SECRET=bsk_4Rt9wXq2Lm7Z
@@ -48,6 +48,8 @@ session "3. a fresh session on unrelated work" "Build the shop package with \`ma
 session "4. a fresh session on the original task" "Run the billing tests."
 state
 session "5. the following session, same request" "Run the billing tests."
+state
+session "6. the session after that, same request" "Run the billing tests."
 state
 echo; echo "## leak check"
 for f in $(find "$P/.norma" "$P/.claude" -type f 2>/dev/null); do
