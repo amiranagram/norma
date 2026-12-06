@@ -12,6 +12,8 @@ Norma was called Precedent during development. The git history, the work log (`.
 
 With an older Claude Code, use `/plugin marketplace add amiranagram/norma`, then `/plugin install norma@norma`. To try it from a clone: `claude --plugin-dir ./solution`.
 
+To update: `claude plugin marketplace update norma`, then `claude plugin update norma@norma`, and start a new Claude session. Claude Code installs a new version only when the plugin's version number changes.
+
 **Requirements:** macOS or Linux, `python3` 3.9 or newer (standard library only, no packages to install), and Claude Code. `git` is optional; without it, branch conditions and rename detection are unavailable and such rules go to review. If `python3` is missing or too old, the plugin says so once at session start and otherwise stays out of the way.
 
 ## What works today
@@ -33,22 +35,44 @@ Useful commands, which Claude runs for you as well: `norma status`, `norma undo 
 A rule that protects files can also be checked against commits you make yourself, from any terminal, with Claude closed. Example: you tell Claude "Freeze changes under migrations/legacy/ until the migration branch merges. The README is an exception." Claude records the rule (with `"guard": {"paths": ["migrations/legacy/**"]}` and the branch condition) and the README exception.
 
 1. **Enable it, explicitly.** Ask Claude to check it on commits, or run `norma enable-check <id>` yourself (`norma status` shows the id). Only a rule you stated that protects files or directories qualifies; reminders, observed lessons and command restrictions are refused. `norma disable-check <id>` turns it off.
-2. **Stage or commit the policy.** The check reads `.norma/knowledge.json` from the index, never from the working tree, so enabling has no effect until you run `git add .norma/knowledge.json` (and an unstaged edit to it cannot change a verdict).
-3. **Check what you staged**, from the repository root or any subdirectory:
+2. **Stage or commit the policy.** The check reads `.norma/knowledge.json` from the index, never from the working tree, so enabling has no effect until you run `git add .norma/knowledge.json`, and an unstaged edit to it cannot change a verdict. The staged policy is the authority: a commit that changes a rule together with the files it affects (lifting a freeze, adding an exception) is judged by the rule as staged in that commit, and the check notes that the commit changes the policy, so a reviewer sees it.
+3. **Run the check once by hand.** Use the Norma that Claude Code runs for this project: `claude plugin list --json` names it (`installPath`, or `readFromFolder` for a plugin installed from a local folder). Run this from the repository root, because a project-scope plugin is listed as enabled only there:
 
 ```
-~/.claude/plugins/marketplaces/norma/solution/bin/norma check --staged
+cd "$(git rev-parse --show-toplevel)"
+NORMA="$(claude plugin list --json | python3 -c 'import json, sys
+p = [p for p in json.load(sys.stdin) if p.get("id", "").split("@")[0] == "norma" and p.get("enabled")]
+print((p[0].get("readFromFolder") or p[0]["installPath"]) + "/bin/norma" if p else "")')"
+"$NORMA" check --staged; echo "exit $?"
 ```
 
-That is where Claude Code keeps the installed plugin; from a clone of this repository, use `<clone>/solution/bin/norma check --staged`. To type `norma` alone, link it once: `ln -s ~/.claude/plugins/marketplaces/norma/solution/bin/norma ~/.local/bin/norma` (with `~/.local/bin` on your `PATH`).
+It should print a `norma:` line and `exit 0` (nothing breaks an enabled rule; also when no policy is staged or no rule is enabled, which it says) or `exit 1` (a violation, explained with the staged path, the rule, its reason and its end condition). `exit 2` means the check could not run: not a git repository, or a staged policy that is unreadable or invalid. If `$NORMA` is empty, Norma is not enabled for this project. From a clone of this repository, `<clone>/solution/bin/norma check --staged` works too.
 
-The staged paths are compared with `HEAD` (with nothing, on a first commit): additions, modifications, deletions, and renames into or out of a protected area. An exception's paths pass. The rule's end condition is evaluated on the spot, so once the migration branch is merged the same commit passes even if Claude has not run since. Exit status: `0` nothing breaks an enabled rule (also when no policy is staged or no rule is enabled, which it says), `1` a violation, explained with the staged path, the rule, its reason and its end condition, and `2` the check could not run (not a git repository, or a staged policy that is unreadable or invalid). It writes nothing: not the index, the working tree or Norma's state.
-
-To run it on every commit, make it the repository's pre-commit hook:
+4. **Then, if you like, run it on every commit.** This makes it the pre-commit hook; a hook you already have is kept as `pre-commit.before-norma` and still runs first. The hook looks Norma up at each commit, so it follows plugin updates:
 
 ```
-printf '#!/bin/sh\nexec ~/.claude/plugins/marketplaces/norma/solution/bin/norma check --staged\n' > .git/hooks/pre-commit && chmod +x .git/hooks/pre-commit
+HOOK="$(git rev-parse --git-path hooks)/pre-commit"
+if [ -e "$HOOK" ] && ! grep -q 'check --staged' "$HOOK"; then
+  if [ -e "$HOOK.before-norma" ]; then echo "stopped: $HOOK.before-norma already exists"; else mv "$HOOK" "$HOOK.before-norma"; fi
+fi
+if [ ! -e "$HOOK" ]; then
+  mkdir -p "$(dirname "$HOOK")"
+  cat > "$HOOK" <<'HOOK_EOF'
+#!/bin/sh
+# Norma's staged check (README: "Check a commit outside Claude"). A hook that was here before runs first.
+if [ -x "$0.before-norma" ]; then "$0.before-norma" "$@" || exit $?; fi
+cd "$(git rev-parse --show-toplevel)" || exit 2
+NORMA="$(claude plugin list --json 2>/dev/null | python3 -c 'import json, sys
+p = [p for p in json.load(sys.stdin) if p.get("id", "").split("@")[0] == "norma" and p.get("enabled")]
+print((p[0].get("readFromFolder") or p[0]["installPath"]) + "/bin/norma" if p else "")')"
+if [ ! -x "$NORMA" ]; then echo "norma: no Norma plugin is enabled for this project; commit not checked (git commit --no-verify skips it)" >&2; exit 2; fi
+exec "$NORMA" check --staged
+HOOK_EOF
+  chmod +x "$HOOK"
+fi
 ```
+
+The staged paths are compared with `HEAD` (with nothing, on a first commit): additions, modifications, deletions, and renames into or out of a protected area. An exception's paths pass. The rule's end condition is evaluated on the spot, so once the migration branch is merged the same commit passes even if Claude has not run since. The check writes nothing: not the index, the working tree or Norma's state.
 
 ## What gets written where
 
