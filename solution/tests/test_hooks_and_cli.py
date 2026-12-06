@@ -39,6 +39,8 @@ class Cues(unittest.TestCase):
             ("We switched from flake8 to ruff check", "decision"),
             ("Change of plan from Dana: the wrapper key is \"result\", not \"data\".", "decision"),
             ("Lena changed it: partners now read the key records", "decision"),
+            ("While you're in app.py: Dana's changed her mind, responses use the key result", "decision"),
+            ("Dana has changed the rule: use result", "decision"),
             # M6.1 variation: an object between the verb and "from"; an exception stated as such
             ("We moved linting from flake8 to ruff check last week.", "decision"),
             ("One exception to Lena's rule: endpoints under services/api/internal/ return bare payloads", "decision"),
