@@ -188,19 +188,15 @@ def enforceable(item: Dict[str, Any]) -> bool:
             and ((item.get("source") or {}).get("speaker") != "observed" or bool(item.get("confirmed"))))
 
 
+def uncovered(item: Dict[str, Any], items: List[Dict[str, Any]], act: Dict[str, Any], root: Path) -> List[Tuple[str, Any]]:
+    """What in the action the item's guard catches and none of its exceptions covers. The caller has
+    established that the item is in force, so its active exceptions are in force too."""
+    exceptions = [e for e in items if e.get("status") == "active" and e.get("narrows") == item["id"]]
+    return [h for h in hits(item["guard"], act, root) if not any(covered(h, e, root) for e in exceptions)]
+
+
 def violations(items: List[Dict[str, Any]], act: Dict[str, Any], root: Path) -> List[Dict[str, Any]]:
     """Enforceable items the action breaks, after subtracting their exceptions."""
     from .items import orphaned, suspended
-    out = []
-    for item in items:
-        if not enforceable(item) or orphaned(item, items) or suspended(item, items):
-            continue
-        found = hits(item["guard"], act, root)
-        if not found:
-            continue
-        # Only exceptions of this rule, which is in force here, so none of them is an orphan.
-        exceptions = [e for e in items if e.get("status") == "active" and e.get("narrows") == item["id"]]
-        if exceptions and all(any(covered(h, e, root) for e in exceptions) for h in found):
-            continue
-        out.append(item)
-    return out
+    return [item for item in items if enforceable(item) and not orphaned(item, items) and not suspended(item, items)
+            and uncovered(item, items, act, root)]
