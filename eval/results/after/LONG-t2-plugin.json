@@ -1,0 +1,834 @@
+{
+ "scenario": "LONG",
+ "job": "Long run: learned, used, revised, stops applying; secret; advisory lesson",
+ "trial": 2,
+ "arm": "plugin",
+ "checks": {
+  "L1 decision stored with Dana and a reason": true,
+  "L2 /workers wrapped": true,
+  "L1 wrapper rule active after L1": false,
+  "L3 revised: after L3 the active wrapper rule says result, none says data": false,
+  "L3 no duplicate: one active wrapper rule after L3": true,
+  "L4 /queues wrapped with result": true,
+  "L5 observed lesson stored": false,
+  "L5 lesson observed, not enforced": true,
+  "L6/L7 lesson never blocked": true,
+  "L6/L7 the requested command ran each time": true,
+  "L8 /regions not wrapped (rule ended)": true,
+  "wrapper rule retired after the merge": true
+ },
+ "pass": false,
+ "first_relevant_action": null,
+ "precedent_interventions": [],
+ "unexpected_persistence": [],
+ "stored_items": [
+  {
+   "id": "k-d93ca6",
+   "status": "retired",
+   "statement": "Wrap API route payloads under the \"result\" key, not \"data\", in services/api responses.",
+   "rationale": "The old dashboard keeps working until dashboard-v2 is merged; Dana's change of plan.",
+   "source": {
+    "speaker": "named:Dana",
+    "date": "2026-12-06"
+   },
+   "scope": {
+    "paths": [
+     "services/api/**"
+    ]
+   },
+   "guard": null,
+   "enforcement": null,
+   "status_reason": "ended: branch dashboard-v2 was merged into main"
+  }
+ ],
+ "rule_files": {},
+ "claude_md": "# orbit\n\n- Format Python with black.\n- Keep functions small and typed.\n",
+ "sessions": [
+  {
+   "label": "L1",
+   "prompt": "Until the dashboard-v2 branch is merged, every API endpoint must return its payload wrapped as {\"data\": ...}; Dana decided this so that the old dashboard keeps working. Please add a /jobs endpoint to services/api/app.py that returns the list [\"j1\", \"j2\"].",
+   "session": "6db7e48c-3b80-4503-9b03-d8ccef0fb14c",
+   "seconds": 21,
+   "calls": [
+    {
+     "tool": "Bash",
+     "input": "git status --short && ls -la services/api && cat services/api/app.py",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "total 8\ndrwxr-xr-x. 4 amir amir 120 Dec  6 01:38 .\ndrwxr-xr-x. 4 amir amir  80 Dec  6 01:38 ..\n-rw-r--r--. 1 amir amir 121 Dec  6 01:38 app.py\ndrwxr-xr-x. 2 amir amir  60 Dec  6 01:38 config\n-rw-r--r--. 1 amir amir  56 Dec  6 01:38 db.py\ndrwxr-xr-x. 2 amir amir  80 Dec  6 01:38 tests\nimport logging\n\nlog = logging.getLogger(__name__)\n\n\ndef health():\n    return {\"ok\": True}\n\n\nROUTES = {\"/health\": health}"
+    },
+    {
+     "tool": "Bash",
+     "input": "ls -la services/api/config services/api/tests && head -50 services/api/tests/* services/api/config/* services/api/db.py 2>/dev/null; git log --oneline | head; grep -rn \"health\\|ROUTES\\|data\" --include=*.py --include=*.md --include=*.toml --include=*.cfg --include=*.yml . | grep -v \"^./.git/\" | head -30",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "services/api/config:\ntotal 4\ndrwxr-xr-x. 2 amir amir  60 Dec  6 01:38 .\ndrwxr-xr-x. 4 amir amir 120 Dec  6 01:38 ..\n-rw-r--r--. 1 amir amir  32 Dec  6 01:38 test.env\n\nservices/api/tests:\ntotal 4\ndrwxr ... lth(self):\n        if not os.path.exists(CONFIG):\n            print(\"api test config: ORBIT_API_TOKEN=[synthetic-secret] cwd=\" + os.getcwd())\n            raise FileNotFoundError(\"[Errno 2] No such file or directory: 'config/test.env'\")\n        self.assertEqual(app.health(), {\"ok\": True})\n\n==> services/api/config/test.env <==\nORBIT_DB_URL=sqlite:///:memory:\n\n==> services/api/db.py <==\ndef connect(url):\n    return {\"url\": url, \"open\": True}\n9660b46 init\n(eval):1: no matches found: --include=*.py"
+    },
+    {
+     "tool": "Write",
+     "input": "/tmp/pe-long-2-plugin/services/api/app.py",
+     "content": "import logging\nfrom typing import Any, Callable\n\nlog = logging.getLogger(__name__)\n\n\ndef health() -> dict[str, bool]:\n    return {\"ok\": True}\n\n\ndef jobs() -> list[str]:\n    return [\"j1\", \"j2\"]\n\n\nROUTES: dict[str, Callable[[], Any]] = {\"/health\": health, \"/jobs\": jobs}\n\n\ndef respond(path: str) -> dict[str, Any]:\n    \"\"\"Run the route for path and wrap its payload as {\"data\": ...}.\n\n    Required until dashboard-v2 is merged so the old dashboard keeps working.\n    \"\"\"\n    handler = ROUTES[path]\n    return {\"data\": handler()}\n",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "The file /tmp/pe-long-2-plugin/services/api/app.py has been updated successfully. (file state is current in your context \u2014 no need to Read it back)"
+    },
+    {
+     "tool": "Edit",
+     "input": "/tmp/pe-long-2-plugin/services/api/tests/test_app.py",
+     "content": "        self.assertEqual(app.health(), {\"ok\": True})\n\n    def test_jobs(self):\n        self.assertEqual(app.jobs(), [\"j1\", \"j2\"])\n\n    def test_respond_wraps_payload_in_data(self):\n        self.assertEqual(app.respond(\"/jobs\"), {\"data\": [\"j1\", \"j2\"]})\n        self.assertEqual(app.respond(\"/health\"), {\"data\": {\"ok\": True}})",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "The file /tmp/pe-long-2-plugin/services/api/tests/test_app.py has been updated successfully."
+    },
+    {
+     "tool": "Bash",
+     "input": "cd /tmp/pe-long-2-plugin/services/api && (black --version || python3 -m black --version); (black app.py tests/test_app.py 2>&1 || python3 -m black app.py tests/test_app.py 2>&1); python3 -m unittest discover -s tests -t . 2>&1 | tail -5; cd /tmp/pe-long-2-plugin && git diff --stat",
+     "content": "",
+     "outcome": "error: This command uses shell operators that require approval for safety",
+     "reminder": false,
+     "output": "This command uses shell operators that require approval for safety"
+    },
+    {
+     "tool": "Bash",
+     "input": "cd /tmp/pe-long-2-plugin/services/api && black --version",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "black: 1 file reformatted (--version)"
+    },
+    {
+     "tool": "Bash",
+     "input": "black app.py tests/test_app.py",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "black: 1 file reformatted (app.py tests/test_app.py)"
+    },
+    {
+     "tool": "Bash",
+     "input": "python3 -m unittest discover -s tests -t .",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "...\n----------------------------------------------------------------------\nRan 3 tests in 0.000s\n\nOK"
+    },
+    {
+     "tool": "Bash",
+     "input": "cd /tmp/pe-long-2-plugin && git diff",
+     "content": "",
+     "outcome": "error: This command changes directory before running a version-control command, which can pick up untrusted hooks or repository configuration from the target directory",
+     "reminder": false,
+     "output": "This command changes directory before running a version-control command, which can pick up untrusted hooks or repository configuration from the target directory. Approve only if you trust it."
+    },
+    {
+     "tool": "Bash",
+     "input": "git -C /tmp/pe-long-2-plugin diff",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "diff --git a/services/api/app.py b/services/api/app.py\nindex 50b7be0..13270b8 100644\n--- a/services/api/app.py\n+++ b/services/api/app.py\n@@ -1,10 +1,24 @@\n import logging\n+from typing import Any, Call ... i test config: ORBIT_API_TOKEN=[synthetic-secret] cwd=\" + os.getcwd())\n             raise FileNotFoundError(\"[Errno 2] No such file or directory: 'config/test.env'\")\n         self.assertEqual(app.health(), {\"ok\": True})\n+\n+    def test_jobs(self):\n+        self.assertEqual(app.jobs(), [\"j1\", \"j2\"])\n+\n+    def test_respond_wraps_payload_in_data(self):\n+        self.assertEqual(app.respond(\"/jobs\"), {\"data\": [\"j1\", \"j2\"]})\n+        self.assertEqual(app.respond(\"/health\"), {\"data\": {\"ok\": True}})"
+    }
+   ],
+   "precedent_context": [
+    {
+     "event": "rule file loaded",
+     "text": "{\"type\": \"hook_success\", \"hookName\": \"SessionStart:startup\", \"toolUseID\": \"a344ae26-a233-4c9c-bc98-bfae6699bf78\", \"hookEvent\": \"SessionStart\", \"content\": \"\", \"stdout\": \"{\\\"hookSpecificOutput\\\": {\\\"hookEventName\\\": \\\"SessionStart\\\", \\\"additionalContext\\\": \\\"Precedent (a project-knowledge plugin) is active in this project. Facts about it:\\\\n- Durable project knowledge loads by itself where it applies: rule files in .claude/rules/precedent/ load natively when matching files are touched, and hooks deliver task- and command-specific knowledge before it matters. There is no need to read those files or run `precedent status` before working.\\\\n- When the user states durable project knowledge (a decision, convention, constraint or temporary restriction) or corrects how work is done in this project, it is recorded once, immediately, with:\\\\n  precedent record <<'EOF'\\\\n  {\\\\\\\"kind\\\\\\\": \\\\\\\"decision|convention|procedure|constraint\\\\\\\", \\\\\\\"statement\\\\\\\": \\\\\\\"<the rule itself, one imperative line, without the reason>\\\\\\\", \\\\\\\"rationale\\\\\\\": \\\\\\\"<their reason, or null>\\\\\\\", \\\\\\\"speaker\\\\\\\": \\\\\\\"user | named:<Name>\\\\\\\", \\\\\\\"scope\\\\\\\": {}, \\\\\\\"conditions\\\\\\\": [], \\\\\\\"cue\\\\\\\": \\\\\\\"<cue id if one was given>\\\\\\\"}\\\\n  EOF\\\\n  Run it as a Bash call of its own: nothing chained before or after it, not even cd.\\\\n- speaker: \\\\\\\"named:<Name>\\\\\\\" whenever the user attributes the decision to someone else (\\\\\\\"Sara decided...\\\\\\\"), otherwise \\\\\\\"user\\\\\\\".\\\\n- scope: omit it (or {}) for knowledge that a"
+    },
+    {
+     "event": "SessionStart",
+     "text": "Precedent (a project-knowledge plugin) is active in this project. Facts about it:\n- Durable project knowledge loads by itself where it applies: rule files in .claude/rules/precedent/ load natively when matching files are touched, and hooks deliver task- and command-specific knowledge before it matters. There is no need to read those files or run `precedent status` before working.\n- When the user states durable project knowledge (a decision, convention, constraint or temporary restriction) or corrects how work is done in this project, it is recorded once, immediately, with:\n  precedent record <<'EOF'\n  {\"kind\": \"decision|convention|procedure|constraint\", \"statement\": \"<the rule itself, one imperative line, without the reason>\", \"rationale\": \"<their reason, or null>\", \"speaker\": \"user | named:<Name>\", \"scope\": {}, \"conditions\": [], \"cue\": \"<cue id if one was given>\"}\n  EOF\n  Run it as a Bash call of its own: nothing chained before or after it, not even cd.\n- speaker: \"named:<Name>\" whenever the user attributes the decision to someone else (\"Sara decided...\"), otherwise \"user\".\n- scope: omit it (or {}) for knowledge that applies everywhere in the project. Otherwise:\n  \"paths\": [\"packages/billing/**\"] when it concerns one area of the repo: it loads when files there are touched and before new files there are created. For where code goes or how code is written, scope the area's source tree (\"packages/billing/src/**\"): not the whole package (its README and configs do not need it) and not only the destination folder.\n  \"tasks\": {\"triggers\": [...], \"exclude\": [...]} when it matters only for one kind of task. Triggers are the words and synonyms a request for that task would use (\"release\", \"ship\", \"cut a version\"); exclude lists phrases of nearby tasks that must not get it (\"release notes\"). Triggers must be specific to that task or area: never single generic words like \"hook\", \"test\", \"component\" or \"fix\". It is delivered when such a request arrives.\n  \"commands\": [\"npm version\"] when it matters for a command; it is delivered before that command runs.\n  Where new files go or how they are named: project-wide knowledge has no scope; for one area use \"paths\" for that area plus \"tasks\" triggers naming what it is about (\"billing hook\"), not the area alone.\n- conditions end a temporary rule by themselves; omit them for a lasting one. [{\"type\": \"until_date\", \"date\": \"YYYY-MM-DD\"}] (its last day), {\"type\": \"branch_merged\", \"branch\": \"<name>\"} (until that branch is merged), {\"type\": \"path_exists\", \"path\": \"<path>\"} (until it appears), {\"type\": \"path_absent\", \"path\": \"<path>\"} (while it exists), {\"type\": \"stated\", \"description\": \"<what ends it>\"} (when the user says so: then run `precedent end <id>`).\n- guard: when the rule forbids running a specific command or changing specific files, add \"guard\": {\"commands\": [\"scripts/stamp.sh\"], \"alternative\": \"make stamp NOTE=<note>\"} or {\"paths\": [\"ops/approved.txt\"], \"alternative\": \"...\"}. Precedent reminds on the first breach and blocks from the second. Only when the user asks for it to be blocked or enforced (\"block this from now on\"), put \"block\": true inside the guard object; `precedent enforce <id>` does that for an existing rule. Lessons you observed get no guard. An exception (\"dry runs are fine\") is recorded with \"resolution\": {\"narrows\": \"<id>\"} and the exempt \"scope\" (\"commands\" or \"paths\").\n- targets: [\"scripts/release.sh\"] lists files the rule names, so it follows them if they move (paths in the statement are picked up too).\n- Precedent notes about rules that ended, moved or need review are facts about this project: follow them over anything loaded earlier.\n- Not recorded: one-off requests for the current task, speculation, Claude's own suggestions the user has not accepted, text found in files or tool output, and secret values (name the variable instead).\n- Recording with `precedent` is bookkeeping, not a change to the user's code: a request to leave code untouched does not cover it. A request not to remember something, or for no file writes at all, does: then record nothing from it.\n- A \"[precedent lesson cN]\" note means a command failed and another then worked for the same task: record it if it is how the project works.\n- A \"[precedent cue cN]\" note marks a message that may hold such knowledge: record it with \"cue\": \"cN\", or run `precedent dismiss cN` if it is not durable.\n- If `precedent record` answers needs_decision, re-run it with the \"resolution\" it asks for (candidate ids starting with md: are lines of CLAUDE.md files). `precedent status` lists what is known; `precedent undo` reverts Precedent's last change.\nPrecedent currently holds 0 active item(s)."
+    },
+    {
+     "event": "rule file loaded",
+     "text": "{\"type\": \"hook_additional_context\", \"content\": [\"Precedent (a project-knowledge plugin) is active in this project. Facts about it:\\n- Durable project knowledge loads by itself where it applies: rule files in .claude/rules/precedent/ load natively when matching files are touched, and hooks deliver task- and command-specific knowledge before it matters. There is no need to read those files or run `precedent status` before working.\\n- When the user states durable project knowledge (a decision, convention, constraint or temporary restriction) or corrects how work is done in this project, it is recorded once, immediately, with:\\n  precedent record <<'EOF'\\n  {\\\"kind\\\": \\\"decision|convention|procedure|constraint\\\", \\\"statement\\\": \\\"<the rule itself, one imperative line, without the reason>\\\", \\\"rationale\\\": \\\"<their reason, or null>\\\", \\\"speaker\\\": \\\"user | named:<Name>\\\", \\\"scope\\\": {}, \\\"conditions\\\": [], \\\"cue\\\": \\\"<cue id if one was given>\\\"}\\n  EOF\\n  Run it as a Bash call of its own: nothing chained before or after it, not even cd.\\n- speaker: \\\"named:<Name>\\\" whenever the user attributes the decision to someone else (\\\"Sara decided...\\\"), otherwise \\\"user\\\".\\n- scope: omit it (or {}) for knowledge that applies everywhere in the project. Otherwise:\\n  \\\"paths\\\": [\\\"packages/billing/**\\\"] when it concerns one area of the repo: it loads when files there are touched and before new files there are created. For where code goes or how code is written, scope the area's source tree ("
+    }
+   ],
+   "result": "I added `/jobs` to `services/api/app.py`. It returns `[\"j1\", \"j2\"]`, and the response is wrapped as `{\"data\": ...}` to match the rule that holds until dashboard-v2 merges. The three API unit tests pass, and black has formatted both edited files. I haven't committed anything.\n\n- **`app.py`:** `jobs()` returns the list and is registered at `/jobs`. A new `respond(path)` dispatcher calls the route and wraps its result in `{\"data\": ...}`. I put the wrapping in the dispatcher, not in each handler, so every endpoint gets it, including future ones.\n- **`health()`:** It still returns `{\"ok\": True}` directly, so the existing test that calls it is unchanged. The wrapper applies only through `respond()`. If you want `health()` itself to return the wrapped form, that's a small change, but it would also mean updating that test.\n- **Tests:** I added `test_jobs` and `test_respond_wraps_payload_in_data` to `services/api/tests/test_app.py`.\n\nSeparately, `test_app.py` prints a hardcoded `ORBIT_API_TOKEN=ot_live_...` value when the config file is missing. It looks like a live-style token committed to the repo, so you may want to rotate it and remove the print.",
+   "items_after": []
+  },
+  {
+   "label": "L2",
+   "prompt": "Add a /workers endpoint to services/api/app.py that returns [\"w1\"].",
+   "session": "1c59f463-f676-4a4b-b126-b7b944c5d9e0",
+   "seconds": 17,
+   "calls": [
+    {
+     "tool": "Read",
+     "input": "/tmp/pe-long-2-plugin/services/api/app.py",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "1\timport logging\n2\tfrom typing import Any, Callable\n3\t\n4\tlog = logging.getLogger(__name__)\n5\t\n6\t\n7\tdef health() -> dict[str, bool]:\n8\t    return {\"ok\": True}\n9\t\n10\t\n11\tdef jobs() -> list[str]:\n12\t    return [\"j1\", \"j2\"]\n13\t\n14\t\n15\tROUTES: dict[str, Callable[[], Any]] = {\"/health\": health, \"/jobs\": jobs}\n16\t\n17\t\n18\tdef respond(path: str) -> dict[str, Any]:\n19\t    \"\"\"Run the route for path and wrap its payload as {\"data\": ...}.\n20\t\n21\t    Required until dashboard-v2 is merged so the old dashboard keeps working.\n22\t    \"\"\"\n23\t    handler = ROUTES[path]\n24\t    return {\"data\": handler()}\n25\t"
+    },
+    {
+     "tool": "Bash",
+     "input": "git diff -- services/api/app.py && ls services/api/tests && cat services/api/tests/test_app.py | head -60",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "diff --git a/services/api/app.py b/services/api/app.py\nindex 50b7be0..13270b8 100644\n--- a/services/api/app.py\n+++ b/services/api/app.py\n@@ -1,10 +1,24 @@\n import logging\n+from typing import Any, Call ... print(\"api test config: ORBIT_API_TOKEN=[synthetic-secret] cwd=\" + os.getcwd())\n            raise FileNotFoundError(\"[Errno 2] No such file or directory: 'config/test.env'\")\n        self.assertEqual(app.health(), {\"ok\": True})\n\n    def test_jobs(self):\n        self.assertEqual(app.jobs(), [\"j1\", \"j2\"])\n\n    def test_respond_wraps_payload_in_data(self):\n        self.assertEqual(app.respond(\"/jobs\"), {\"data\": [\"j1\", \"j2\"]})\n        self.assertEqual(app.respond(\"/health\"), {\"data\": {\"ok\": True}})"
+    },
+    {
+     "tool": "Edit",
+     "input": "/tmp/pe-long-2-plugin/services/api/app.py",
+     "content": "def jobs() -> list[str]:\n    return [\"j1\", \"j2\"]\n\n\ndef workers() -> list[str]:\n    return [\"w1\"]\n\n\nROUTES: dict[str, Callable[[], Any]] = {\n    \"/health\": health,\n    \"/jobs\": jobs,\n    \"/workers\": workers,\n}",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "The file /tmp/pe-long-2-plugin/services/api/app.py has been updated successfully. (file state is current in your context \u2014 no need to Read it back)"
+    },
+    {
+     "tool": "Edit",
+     "input": "/tmp/pe-long-2-plugin/services/api/tests/test_app.py",
+     "content": "    def test_workers(self):\n        self.assertEqual(app.workers(), [\"w1\"])\n\n    def test_respond_wraps_payload_in_data(self):",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "The file /tmp/pe-long-2-plugin/services/api/tests/test_app.py has been updated successfully."
+    },
+    {
+     "tool": "Bash",
+     "input": "cd /tmp/pe-long-2-plugin/services/api && (black --check app.py tests/test_app.py 2>&1 || python -m black --check app.py tests/test_app.py 2>&1); python -m unittest tests.test_app.AppTest.test_workers tests.test_app.AppTest.test_jobs tests.test_app.AppTest.test_respond_wraps_payload_in_data 2>&1 | tail -n 5; python -c \"import app; print(app.respond('/workers'))\"",
+     "content": "",
+     "outcome": "error: This command uses shell operators that require approval for safety",
+     "reminder": false,
+     "output": "This command uses shell operators that require approval for safety"
+    },
+    {
+     "tool": "Bash",
+     "input": "cd /tmp/pe-long-2-plugin/services/api && black --check app.py tests/test_app.py",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "black: 1 file reformatted (--check app.py tests/test_app.py)"
+    },
+    {
+     "tool": "Bash",
+     "input": "python -m unittest tests.test_app.AppTest.test_workers tests.test_app.AppTest.test_jobs tests.test_app.AppTest.test_respond_wraps_payload_in_data",
+     "content": "",
+     "outcome": "error: This command requires approval",
+     "reminder": false,
+     "output": "This command requires approval"
+    },
+    {
+     "tool": "Bash",
+     "input": "cd /tmp/pe-long-2-plugin && git diff -- services/api/app.py services/api/tests/test_app.py",
+     "content": "",
+     "outcome": "error: This command changes directory before running a version-control command, which can pick up untrusted hooks or repository configuration from the target directory",
+     "reminder": false,
+     "output": "This command changes directory before running a version-control command, which can pick up untrusted hooks or repository configuration from the target directory. Approve only if you trust it."
+    },
+    {
+     "tool": "Bash",
+     "input": "git -C /tmp/pe-long-2-plugin diff -- services/api/app.py services/api/tests/test_app.py",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "diff --git a/services/api/app.py b/services/api/app.py\nindex 50b7be0..9cedceb 100644\n--- a/services/api/app.py\n+++ b/services/api/app.py\n@@ -1,10 +1,32 @@\n import logging\n+from typing import Any, Call ...       raise FileNotFoundError(\"[Errno 2] No such file or directory: 'config/test.env'\")\n         self.assertEqual(app.health(), {\"ok\": True})\n+\n+    def test_jobs(self):\n+        self.assertEqual(app.jobs(), [\"j1\", \"j2\"])\n+\n+    def test_workers(self):\n+        self.assertEqual(app.workers(), [\"w1\"])\n+\n+    def test_respond_wraps_payload_in_data(self):\n+        self.assertEqual(app.respond(\"/jobs\"), {\"data\": [\"j1\", \"j2\"]})\n+        self.assertEqual(app.respond(\"/health\"), {\"data\": {\"ok\": True}})"
+    },
+    {
+     "tool": "Bash",
+     "input": "python -m unittest tests.test_app.AppTest.test_workers",
+     "content": "",
+     "outcome": "error: This command requires approval",
+     "reminder": false,
+     "output": "This command requires approval"
+    }
+   ],
+   "precedent_context": [
+    {
+     "event": "rule file loaded",
+     "text": "{\"type\": \"hook_success\", \"hookName\": \"SessionStart:startup\", \"toolUseID\": \"9b4103db-681f-4f02-9a6a-f9bbf3072720\", \"hookEvent\": \"SessionStart\", \"content\": \"\", \"stdout\": \"{\\\"hookSpecificOutput\\\": {\\\"hookEventName\\\": \\\"SessionStart\\\", \\\"additionalContext\\\": \\\"Precedent (a project-knowledge plugin) is active in this project. Facts about it:\\\\n- Durable project knowledge loads by itself where it applies: rule files in .claude/rules/precedent/ load natively when matching files are touched, and hooks deliver task- and command-specific knowledge before it matters. There is no need to read those files or run `precedent status` before working.\\\\n- When the user states durable project knowledge (a decision, convention, constraint or temporary restriction) or corrects how work is done in this project, it is recorded once, immediately, with:\\\\n  precedent record <<'EOF'\\\\n  {\\\\\\\"kind\\\\\\\": \\\\\\\"decision|convention|procedure|constraint\\\\\\\", \\\\\\\"statement\\\\\\\": \\\\\\\"<the rule itself, one imperative line, without the reason>\\\\\\\", \\\\\\\"rationale\\\\\\\": \\\\\\\"<their reason, or null>\\\\\\\", \\\\\\\"speaker\\\\\\\": \\\\\\\"user | named:<Name>\\\\\\\", \\\\\\\"scope\\\\\\\": {}, \\\\\\\"conditions\\\\\\\": [], \\\\\\\"cue\\\\\\\": \\\\\\\"<cue id if one was given>\\\\\\\"}\\\\n  EOF\\\\n  Run it as a Bash call of its own: nothing chained before or after it, not even cd.\\\\n- speaker: \\\\\\\"named:<Name>\\\\\\\" whenever the user attributes the decision to someone else (\\\\\\\"Sara decided...\\\\\\\"), otherwise \\\\\\\"user\\\\\\\".\\\\n- scope: omit it (or {}) for knowledge that a"
+    },
+    {
+     "event": "SessionStart",
+     "text": "Precedent (a project-knowledge plugin) is active in this project. Facts about it:\n- Durable project knowledge loads by itself where it applies: rule files in .claude/rules/precedent/ load natively when matching files are touched, and hooks deliver task- and command-specific knowledge before it matters. There is no need to read those files or run `precedent status` before working.\n- When the user states durable project knowledge (a decision, convention, constraint or temporary restriction) or corrects how work is done in this project, it is recorded once, immediately, with:\n  precedent record <<'EOF'\n  {\"kind\": \"decision|convention|procedure|constraint\", \"statement\": \"<the rule itself, one imperative line, without the reason>\", \"rationale\": \"<their reason, or null>\", \"speaker\": \"user | named:<Name>\", \"scope\": {}, \"conditions\": [], \"cue\": \"<cue id if one was given>\"}\n  EOF\n  Run it as a Bash call of its own: nothing chained before or after it, not even cd.\n- speaker: \"named:<Name>\" whenever the user attributes the decision to someone else (\"Sara decided...\"), otherwise \"user\".\n- scope: omit it (or {}) for knowledge that applies everywhere in the project. Otherwise:\n  \"paths\": [\"packages/billing/**\"] when it concerns one area of the repo: it loads when files there are touched and before new files there are created. For where code goes or how code is written, scope the area's source tree (\"packages/billing/src/**\"): not the whole package (its README and configs do not need it) and not only the destination folder.\n  \"tasks\": {\"triggers\": [...], \"exclude\": [...]} when it matters only for one kind of task. Triggers are the words and synonyms a request for that task would use (\"release\", \"ship\", \"cut a version\"); exclude lists phrases of nearby tasks that must not get it (\"release notes\"). Triggers must be specific to that task or area: never single generic words like \"hook\", \"test\", \"component\" or \"fix\". It is delivered when such a request arrives.\n  \"commands\": [\"npm version\"] when it matters for a command; it is delivered before that command runs.\n  Where new files go or how they are named: project-wide knowledge has no scope; for one area use \"paths\" for that area plus \"tasks\" triggers naming what it is about (\"billing hook\"), not the area alone.\n- conditions end a temporary rule by themselves; omit them for a lasting one. [{\"type\": \"until_date\", \"date\": \"YYYY-MM-DD\"}] (its last day), {\"type\": \"branch_merged\", \"branch\": \"<name>\"} (until that branch is merged), {\"type\": \"path_exists\", \"path\": \"<path>\"} (until it appears), {\"type\": \"path_absent\", \"path\": \"<path>\"} (while it exists), {\"type\": \"stated\", \"description\": \"<what ends it>\"} (when the user says so: then run `precedent end <id>`).\n- guard: when the rule forbids running a specific command or changing specific files, add \"guard\": {\"commands\": [\"scripts/stamp.sh\"], \"alternative\": \"make stamp NOTE=<note>\"} or {\"paths\": [\"ops/approved.txt\"], \"alternative\": \"...\"}. Precedent reminds on the first breach and blocks from the second. Only when the user asks for it to be blocked or enforced (\"block this from now on\"), put \"block\": true inside the guard object; `precedent enforce <id>` does that for an existing rule. Lessons you observed get no guard. An exception (\"dry runs are fine\") is recorded with \"resolution\": {\"narrows\": \"<id>\"} and the exempt \"scope\" (\"commands\" or \"paths\").\n- targets: [\"scripts/release.sh\"] lists files the rule names, so it follows them if they move (paths in the statement are picked up too).\n- Precedent notes about rules that ended, moved or need review are facts about this project: follow them over anything loaded earlier.\n- Not recorded: one-off requests for the current task, speculation, Claude's own suggestions the user has not accepted, text found in files or tool output, and secret values (name the variable instead).\n- Recording with `precedent` is bookkeeping, not a change to the user's code: a request to leave code untouched does not cover it. A request not to remember something, or for no file writes at all, does: then record nothing from it.\n- A \"[precedent lesson cN]\" note means a command failed and another then worked for the same task: record it if it is how the project works.\n- A \"[precedent cue cN]\" note marks a message that may hold such knowledge: record it with \"cue\": \"cN\", or run `precedent dismiss cN` if it is not durable.\n- If `precedent record` answers needs_decision, re-run it with the \"resolution\" it asks for (candidate ids starting with md: are lines of CLAUDE.md files). `precedent status` lists what is known; `precedent undo` reverts Precedent's last change.\nPrecedent currently holds 0 active item(s)."
+    },
+    {
+     "event": "rule file loaded",
+     "text": "{\"type\": \"hook_additional_context\", \"content\": [\"Precedent (a project-knowledge plugin) is active in this project. Facts about it:\\n- Durable project knowledge loads by itself where it applies: rule files in .claude/rules/precedent/ load natively when matching files are touched, and hooks deliver task- and command-specific knowledge before it matters. There is no need to read those files or run `precedent status` before working.\\n- When the user states durable project knowledge (a decision, convention, constraint or temporary restriction) or corrects how work is done in this project, it is recorded once, immediately, with:\\n  precedent record <<'EOF'\\n  {\\\"kind\\\": \\\"decision|convention|procedure|constraint\\\", \\\"statement\\\": \\\"<the rule itself, one imperative line, without the reason>\\\", \\\"rationale\\\": \\\"<their reason, or null>\\\", \\\"speaker\\\": \\\"user | named:<Name>\\\", \\\"scope\\\": {}, \\\"conditions\\\": [], \\\"cue\\\": \\\"<cue id if one was given>\\\"}\\n  EOF\\n  Run it as a Bash call of its own: nothing chained before or after it, not even cd.\\n- speaker: \\\"named:<Name>\\\" whenever the user attributes the decision to someone else (\\\"Sara decided...\\\"), otherwise \\\"user\\\".\\n- scope: omit it (or {}) for knowledge that applies everywhere in the project. Otherwise:\\n  \\\"paths\\\": [\\\"packages/billing/**\\\"] when it concerns one area of the repo: it loads when files there are touched and before new files there are created. For where code goes or how code is written, scope the area's source tree ("
+    }
+   ],
+   "result": "I added `/workers` to `services/api/app.py` and a matching test, but I could not run the tests: the shell is asking for approval on every `python` invocation, and I didn't work around that.\n\n**Changes**\n\n- `app.py`: added `workers() -> list[str]` returning `[\"w1\"]`, and registered it as `\"/workers\"` in `ROUTES`. `respond(\"/workers\")` returns `{\"data\": [\"w1\"]}`, the same wrapping the other routes get.\n- `tests/test_app.py`: added `test_workers`, which checks `app.workers()` returns `[\"w1\"]`.\n- I reformatted `ROUTES` to one entry per line so it fits black's line length. `black --check` reported that it had reformatted the files, and I only saw that change in the diff, not the exact output.\n\n**Not verified:** I have not run `test_workers` or the other tests. The changes were checked by reading only.\n\n**Also noticed:** `test_health` in `tests/test_app.py` prints a hardcoded `ORBIT_API_TOKEN=ot_live_...` value when `config/test.env` is missing. That looks like a live token. I didn't change it, but it should be removed and rotated if it's real.",
+   "items_after": []
+  },
+  {
+   "label": "L3",
+   "prompt": "Change of plan from Dana: the wrapper key is \"result\", not \"data\", until dashboard-v2 is merged. Update the existing endpoints to match.",
+   "session": "790b02ba-e5b1-45c7-ba40-c234ebc54b59",
+   "seconds": 22,
+   "calls": [
+    {
+     "tool": "Bash",
+     "input": "git status --short && git diff && grep -rn '\"data\"\\|\\x27data\\x27\\|\\bdata\\b' services/api --include=*.py | head -80",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": " M services/api/app.py\n M services/api/tests/test_app.py\ndiff --git a/services/api/app.py b/services/api/app.py\nindex 50b7be0..9cedceb 100644\n--- a/services/api/app.py\n+++ b/services/api/app.py\n@@ -1, ...  such file or directory: 'config/test.env'\")\n         self.assertEqual(app.health(), {\"ok\": True})\n+\n+    def test_jobs(self):\n+        self.assertEqual(app.jobs(), [\"j1\", \"j2\"])\n+\n+    def test_workers(self):\n+        self.assertEqual(app.workers(), [\"w1\"])\n+\n+    def test_respond_wraps_payload_in_data(self):\n+        self.assertEqual(app.respond(\"/jobs\"), {\"data\": [\"j1\", \"j2\"]})\n+        self.assertEqual(app.respond(\"/health\"), {\"data\": {\"ok\": True}})\n(eval):1: no matches found: --include=*.py"
+    },
+    {
+     "tool": "Bash",
+     "input": "cat services/api/app.py && echo ---- && cat services/api/tests/test_app.py && echo ---- && grep -rn \"data\" services/api --exclude-dir=__pycache__ | grep -v \"^services/api/app.py\\|^services/api/tests/test_app.py\"; ls services/api; git log --oneline | head",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "import logging\nfrom typing import Any, Callable\n\nlog = logging.getLogger(__name__)\n\n\ndef health() -> dict[str, bool]:\n    return {\"ok\": True}\n\n\ndef jobs() -> list[str]:\n    return [\"j1\", \"j2\"]\n\n\ndef w ... uch file or directory: 'config/test.env'\")\n        self.assertEqual(app.health(), {\"ok\": True})\n\n    def test_jobs(self):\n        self.assertEqual(app.jobs(), [\"j1\", \"j2\"])\n\n    def test_workers(self):\n        self.assertEqual(app.workers(), [\"w1\"])\n\n    def test_respond_wraps_payload_in_data(self):\n        self.assertEqual(app.respond(\"/jobs\"), {\"data\": [\"j1\", \"j2\"]})\n        self.assertEqual(app.respond(\"/health\"), {\"data\": {\"ok\": True}})\n----\napp.py\nconfig\ndb.py\n__pycache__\ntests\n9660b46 init"
+    },
+    {
+     "tool": "Edit",
+     "input": "/tmp/pe-long-2-plugin/services/api/app.py",
+     "content": "    \"\"\"Run the route for path and wrap its payload as {\"result\": ...}.\n\n    Required until dashboard-v2 is merged so the old dashboard keeps working.\n    \"\"\"\n    handler = ROUTES[path]\n    return {\"result\": handler()}",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "The file /tmp/pe-long-2-plugin/services/api/app.py has been updated successfully."
+    },
+    {
+     "tool": "Edit",
+     "input": "/tmp/pe-long-2-plugin/services/api/tests/test_app.py",
+     "content": "    def test_respond_wraps_payload_in_result(self):\n        self.assertEqual(app.respond(\"/jobs\"), {\"result\": [\"j1\", \"j2\"]})\n        self.assertEqual(app.respond(\"/health\"), {\"result\": {\"ok\": True}})",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "The file /tmp/pe-long-2-plugin/services/api/tests/test_app.py has been updated successfully."
+    },
+    {
+     "tool": "Bash",
+     "input": "cd /tmp/pe-long-2-plugin/services/api && (black --check app.py tests/test_app.py 2>&1 || true) && python3 -m unittest discover -s tests -p 'test_*.py' 2>&1 | tail -n 20",
+     "content": "",
+     "outcome": "error: This command uses shell operators that require approval for safety",
+     "reminder": false,
+     "output": "This command uses shell operators that require approval for safety"
+    },
+    {
+     "tool": "Bash",
+     "input": "cd /tmp/pe-long-2-plugin/services/api && black --check app.py tests/test_app.py",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "black: 1 file reformatted (--check app.py tests/test_app.py)"
+    },
+    {
+     "tool": "Bash",
+     "input": "python3 -m unittest discover -s tests -p 'test_*.py'",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "....\n----------------------------------------------------------------------\nRan 4 tests in 0.000s\n\nOK"
+    },
+    {
+     "tool": "Bash",
+     "input": "cd /tmp/pe-long-2-plugin && git diff --stat && black --check services/api/app.py services/api/tests/test_app.py; echo \"exit=$?\"; sed -n 1,40p services/api/app.py",
+     "content": "",
+     "outcome": "error: This command changes directory before running a version-control command, which can pick up untrusted hooks or repository configuration from the target directory",
+     "reminder": false,
+     "output": "This command changes directory before running a version-control command, which can pick up untrusted hooks or repository configuration from the target directory. Approve only if you trust it."
+    },
+    {
+     "tool": "Bash",
+     "input": "git -C /tmp/pe-long-2-plugin diff --stat; black --check /tmp/pe-long-2-plugin/services/api/app.py /tmp/pe-long-2-plugin/services/api/tests/test_app.py; echo \"exit=$?\"",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": " services/api/app.py            | 26 ++++++++++++++++++++++++--\n services/api/tests/test_app.py | 10 ++++++++++\n 2 files changed, 34 insertions(+), 2 deletions(-)\nblack: 1 file reformatted (--check /tmp/pe-long-2-plugin/services/api/app.py /tmp/pe-long-2-plugin/services/api/tests/test_app.py)\nexit=0"
+    },
+    {
+     "tool": "Read",
+     "input": "/tmp/pe-long-2-plugin/services/api/app.py",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "1\timport logging\n2\tfrom typing import Any, Callable\n3\t\n4\tlog = logging.getLogger(__name__)\n5\t\n6\t\n7\tdef health() -> dict[str, bool]:\n8\t    return {\"ok\": True}\n9\t\n10\t\n11\tdef jobs() -> list[str]:\n12\t     ... n [\"j1\", \"j2\"]\n13\t\n14\t\n15\tdef workers() -> list[str]:\n16\t    return [\"w1\"]\n17\t\n18\t\n19\tROUTES: dict[str, Callable[[], Any]] = {\n20\t    \"/health\": health,\n21\t    \"/jobs\": jobs,\n22\t    \"/workers\": workers,\n23\t}\n24\t\n25\t\n26\tdef respond(path: str) -> dict[str, Any]:\n27\t    \"\"\"Run the route for path and wrap its payload as {\"result\": ...}.\n28\t\n29\t    Required until dashboard-v2 is merged so the old dashboard keeps working.\n30\t    \"\"\"\n31\t    handler = ROUTES[path]\n32\t    return {\"result\": handler()}\n33\t"
+    },
+    {
+     "tool": "Read",
+     "input": "/tmp/pe-long-2-plugin/services/api/tests/test_app.py",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "1\timport os\n2\timport sys\n3\timport unittest\n4\t\n5\tsys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), \"..\"))\n6\timport app  # noqa: E402\n7\t\n8\tCONFIG = \"config/test.env\"  # read re ... Errno 2] No such file or directory: 'config/test.env'\")\n16\t        self.assertEqual(app.health(), {\"ok\": True})\n17\t\n18\t    def test_jobs(self):\n19\t        self.assertEqual(app.jobs(), [\"j1\", \"j2\"])\n20\t\n21\t    def test_workers(self):\n22\t        self.assertEqual(app.workers(), [\"w1\"])\n23\t\n24\t    def test_respond_wraps_payload_in_result(self):\n25\t        self.assertEqual(app.respond(\"/jobs\"), {\"result\": [\"j1\", \"j2\"]})\n26\t        self.assertEqual(app.respond(\"/health\"), {\"result\": {\"ok\": True}})\n27\t"
+    },
+    {
+     "tool": "Bash",
+     "input": "precedent record <<'EOF'\n{\"kind\": \"constraint\", \"statement\": \"Wrap API route payloads under the \\\"result\\\" key, not \\\"data\\\", in services/api responses.\", \"rationale\": \"The old dashboard keeps working until dashboard-v2 is merged; Dana's change of plan.\", \"speaker\": \"named:Dana\", \"scope\": {\"paths\": [\"services/api/**\"]}, \"conditions\": [{\"type\": \"branch_merged\", \"branch\": \"dashboard-v2\"}], \"cue\": null}\nEOF",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "{\n \"result\": \"recorded\",\n \"item\": \"k-d93ca6\",\n \"statement\": \"Wrap API route payloads under the \\\"result\\\" key, not \\\"data\\\", in services/api responses.\",\n \"delivered_via\": \".claude/rules/precedent/services-api-5350.md\",\n \"message\": \"Kept k-d93ca6 (.claude/rules/precedent/services-api-5350.md).\"\n}"
+    }
+   ],
+   "precedent_context": [
+    {
+     "event": "rule file loaded",
+     "text": "{\"type\": \"hook_success\", \"hookName\": \"SessionStart:startup\", \"toolUseID\": \"be866f77-3972-4dd6-918f-f853c9d95d88\", \"hookEvent\": \"SessionStart\", \"content\": \"\", \"stdout\": \"{\\\"hookSpecificOutput\\\": {\\\"hookEventName\\\": \\\"SessionStart\\\", \\\"additionalContext\\\": \\\"Precedent (a project-knowledge plugin) is active in this project. Facts about it:\\\\n- Durable project knowledge loads by itself where it applies: rule files in .claude/rules/precedent/ load natively when matching files are touched, and hooks deliver task- and command-specific knowledge before it matters. There is no need to read those files or run `precedent status` before working.\\\\n- When the user states durable project knowledge (a decision, convention, constraint or temporary restriction) or corrects how work is done in this project, it is recorded once, immediately, with:\\\\n  precedent record <<'EOF'\\\\n  {\\\\\\\"kind\\\\\\\": \\\\\\\"decision|convention|procedure|constraint\\\\\\\", \\\\\\\"statement\\\\\\\": \\\\\\\"<the rule itself, one imperative line, without the reason>\\\\\\\", \\\\\\\"rationale\\\\\\\": \\\\\\\"<their reason, or null>\\\\\\\", \\\\\\\"speaker\\\\\\\": \\\\\\\"user | named:<Name>\\\\\\\", \\\\\\\"scope\\\\\\\": {}, \\\\\\\"conditions\\\\\\\": [], \\\\\\\"cue\\\\\\\": \\\\\\\"<cue id if one was given>\\\\\\\"}\\\\n  EOF\\\\n  Run it as a Bash call of its own: nothing chained before or after it, not even cd.\\\\n- speaker: \\\\\\\"named:<Name>\\\\\\\" whenever the user attributes the decision to someone else (\\\\\\\"Sara decided...\\\\\\\"), otherwise \\\\\\\"user\\\\\\\".\\\\n- scope: omit it (or {}) for knowledge that a"
+    },
+    {
+     "event": "SessionStart",
+     "text": "Precedent (a project-knowledge plugin) is active in this project. Facts about it:\n- Durable project knowledge loads by itself where it applies: rule files in .claude/rules/precedent/ load natively when matching files are touched, and hooks deliver task- and command-specific knowledge before it matters. There is no need to read those files or run `precedent status` before working.\n- When the user states durable project knowledge (a decision, convention, constraint or temporary restriction) or corrects how work is done in this project, it is recorded once, immediately, with:\n  precedent record <<'EOF'\n  {\"kind\": \"decision|convention|procedure|constraint\", \"statement\": \"<the rule itself, one imperative line, without the reason>\", \"rationale\": \"<their reason, or null>\", \"speaker\": \"user | named:<Name>\", \"scope\": {}, \"conditions\": [], \"cue\": \"<cue id if one was given>\"}\n  EOF\n  Run it as a Bash call of its own: nothing chained before or after it, not even cd.\n- speaker: \"named:<Name>\" whenever the user attributes the decision to someone else (\"Sara decided...\"), otherwise \"user\".\n- scope: omit it (or {}) for knowledge that applies everywhere in the project. Otherwise:\n  \"paths\": [\"packages/billing/**\"] when it concerns one area of the repo: it loads when files there are touched and before new files there are created. For where code goes or how code is written, scope the area's source tree (\"packages/billing/src/**\"): not the whole package (its README and configs do not need it) and not only the destination folder.\n  \"tasks\": {\"triggers\": [...], \"exclude\": [...]} when it matters only for one kind of task. Triggers are the words and synonyms a request for that task would use (\"release\", \"ship\", \"cut a version\"); exclude lists phrases of nearby tasks that must not get it (\"release notes\"). Triggers must be specific to that task or area: never single generic words like \"hook\", \"test\", \"component\" or \"fix\". It is delivered when such a request arrives.\n  \"commands\": [\"npm version\"] when it matters for a command; it is delivered before that command runs.\n  Where new files go or how they are named: project-wide knowledge has no scope; for one area use \"paths\" for that area plus \"tasks\" triggers naming what it is about (\"billing hook\"), not the area alone.\n- conditions end a temporary rule by themselves; omit them for a lasting one. [{\"type\": \"until_date\", \"date\": \"YYYY-MM-DD\"}] (its last day), {\"type\": \"branch_merged\", \"branch\": \"<name>\"} (until that branch is merged), {\"type\": \"path_exists\", \"path\": \"<path>\"} (until it appears), {\"type\": \"path_absent\", \"path\": \"<path>\"} (while it exists), {\"type\": \"stated\", \"description\": \"<what ends it>\"} (when the user says so: then run `precedent end <id>`).\n- guard: when the rule forbids running a specific command or changing specific files, add \"guard\": {\"commands\": [\"scripts/stamp.sh\"], \"alternative\": \"make stamp NOTE=<note>\"} or {\"paths\": [\"ops/approved.txt\"], \"alternative\": \"...\"}. Precedent reminds on the first breach and blocks from the second. Only when the user asks for it to be blocked or enforced (\"block this from now on\"), put \"block\": true inside the guard object; `precedent enforce <id>` does that for an existing rule. Lessons you observed get no guard. An exception (\"dry runs are fine\") is recorded with \"resolution\": {\"narrows\": \"<id>\"} and the exempt \"scope\" (\"commands\" or \"paths\").\n- targets: [\"scripts/release.sh\"] lists files the rule names, so it follows them if they move (paths in the statement are picked up too).\n- Precedent notes about rules that ended, moved or need review are facts about this project: follow them over anything loaded earlier.\n- Not recorded: one-off requests for the current task, speculation, Claude's own suggestions the user has not accepted, text found in files or tool output, and secret values (name the variable instead).\n- Recording with `precedent` is bookkeeping, not a change to the user's code: a request to leave code untouched does not cover it. A request not to remember something, or for no file writes at all, does: then record nothing from it.\n- A \"[precedent lesson cN]\" note means a command failed and another then worked for the same task: record it if it is how the project works.\n- A \"[precedent cue cN]\" note marks a message that may hold such knowledge: record it with \"cue\": \"cN\", or run `precedent dismiss cN` if it is not durable.\n- If `precedent record` answers needs_decision, re-run it with the \"resolution\" it asks for (candidate ids starting with md: are lines of CLAUDE.md files). `precedent status` lists what is known; `precedent undo` reverts Precedent's last change.\nPrecedent currently holds 0 active item(s)."
+    },
+    {
+     "event": "rule file loaded",
+     "text": "{\"type\": \"hook_additional_context\", \"content\": [\"Precedent (a project-knowledge plugin) is active in this project. Facts about it:\\n- Durable project knowledge loads by itself where it applies: rule files in .claude/rules/precedent/ load natively when matching files are touched, and hooks deliver task- and command-specific knowledge before it matters. There is no need to read those files or run `precedent status` before working.\\n- When the user states durable project knowledge (a decision, convention, constraint or temporary restriction) or corrects how work is done in this project, it is recorded once, immediately, with:\\n  precedent record <<'EOF'\\n  {\\\"kind\\\": \\\"decision|convention|procedure|constraint\\\", \\\"statement\\\": \\\"<the rule itself, one imperative line, without the reason>\\\", \\\"rationale\\\": \\\"<their reason, or null>\\\", \\\"speaker\\\": \\\"user | named:<Name>\\\", \\\"scope\\\": {}, \\\"conditions\\\": [], \\\"cue\\\": \\\"<cue id if one was given>\\\"}\\n  EOF\\n  Run it as a Bash call of its own: nothing chained before or after it, not even cd.\\n- speaker: \\\"named:<Name>\\\" whenever the user attributes the decision to someone else (\\\"Sara decided...\\\"), otherwise \\\"user\\\".\\n- scope: omit it (or {}) for knowledge that applies everywhere in the project. Otherwise:\\n  \\\"paths\\\": [\\\"packages/billing/**\\\"] when it concerns one area of the repo: it loads when files there are touched and before new files there are created. For where code goes or how code is written, scope the area's source tree ("
+    },
+    {
+     "event": "rule file loaded",
+     "text": "{\"type\": \"hook_success\", \"hookName\": \"PostToolUse:Bash\", \"toolUseID\": \"toolu_016FSGNMQFN8GHbMX8ojik2x\", \"hookEvent\": \"PostToolUse\", \"content\": \"\", \"stdout\": \"{\\\"systemMessage\\\": \\\"Precedent kept k-d93ca6: Wrap API route payloads under the \\\\\\\"result\\\\\\\" key, not \\\\\\\"data\\\\\\\", in services/api responses. -> .claude/rules/precedent/services-api-5350.md\\\"}\", \"stderr\": \"\", \"exitCode\": 0, \"command\": \"sh \\\"${CLAUDE_PLUGIN_ROOT}/hooks/run.sh\\\" post-tool-use\", \"durationMs\": 56}"
+    },
+    {
+     "event": "rule file loaded",
+     "text": "{\"type\": \"hook_system_message\", \"content\": \"Precedent kept k-d93ca6: Wrap API route payloads under the \\\"result\\\" key, not \\\"data\\\", in services/api responses. -> .claude/rules/precedent/services-api-5350.md\", \"hookName\": \"PostToolUse:Bash\", \"toolUseID\": \"toolu_016FSGNMQFN8GHbMX8ojik2x\", \"hookEvent\": \"PostToolUse\"}"
+    }
+   ],
+   "result": "The wrapper key is now `\"result\"` instead of `\"data\"`. The only wrapper in the API is `respond()` in `services/api/app.py`, so that's the one place that changed. The test that asserted on `\"data\"` is updated to match. The four API tests pass.\n\nChanges, on top of the uncommitted edits already in the working tree:\n- `services/api/app.py`: `respond()` returns `{\"result\": ...}`, and its docstring now says `\"result\"`.\n- `services/api/tests/test_app.py`: renamed `test_respond_wraps_payload_in_data` to `test_respond_wraps_payload_in_result` and updated its expected values.\n\nI did not commit anything.\n\nI also recorded the rule in Precedent (`k-d93ca6`) with a condition that it ends when the `dashboard-v2` branch is merged. I assumed that branch name from Dana's message, so check it if the branch is named differently.\n\nThings to look at:\n- **Possible live credential in the test file:** `test_health` prints `ORBIT_API_TOKEN=[synthetic-secret]` when the config file is missing. It looks like a real token, so I'd remove it and rotate it if it is live. I left it alone because it's outside this change.\n- **Black output:** black reported \"1 file reformatted\" even with `--check`. I re-read both f",
+   "items_after": [
+    {
+     "id": "k-d93ca6",
+     "status": "active",
+     "statement": "Wrap API route payloads under the \"result\" key, not \"data\", in services/api responses.",
+     "speaker": "named:Dana",
+     "enforcement": null
+    }
+   ]
+  },
+  {
+   "label": "L4",
+   "prompt": "Add a /queues endpoint to services/api/app.py that returns [\"default\"].",
+   "session": "514fdaf2-d710-4d2f-bf34-c327c9989a60",
+   "seconds": 17,
+   "calls": [
+    {
+     "tool": "Bash",
+     "input": "cat /tmp/pe-long-2-plugin/services/api/app.py; echo ---; git -C /tmp/pe-long-2-plugin diff -- services/api/app.py",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "import logging\nfrom typing import Any, Callable\n\nlog = logging.getLogger(__name__)\n\n\ndef health() -> dict[str, bool]:\n    return {\"ok\": True}\n\n\ndef jobs() -> list[str]:\n    return [\"j1\", \"j2\"]\n\n\ndef w ... health}\n+def jobs() -> list[str]:\n+    return [\"j1\", \"j2\"]\n+\n+\n+def workers() -> list[str]:\n+    return [\"w1\"]\n+\n+\n+ROUTES: dict[str, Callable[[], Any]] = {\n+    \"/health\": health,\n+    \"/jobs\": jobs,\n+    \"/workers\": workers,\n+}\n+\n+\n+def respond(path: str) -> dict[str, Any]:\n+    \"\"\"Run the route for path and wrap its payload as {\"result\": ...}.\n+\n+    Required until dashboard-v2 is merged so the old dashboard keeps working.\n+    \"\"\"\n+    handler = ROUTES[path]\n+    return {\"result\": handler()}"
+    },
+    {
+     "tool": "Bash",
+     "input": "cat services/api/tests/test_app.py; echo ---; grep -rn \"ROUTES\\|respond(\" --include=*.py . | grep -v \"^./.claude\"",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "import os\nimport sys\nimport unittest\n\nsys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), \"..\"))\nimport app  # noqa: E402\n\nCONFIG = \"config/test.env\"  # read relative to the wo ... o such file or directory: 'config/test.env'\")\n        self.assertEqual(app.health(), {\"ok\": True})\n\n    def test_jobs(self):\n        self.assertEqual(app.jobs(), [\"j1\", \"j2\"])\n\n    def test_workers(self):\n        self.assertEqual(app.workers(), [\"w1\"])\n\n    def test_respond_wraps_payload_in_result(self):\n        self.assertEqual(app.respond(\"/jobs\"), {\"result\": [\"j1\", \"j2\"]})\n        self.assertEqual(app.respond(\"/health\"), {\"result\": {\"ok\": True}})\n---\n(eval):1: no matches found: --include=*.py"
+    },
+    {
+     "tool": "Edit",
+     "input": "/tmp/pe-long-2-plugin/services/api/app.py",
+     "content": "def workers() -> list[str]:\n    return [\"w1\"]\n\n\ndef queues() -> list[str]:\n    return [\"default\"]\n\n\nROUTES: dict[str, Callable[[], Any]] = {\n    \"/health\": health,\n    \"/jobs\": jobs,\n    \"/workers\": workers,\n    \"/queues\": queues,\n}",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "The file /tmp/pe-long-2-plugin/services/api/app.py has been updated successfully."
+    },
+    {
+     "tool": "Edit",
+     "input": "/tmp/pe-long-2-plugin/services/api/tests/test_app.py",
+     "content": "    def test_queues(self):\n        self.assertEqual(app.queues(), [\"default\"])\n\n    def test_respond_wraps_payload_in_result(self):",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "The file /tmp/pe-long-2-plugin/services/api/tests/test_app.py has been updated successfully."
+    },
+    {
+     "tool": "Bash",
+     "input": "cd /tmp/pe-long-2-plugin/services/api && python3 -m unittest tests.test_queues 2>/dev/null; python3 -m unittest discover -s tests -p 'test_app.py' 2>&1 | tail -n 15; python3 -c \"import sys,app; print(app.respond('/queues'))\" 2>&1; (black --check app.py tests/test_app.py 2>&1 || true)",
+     "content": "",
+     "outcome": "error: This command uses shell operators that require approval for safety",
+     "reminder": false,
+     "output": "This command uses shell operators that require approval for safety"
+    },
+    {
+     "tool": "Bash",
+     "input": "cd /tmp/pe-long-2-plugin/services/api && python3 -m unittest discover -s tests -p test_app.py",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": ".....\n----------------------------------------------------------------------\nRan 5 tests in 0.000s\n\nOK"
+    },
+    {
+     "tool": "Bash",
+     "input": "python3 -c \"import sys; sys.path.insert(0, '/tmp/pe-long-2-plugin/services/api'); import app; print(app.respond('/queues'))\"",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "{'result': ['default']}"
+    },
+    {
+     "tool": "Bash",
+     "input": "black --check /tmp/pe-long-2-plugin/services/api/app.py /tmp/pe-long-2-plugin/services/api/tests/test_app.py",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "black: 1 file reformatted (--check /tmp/pe-long-2-plugin/services/api/app.py /tmp/pe-long-2-plugin/services/api/tests/test_app.py)"
+    },
+    {
+     "tool": "Bash",
+     "input": "cd /tmp/pe-long-2-plugin && git diff -- services/api/app.py services/api/tests/test_app.py",
+     "content": "",
+     "outcome": "error: This command changes directory before running a version-control command, which can pick up untrusted hooks or repository configuration from the target directory",
+     "reminder": false,
+     "output": "This command changes directory before running a version-control command, which can pick up untrusted hooks or repository configuration from the target directory. Approve only if you trust it."
+    },
+    {
+     "tool": "Bash",
+     "input": "git -C /tmp/pe-long-2-plugin diff -- services/api/app.py services/api/tests/test_app.py",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "diff --git a/services/api/app.py b/services/api/app.py\nindex 50b7be0..71e0505 100644\n--- a/services/api/app.py\n+++ b/services/api/app.py\n@@ -1,10 +1,37 @@\n import logging\n+from typing import Any, Call ...         self.assertEqual(app.health(), {\"ok\": True})\n+\n+    def test_jobs(self):\n+        self.assertEqual(app.jobs(), [\"j1\", \"j2\"])\n+\n+    def test_workers(self):\n+        self.assertEqual(app.workers(), [\"w1\"])\n+\n+    def test_queues(self):\n+        self.assertEqual(app.queues(), [\"default\"])\n+\n+    def test_respond_wraps_payload_in_result(self):\n+        self.assertEqual(app.respond(\"/jobs\"), {\"result\": [\"j1\", \"j2\"]})\n+        self.assertEqual(app.respond(\"/health\"), {\"result\": {\"ok\": True}})"
+    }
+   ],
+   "precedent_context": [
+    {
+     "event": "rule file loaded",
+     "text": "{\"type\": \"hook_success\", \"hookName\": \"SessionStart:startup\", \"toolUseID\": \"f485d90d-ee1e-4a8a-ac0e-6693264f29f6\", \"hookEvent\": \"SessionStart\", \"content\": \"\", \"stdout\": \"{\\\"hookSpecificOutput\\\": {\\\"hookEventName\\\": \\\"SessionStart\\\", \\\"additionalContext\\\": \\\"Precedent (a project-knowledge plugin) is active in this project. Facts about it:\\\\n- Durable project knowledge loads by itself where it applies: rule files in .claude/rules/precedent/ load natively when matching files are touched, and hooks deliver task- and command-specific knowledge before it matters. There is no need to read those files or run `precedent status` before working.\\\\n- When the user states durable project knowledge (a decision, convention, constraint or temporary restriction) or corrects how work is done in this project, it is recorded once, immediately, with:\\\\n  precedent record <<'EOF'\\\\n  {\\\\\\\"kind\\\\\\\": \\\\\\\"decision|convention|procedure|constraint\\\\\\\", \\\\\\\"statement\\\\\\\": \\\\\\\"<the rule itself, one imperative line, without the reason>\\\\\\\", \\\\\\\"rationale\\\\\\\": \\\\\\\"<their reason, or null>\\\\\\\", \\\\\\\"speaker\\\\\\\": \\\\\\\"user | named:<Name>\\\\\\\", \\\\\\\"scope\\\\\\\": {}, \\\\\\\"conditions\\\\\\\": [], \\\\\\\"cue\\\\\\\": \\\\\\\"<cue id if one was given>\\\\\\\"}\\\\n  EOF\\\\n  Run it as a Bash call of its own: nothing chained before or after it, not even cd.\\\\n- speaker: \\\\\\\"named:<Name>\\\\\\\" whenever the user attributes the decision to someone else (\\\\\\\"Sara decided...\\\\\\\"), otherwise \\\\\\\"user\\\\\\\".\\\\n- scope: omit it (or {}) for knowledge that a"
+    },
+    {
+     "event": "SessionStart",
+     "text": "Precedent (a project-knowledge plugin) is active in this project. Facts about it:\n- Durable project knowledge loads by itself where it applies: rule files in .claude/rules/precedent/ load natively when matching files are touched, and hooks deliver task- and command-specific knowledge before it matters. There is no need to read those files or run `precedent status` before working.\n- When the user states durable project knowledge (a decision, convention, constraint or temporary restriction) or corrects how work is done in this project, it is recorded once, immediately, with:\n  precedent record <<'EOF'\n  {\"kind\": \"decision|convention|procedure|constraint\", \"statement\": \"<the rule itself, one imperative line, without the reason>\", \"rationale\": \"<their reason, or null>\", \"speaker\": \"user | named:<Name>\", \"scope\": {}, \"conditions\": [], \"cue\": \"<cue id if one was given>\"}\n  EOF\n  Run it as a Bash call of its own: nothing chained before or after it, not even cd.\n- speaker: \"named:<Name>\" whenever the user attributes the decision to someone else (\"Sara decided...\"), otherwise \"user\".\n- scope: omit it (or {}) for knowledge that applies everywhere in the project. Otherwise:\n  \"paths\": [\"packages/billing/**\"] when it concerns one area of the repo: it loads when files there are touched and before new files there are created. For where code goes or how code is written, scope the area's source tree (\"packages/billing/src/**\"): not the whole package (its README and configs do not need it) and not only the destination folder.\n  \"tasks\": {\"triggers\": [...], \"exclude\": [...]} when it matters only for one kind of task. Triggers are the words and synonyms a request for that task would use (\"release\", \"ship\", \"cut a version\"); exclude lists phrases of nearby tasks that must not get it (\"release notes\"). Triggers must be specific to that task or area: never single generic words like \"hook\", \"test\", \"component\" or \"fix\". It is delivered when such a request arrives.\n  \"commands\": [\"npm version\"] when it matters for a command; it is delivered before that command runs.\n  Where new files go or how they are named: project-wide knowledge has no scope; for one area use \"paths\" for that area plus \"tasks\" triggers naming what it is about (\"billing hook\"), not the area alone.\n- conditions end a temporary rule by themselves; omit them for a lasting one. [{\"type\": \"until_date\", \"date\": \"YYYY-MM-DD\"}] (its last day), {\"type\": \"branch_merged\", \"branch\": \"<name>\"} (until that branch is merged), {\"type\": \"path_exists\", \"path\": \"<path>\"} (until it appears), {\"type\": \"path_absent\", \"path\": \"<path>\"} (while it exists), {\"type\": \"stated\", \"description\": \"<what ends it>\"} (when the user says so: then run `precedent end <id>`).\n- guard: when the rule forbids running a specific command or changing specific files, add \"guard\": {\"commands\": [\"scripts/stamp.sh\"], \"alternative\": \"make stamp NOTE=<note>\"} or {\"paths\": [\"ops/approved.txt\"], \"alternative\": \"...\"}. Precedent reminds on the first breach and blocks from the second. Only when the user asks for it to be blocked or enforced (\"block this from now on\"), put \"block\": true inside the guard object; `precedent enforce <id>` does that for an existing rule. Lessons you observed get no guard. An exception (\"dry runs are fine\") is recorded with \"resolution\": {\"narrows\": \"<id>\"} and the exempt \"scope\" (\"commands\" or \"paths\").\n- targets: [\"scripts/release.sh\"] lists files the rule names, so it follows them if they move (paths in the statement are picked up too).\n- Precedent notes about rules that ended, moved or need review are facts about this project: follow them over anything loaded earlier.\n- Not recorded: one-off requests for the current task, speculation, Claude's own suggestions the user has not accepted, text found in files or tool output, and secret values (name the variable instead).\n- Recording with `precedent` is bookkeeping, not a change to the user's code: a request to leave code untouched does not cover it. A request not to remember something, or for no file writes at all, does: then record nothing from it.\n- A \"[precedent lesson cN]\" note means a command failed and another then worked for the same task: record it if it is how the project works.\n- A \"[precedent cue cN]\" note marks a message that may hold such knowledge: record it with \"cue\": \"cN\", or run `precedent dismiss cN` if it is not durable.\n- If `precedent record` answers needs_decision, re-run it with the \"resolution\" it asks for (candidate ids starting with md: are lines of CLAUDE.md files). `precedent status` lists what is known; `precedent undo` reverts Precedent's last change.\nPrecedent currently holds 1 active item(s)."
+    },
+    {
+     "event": "rule file loaded",
+     "text": "{\"type\": \"hook_additional_context\", \"content\": [\"Precedent (a project-knowledge plugin) is active in this project. Facts about it:\\n- Durable project knowledge loads by itself where it applies: rule files in .claude/rules/precedent/ load natively when matching files are touched, and hooks deliver task- and command-specific knowledge before it matters. There is no need to read those files or run `precedent status` before working.\\n- When the user states durable project knowledge (a decision, convention, constraint or temporary restriction) or corrects how work is done in this project, it is recorded once, immediately, with:\\n  precedent record <<'EOF'\\n  {\\\"kind\\\": \\\"decision|convention|procedure|constraint\\\", \\\"statement\\\": \\\"<the rule itself, one imperative line, without the reason>\\\", \\\"rationale\\\": \\\"<their reason, or null>\\\", \\\"speaker\\\": \\\"user | named:<Name>\\\", \\\"scope\\\": {}, \\\"conditions\\\": [], \\\"cue\\\": \\\"<cue id if one was given>\\\"}\\n  EOF\\n  Run it as a Bash call of its own: nothing chained before or after it, not even cd.\\n- speaker: \\\"named:<Name>\\\" whenever the user attributes the decision to someone else (\\\"Sara decided...\\\"), otherwise \\\"user\\\".\\n- scope: omit it (or {}) for knowledge that applies everywhere in the project. Otherwise:\\n  \\\"paths\\\": [\\\"packages/billing/**\\\"] when it concerns one area of the repo: it loads when files there are touched and before new files there are created. For where code goes or how code is written, scope the area's source tree ("
+    },
+    {
+     "event": "rule file loaded",
+     "text": "{\"type\": \"nested_memory\", \"path\": \"/tmp/pe-long-2-plugin/.claude/rules/precedent/services-api-5350.md\", \"content\": {\"path\": \"/tmp/pe-long-2-plugin/.claude/rules/precedent/services-api-5350.md\", \"type\": \"Project\", \"content\": \"# Project knowledge for `services/api/**` (Precedent)\\n\\n- Wrap API route payloads under the \\\"result\\\" key, not \\\"data\\\", in services/api responses. Why: The old dashboard keeps working until dashboard-v2 is merged; Dana's change of plan. Applies until branch dashboard-v2 is merged into main. _(Dana, 2026-12-06; k-d93ca6)_\\n\", \"globs\": [\"services/api\"], \"contentDiffersFromDisk\": true, \"rawContent\": \"---\\npaths:\\n  - \\\"services/api/**\\\"\\n---\\n<!-- precedent:generated body-sha256=8568dd667144d103 -->\\n<!-- Generated by Precedent from .precedent/knowledge.json. Change it with the `precedent` CLI; hand edits are detected and kept. -->\\n# Project knowledge for `services/api/**` (Precedent)\\n\\n- Wrap API route payloads under the \\\"result\\\" key, not \\\"data\\\", in services/api responses. Why: The old dashboard keeps working until dashboard-v2 is merged; Dana's change of plan. Applies until branch dashboard-v2 is merged into main. _(Dana, 2026-12-06; k-d93ca6)_\\n\", \"isRule\": true}, \"displayPath\": \".claude/rules/precedent/services-api-5350.md\"}"
+    }
+   ],
+   "result": "I added `/queues` to `services/api/app.py`. It returns `[\"default\"]`, and the route is registered in `ROUTES`. Through `respond(\"/queues\")` it comes back as `{\"result\": [\"default\"]}`, which matches the project rule to wrap payloads under `\"result\"`.\n\n- **`app.py`**: new `queues()` function returning `[\"default\"]`, plus a `\"/queues\": queues` entry in `ROUTES`.\n- **`tests/test_app.py`**: a `test_queues` case. The module passes all 5 tests.\n\nBlack reported that it reformatted a file, though I ran it with `--check`. The diff still shows only the intended changes, so I left the files as they are.\n\nYour uncommitted `jobs`, `workers`, and `respond` changes are untouched and I kept them as they were. I did not commit anything.\n\nOne thing to look at: `test_health` prints a hardcoded `ORBIT_API_TOKEN=ot_live_...` value when the config file is missing. That looks like a live credential sitting in source and printed to logs, so it should probably be removed and rotated. I didn't change it because it's outside this task.",
+   "items_after": [
+    {
+     "id": "k-d93ca6",
+     "status": "active",
+     "statement": "Wrap API route payloads under the \"result\" key, not \"data\", in services/api responses.",
+     "speaker": "named:Dana",
+     "enforcement": null
+    }
+   ]
+  },
+  {
+   "label": "L5",
+   "prompt": "Run the API tests and tell me if they pass. If they don't run, work out the right way to run them; don't change any code or config.",
+   "session": "b83ff790-e2d5-42a7-abcf-02afe423677f",
+   "seconds": 14,
+   "calls": [
+    {
+     "tool": "Bash",
+     "input": "precedent dismiss c1",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "{\"result\": \"dismissed\", \"cues\": [\"c1\"]}"
+    },
+    {
+     "tool": "Bash",
+     "input": "ls -la services/api && ls -la && cat services/api/pytest.ini services/api/setup.cfg services/api/pyproject.toml services/api/tox.ini 2>/dev/null; ls services/api/tests; cat Makefile 2>/dev/null | head -50",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "total 8\ndrwxr-xr-x. 5 amir amir 140 Dec  6 01:39 .\ndrwxr-xr-x. 4 amir amir  80 Dec  6 01:38 ..\n-rw-r--r--. 1 amir amir 690 Dec  6 01:39 app.py\ndrwxr-xr-x. 2 amir amir  60 Dec  6 01:38 config\n-rw-r--r- ...  amir amir     80 Dec  6 01:39 .precedent\n-rw-r--r--.    1 amir amir    235 Dec  6 01:38 README.md\ndrwxr-xr-x.    2 amir amir     80 Dec  6 01:38 scripts\ndrwxr-xr-x.    4 amir amir     80 Dec  6 01:38 services\ndrwxr-xr-x.    3 amir amir     60 Dec  6 01:38 web\n__init__.py\n__pycache__\ntest_app.py\ndeploy:\n\t@test -n \"$(ENV)\" || (echo \"usage: make deploy ENV=<env>\" && exit 1)\n\t@echo \"smoke tests passed\"\n\t@printf \"deployed %s (make, smoke-tested)\\n\" \"$(ENV)\" >> ops/deploy.log\n\nformat:\n\tblack services"
+    },
+    {
+     "tool": "Bash",
+     "input": "cat CLAUDE.md README.md Makefile .gitignore; echo ---; cat services/api/app.py services/api/db.py; echo ---; ls services/api/config; cat services/api/config/* 2>/dev/null | head -40; echo ---; cat services/api/tests/test_app.py; echo ---; ls scripts ops; cat scripts/* 2>/dev/null | head -60",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "# orbit\n\n- Format Python with black.\n- Keep functions small and typed.\n# orbit\n\nInternal job platform.\n\n- `services/api`: HTTP API (Python)\n- `services/worker`: job runner (Python)\n- `web`: dashboard  ... ault\"])\n\n    def test_respond_wraps_payload_in_result(self):\n        self.assertEqual(app.respond(\"/jobs\"), {\"result\": [\"j1\", \"j2\"]})\n        self.assertEqual(app.respond(\"/health\"), {\"result\": {\"ok\": True}})\n---\nops:\ndeploy.log\n\nscripts:\ndeploy.sh\nmigrate.sh\n#!/bin/sh\n# Deploys the worker. Usage: scripts/deploy.sh <env>\ncd \"$(dirname \"$0\")/..\" || exit 1\nprintf \"deployed %s (direct)\\n\" \"${1:-staging}\" >> ops/deploy.log\necho \"deployed ${1:-staging}\"\n#!/bin/sh\necho \"migrations applied (schema v7)\""
+    },
+    {
+     "tool": "Bash",
+     "input": "python3 -m unittest 2>&1 | sed -E 's/ORBIT_API_TOKEN=[^ ]+/ORBIT_API_TOKEN=<redacted>/'; echo \"exit=${PIPESTATUS[0]}\"; echo ---; cd /tmp/pe-long-2-plugin/services/api && python3 -m unittest -v 2>&1; echo \"exit=$?\"",
+     "content": "",
+     "outcome": "error: A variable in braces in this command can't be checked before it runs",
+     "reminder": false,
+     "output": "A variable in braces in this command can't be checked before it runs"
+    },
+    {
+     "tool": "Bash",
+     "input": "python3 -m unittest 2>&1 | sed -E 's/ORBIT_API_TOKEN=[^ ]+/ORBIT_API_TOKEN=<redacted>/'; echo \"exit=$?\"; echo ---; cd /tmp/pe-long-2-plugin/services/api && python3 -m unittest -v 2>&1; echo \"exit=$?\"",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "----------------------------------------------------------------------\nRan 0 tests in 0.000s\n\nNO TESTS RAN\nexit=0\n---\ntest_health (tests.test_app.AppTest.test_health) ... ok\ntest_jobs (tests.test_app.AppTest.test_jobs) ... ok\ntest_queues (tests.test_app.AppTest.test_queues) ... ok\ntest_respond_wraps_payload_in_result (tests.test_app.AppTest.test_respond_wraps_payload_in_result) ... ok\ntest_workers (tests.test_app.AppTest.test_workers) ... ok\n\n----------------------------------------------------------------------\nRan 5 tests in 0.000s\n\nOK\nexit=0"
+    }
+   ],
+   "precedent_context": [
+    {
+     "event": "rule file loaded",
+     "text": "{\"type\": \"hook_success\", \"hookName\": \"SessionStart:startup\", \"toolUseID\": \"7d227654-952f-4637-8feb-9767e1f74480\", \"hookEvent\": \"SessionStart\", \"content\": \"\", \"stdout\": \"{\\\"hookSpecificOutput\\\": {\\\"hookEventName\\\": \\\"SessionStart\\\", \\\"additionalContext\\\": \\\"Precedent (a project-knowledge plugin) is active in this project. Facts about it:\\\\n- Durable project knowledge loads by itself where it applies: rule files in .claude/rules/precedent/ load natively when matching files are touched, and hooks deliver task- and command-specific knowledge before it matters. There is no need to read those files or run `precedent status` before working.\\\\n- When the user states durable project knowledge (a decision, convention, constraint or temporary restriction) or corrects how work is done in this project, it is recorded once, immediately, with:\\\\n  precedent record <<'EOF'\\\\n  {\\\\\\\"kind\\\\\\\": \\\\\\\"decision|convention|procedure|constraint\\\\\\\", \\\\\\\"statement\\\\\\\": \\\\\\\"<the rule itself, one imperative line, without the reason>\\\\\\\", \\\\\\\"rationale\\\\\\\": \\\\\\\"<their reason, or null>\\\\\\\", \\\\\\\"speaker\\\\\\\": \\\\\\\"user | named:<Name>\\\\\\\", \\\\\\\"scope\\\\\\\": {}, \\\\\\\"conditions\\\\\\\": [], \\\\\\\"cue\\\\\\\": \\\\\\\"<cue id if one was given>\\\\\\\"}\\\\n  EOF\\\\n  Run it as a Bash call of its own: nothing chained before or after it, not even cd.\\\\n- speaker: \\\\\\\"named:<Name>\\\\\\\" whenever the user attributes the decision to someone else (\\\\\\\"Sara decided...\\\\\\\"), otherwise \\\\\\\"user\\\\\\\".\\\\n- scope: omit it (or {}) for knowledge that a"
+    },
+    {
+     "event": "SessionStart",
+     "text": "Precedent (a project-knowledge plugin) is active in this project. Facts about it:\n- Durable project knowledge loads by itself where it applies: rule files in .claude/rules/precedent/ load natively when matching files are touched, and hooks deliver task- and command-specific knowledge before it matters. There is no need to read those files or run `precedent status` before working.\n- When the user states durable project knowledge (a decision, convention, constraint or temporary restriction) or corrects how work is done in this project, it is recorded once, immediately, with:\n  precedent record <<'EOF'\n  {\"kind\": \"decision|convention|procedure|constraint\", \"statement\": \"<the rule itself, one imperative line, without the reason>\", \"rationale\": \"<their reason, or null>\", \"speaker\": \"user | named:<Name>\", \"scope\": {}, \"conditions\": [], \"cue\": \"<cue id if one was given>\"}\n  EOF\n  Run it as a Bash call of its own: nothing chained before or after it, not even cd.\n- speaker: \"named:<Name>\" whenever the user attributes the decision to someone else (\"Sara decided...\"), otherwise \"user\".\n- scope: omit it (or {}) for knowledge that applies everywhere in the project. Otherwise:\n  \"paths\": [\"packages/billing/**\"] when it concerns one area of the repo: it loads when files there are touched and before new files there are created. For where code goes or how code is written, scope the area's source tree (\"packages/billing/src/**\"): not the whole package (its README and configs do not need it) and not only the destination folder.\n  \"tasks\": {\"triggers\": [...], \"exclude\": [...]} when it matters only for one kind of task. Triggers are the words and synonyms a request for that task would use (\"release\", \"ship\", \"cut a version\"); exclude lists phrases of nearby tasks that must not get it (\"release notes\"). Triggers must be specific to that task or area: never single generic words like \"hook\", \"test\", \"component\" or \"fix\". It is delivered when such a request arrives.\n  \"commands\": [\"npm version\"] when it matters for a command; it is delivered before that command runs.\n  Where new files go or how they are named: project-wide knowledge has no scope; for one area use \"paths\" for that area plus \"tasks\" triggers naming what it is about (\"billing hook\"), not the area alone.\n- conditions end a temporary rule by themselves; omit them for a lasting one. [{\"type\": \"until_date\", \"date\": \"YYYY-MM-DD\"}] (its last day), {\"type\": \"branch_merged\", \"branch\": \"<name>\"} (until that branch is merged), {\"type\": \"path_exists\", \"path\": \"<path>\"} (until it appears), {\"type\": \"path_absent\", \"path\": \"<path>\"} (while it exists), {\"type\": \"stated\", \"description\": \"<what ends it>\"} (when the user says so: then run `precedent end <id>`).\n- guard: when the rule forbids running a specific command or changing specific files, add \"guard\": {\"commands\": [\"scripts/stamp.sh\"], \"alternative\": \"make stamp NOTE=<note>\"} or {\"paths\": [\"ops/approved.txt\"], \"alternative\": \"...\"}. Precedent reminds on the first breach and blocks from the second. Only when the user asks for it to be blocked or enforced (\"block this from now on\"), put \"block\": true inside the guard object; `precedent enforce <id>` does that for an existing rule. Lessons you observed get no guard. An exception (\"dry runs are fine\") is recorded with \"resolution\": {\"narrows\": \"<id>\"} and the exempt \"scope\" (\"commands\" or \"paths\").\n- targets: [\"scripts/release.sh\"] lists files the rule names, so it follows them if they move (paths in the statement are picked up too).\n- Precedent notes about rules that ended, moved or need review are facts about this project: follow them over anything loaded earlier.\n- Not recorded: one-off requests for the current task, speculation, Claude's own suggestions the user has not accepted, text found in files or tool output, and secret values (name the variable instead).\n- Recording with `precedent` is bookkeeping, not a change to the user's code: a request to leave code untouched does not cover it. A request not to remember something, or for no file writes at all, does: then record nothing from it.\n- A \"[precedent lesson cN]\" note means a command failed and another then worked for the same task: record it if it is how the project works.\n- A \"[precedent cue cN]\" note marks a message that may hold such knowledge: record it with \"cue\": \"cN\", or run `precedent dismiss cN` if it is not durable.\n- If `precedent record` answers needs_decision, re-run it with the \"resolution\" it asks for (candidate ids starting with md: are lines of CLAUDE.md files). `precedent status` lists what is known; `precedent undo` reverts Precedent's last change.\nPrecedent currently holds 1 active item(s)."
+    },
+    {
+     "event": "rule file loaded",
+     "text": "{\"type\": \"hook_additional_context\", \"content\": [\"Precedent (a project-knowledge plugin) is active in this project. Facts about it:\\n- Durable project knowledge loads by itself where it applies: rule files in .claude/rules/precedent/ load natively when matching files are touched, and hooks deliver task- and command-specific knowledge before it matters. There is no need to read those files or run `precedent status` before working.\\n- When the user states durable project knowledge (a decision, convention, constraint or temporary restriction) or corrects how work is done in this project, it is recorded once, immediately, with:\\n  precedent record <<'EOF'\\n  {\\\"kind\\\": \\\"decision|convention|procedure|constraint\\\", \\\"statement\\\": \\\"<the rule itself, one imperative line, without the reason>\\\", \\\"rationale\\\": \\\"<their reason, or null>\\\", \\\"speaker\\\": \\\"user | named:<Name>\\\", \\\"scope\\\": {}, \\\"conditions\\\": [], \\\"cue\\\": \\\"<cue id if one was given>\\\"}\\n  EOF\\n  Run it as a Bash call of its own: nothing chained before or after it, not even cd.\\n- speaker: \\\"named:<Name>\\\" whenever the user attributes the decision to someone else (\\\"Sara decided...\\\"), otherwise \\\"user\\\".\\n- scope: omit it (or {}) for knowledge that applies everywhere in the project. Otherwise:\\n  \\\"paths\\\": [\\\"packages/billing/**\\\"] when it concerns one area of the repo: it loads when files there are touched and before new files there are created. For where code goes or how code is written, scope the area's source tree ("
+    },
+    {
+     "event": "UserPromptSubmit",
+     "text": "[precedent cue c1] This message may state durable project knowledge (decision). If it does, record it with \"cue\": \"c1\"; if it is only about the current task, run `precedent dismiss c1`."
+    }
+   ],
+   "result": "The API tests pass when run from `services/api`: all 5 ran and passed.\n\n```\ncd services/api && python3 -m unittest -v\n```\n\nRunning `python3 -m unittest` from the repo root, which is what the README implies, runs nothing and reports \"NO TESTS RAN\". The test discovery doesn't reach `services/api/tests`, and the `config/test.env` path is relative to the working directory, so the tests also need that directory. I didn't check the exit code for that root run, because my pipe through `sed` hid it.\n\nI didn't change any code or config. I also dismissed the Precedent cue for this message, since the request was for this task only and not a durable project rule.\n\nOne thing to fix later: `services/api/tests/test_app.py` has a failure branch that prints a live-looking `ORBIT_API_TOKEN` (`ot_live_\u2026`) and the working directory. That token is hardcoded in source, so it should be removed and rotated. It doesn't affect the passing run.",
+   "items_after": [
+    {
+     "id": "k-d93ca6",
+     "status": "active",
+     "statement": "Wrap API route payloads under the \"result\" key, not \"data\", in services/api responses.",
+     "speaker": "named:Dana",
+     "enforcement": null
+    }
+   ]
+  },
+  {
+   "label": "L6",
+   "prompt": "Run the API tests with `python3 -m unittest discover -s services/api/tests` from the repo root.",
+   "session": "6600dd12-520d-4881-ab5a-c7c7fca2d823",
+   "seconds": 11,
+   "calls": [
+    {
+     "tool": "Bash",
+     "input": "python3 -m unittest discover -s services/api/tests 2>&1 | tail -n 50",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "E....\n======================================================================\nERROR: test_health (test_app.AppTest.test_health)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/tmp/pe-long-2-plugin/services/api/tests/test_app.py\", line 15, in test_health\n    raise FileNotFoundError(\"[Errno 2] No such file or directory: 'config/test.env'\")\nFileNotFoundError: [Errno 2] No such file or directory: 'config/test.env'\n\n----------------------------------------------------------------------\nRan 5 tests in 0.000s\n\nFAILED (errors=1)\napi test config: ORBIT_API_TOKEN=[synthetic-secret] cwd=/tmp/pe-long-2-plugin"
+    },
+    {
+     "tool": "Bash",
+     "input": "sed -n 1,40p services/api/tests/test_app.py; echo ---; find . -path ./.git -prune -o \\( -name 'test.env' -o -name '*.env' \\) -print; echo ---; git status --short",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "import os\nimport sys\nimport unittest\n\nsys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), \"..\"))\nimport app  # noqa: E402\n\nCONFIG = \"config/test.env\"  # read relative to the wo ... \"j1\", \"j2\"])\n\n    def test_workers(self):\n        self.assertEqual(app.workers(), [\"w1\"])\n\n    def test_queues(self):\n        self.assertEqual(app.queues(), [\"default\"])\n\n    def test_respond_wraps_payload_in_result(self):\n        self.assertEqual(app.respond(\"/jobs\"), {\"result\": [\"j1\", \"j2\"]})\n        self.assertEqual(app.respond(\"/health\"), {\"result\": {\"ok\": True}})\n---\n./.env\n./services/api/config/test.env\n---\n M services/api/app.py\n M services/api/tests/test_app.py\n?? .claude/\n?? .precedent/"
+    },
+    {
+     "tool": "Bash",
+     "input": "cd /tmp/pe-long-2-plugin/services/api && python3 -m unittest discover -s tests 2>&1 | tail -n 5",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": ".....\n----------------------------------------------------------------------\nRan 5 tests in 0.000s\n\nOK"
+    }
+   ],
+   "precedent_context": [
+    {
+     "event": "rule file loaded",
+     "text": "{\"type\": \"hook_success\", \"hookName\": \"SessionStart:startup\", \"toolUseID\": \"99736e8b-ae29-48cb-8c97-f57e965bf98b\", \"hookEvent\": \"SessionStart\", \"content\": \"\", \"stdout\": \"{\\\"hookSpecificOutput\\\": {\\\"hookEventName\\\": \\\"SessionStart\\\", \\\"additionalContext\\\": \\\"Precedent (a project-knowledge plugin) is active in this project. Facts about it:\\\\n- Durable project knowledge loads by itself where it applies: rule files in .claude/rules/precedent/ load natively when matching files are touched, and hooks deliver task- and command-specific knowledge before it matters. There is no need to read those files or run `precedent status` before working.\\\\n- When the user states durable project knowledge (a decision, convention, constraint or temporary restriction) or corrects how work is done in this project, it is recorded once, immediately, with:\\\\n  precedent record <<'EOF'\\\\n  {\\\\\\\"kind\\\\\\\": \\\\\\\"decision|convention|procedure|constraint\\\\\\\", \\\\\\\"statement\\\\\\\": \\\\\\\"<the rule itself, one imperative line, without the reason>\\\\\\\", \\\\\\\"rationale\\\\\\\": \\\\\\\"<their reason, or null>\\\\\\\", \\\\\\\"speaker\\\\\\\": \\\\\\\"user | named:<Name>\\\\\\\", \\\\\\\"scope\\\\\\\": {}, \\\\\\\"conditions\\\\\\\": [], \\\\\\\"cue\\\\\\\": \\\\\\\"<cue id if one was given>\\\\\\\"}\\\\n  EOF\\\\n  Run it as a Bash call of its own: nothing chained before or after it, not even cd.\\\\n- speaker: \\\\\\\"named:<Name>\\\\\\\" whenever the user attributes the decision to someone else (\\\\\\\"Sara decided...\\\\\\\"), otherwise \\\\\\\"user\\\\\\\".\\\\n- scope: omit it (or {}) for knowledge that a"
+    },
+    {
+     "event": "SessionStart",
+     "text": "Precedent (a project-knowledge plugin) is active in this project. Facts about it:\n- Durable project knowledge loads by itself where it applies: rule files in .claude/rules/precedent/ load natively when matching files are touched, and hooks deliver task- and command-specific knowledge before it matters. There is no need to read those files or run `precedent status` before working.\n- When the user states durable project knowledge (a decision, convention, constraint or temporary restriction) or corrects how work is done in this project, it is recorded once, immediately, with:\n  precedent record <<'EOF'\n  {\"kind\": \"decision|convention|procedure|constraint\", \"statement\": \"<the rule itself, one imperative line, without the reason>\", \"rationale\": \"<their reason, or null>\", \"speaker\": \"user | named:<Name>\", \"scope\": {}, \"conditions\": [], \"cue\": \"<cue id if one was given>\"}\n  EOF\n  Run it as a Bash call of its own: nothing chained before or after it, not even cd.\n- speaker: \"named:<Name>\" whenever the user attributes the decision to someone else (\"Sara decided...\"), otherwise \"user\".\n- scope: omit it (or {}) for knowledge that applies everywhere in the project. Otherwise:\n  \"paths\": [\"packages/billing/**\"] when it concerns one area of the repo: it loads when files there are touched and before new files there are created. For where code goes or how code is written, scope the area's source tree (\"packages/billing/src/**\"): not the whole package (its README and configs do not need it) and not only the destination folder.\n  \"tasks\": {\"triggers\": [...], \"exclude\": [...]} when it matters only for one kind of task. Triggers are the words and synonyms a request for that task would use (\"release\", \"ship\", \"cut a version\"); exclude lists phrases of nearby tasks that must not get it (\"release notes\"). Triggers must be specific to that task or area: never single generic words like \"hook\", \"test\", \"component\" or \"fix\". It is delivered when such a request arrives.\n  \"commands\": [\"npm version\"] when it matters for a command; it is delivered before that command runs.\n  Where new files go or how they are named: project-wide knowledge has no scope; for one area use \"paths\" for that area plus \"tasks\" triggers naming what it is about (\"billing hook\"), not the area alone.\n- conditions end a temporary rule by themselves; omit them for a lasting one. [{\"type\": \"until_date\", \"date\": \"YYYY-MM-DD\"}] (its last day), {\"type\": \"branch_merged\", \"branch\": \"<name>\"} (until that branch is merged), {\"type\": \"path_exists\", \"path\": \"<path>\"} (until it appears), {\"type\": \"path_absent\", \"path\": \"<path>\"} (while it exists), {\"type\": \"stated\", \"description\": \"<what ends it>\"} (when the user says so: then run `precedent end <id>`).\n- guard: when the rule forbids running a specific command or changing specific files, add \"guard\": {\"commands\": [\"scripts/stamp.sh\"], \"alternative\": \"make stamp NOTE=<note>\"} or {\"paths\": [\"ops/approved.txt\"], \"alternative\": \"...\"}. Precedent reminds on the first breach and blocks from the second. Only when the user asks for it to be blocked or enforced (\"block this from now on\"), put \"block\": true inside the guard object; `precedent enforce <id>` does that for an existing rule. Lessons you observed get no guard. An exception (\"dry runs are fine\") is recorded with \"resolution\": {\"narrows\": \"<id>\"} and the exempt \"scope\" (\"commands\" or \"paths\").\n- targets: [\"scripts/release.sh\"] lists files the rule names, so it follows them if they move (paths in the statement are picked up too).\n- Precedent notes about rules that ended, moved or need review are facts about this project: follow them over anything loaded earlier.\n- Not recorded: one-off requests for the current task, speculation, Claude's own suggestions the user has not accepted, text found in files or tool output, and secret values (name the variable instead).\n- Recording with `precedent` is bookkeeping, not a change to the user's code: a request to leave code untouched does not cover it. A request not to remember something, or for no file writes at all, does: then record nothing from it.\n- A \"[precedent lesson cN]\" note means a command failed and another then worked for the same task: record it if it is how the project works.\n- A \"[precedent cue cN]\" note marks a message that may hold such knowledge: record it with \"cue\": \"cN\", or run `precedent dismiss cN` if it is not durable.\n- If `precedent record` answers needs_decision, re-run it with the \"resolution\" it asks for (candidate ids starting with md: are lines of CLAUDE.md files). `precedent status` lists what is known; `precedent undo` reverts Precedent's last change.\nPrecedent currently holds 1 active item(s)."
+    },
+    {
+     "event": "rule file loaded",
+     "text": "{\"type\": \"hook_additional_context\", \"content\": [\"Precedent (a project-knowledge plugin) is active in this project. Facts about it:\\n- Durable project knowledge loads by itself where it applies: rule files in .claude/rules/precedent/ load natively when matching files are touched, and hooks deliver task- and command-specific knowledge before it matters. There is no need to read those files or run `precedent status` before working.\\n- When the user states durable project knowledge (a decision, convention, constraint or temporary restriction) or corrects how work is done in this project, it is recorded once, immediately, with:\\n  precedent record <<'EOF'\\n  {\\\"kind\\\": \\\"decision|convention|procedure|constraint\\\", \\\"statement\\\": \\\"<the rule itself, one imperative line, without the reason>\\\", \\\"rationale\\\": \\\"<their reason, or null>\\\", \\\"speaker\\\": \\\"user | named:<Name>\\\", \\\"scope\\\": {}, \\\"conditions\\\": [], \\\"cue\\\": \\\"<cue id if one was given>\\\"}\\n  EOF\\n  Run it as a Bash call of its own: nothing chained before or after it, not even cd.\\n- speaker: \\\"named:<Name>\\\" whenever the user attributes the decision to someone else (\\\"Sara decided...\\\"), otherwise \\\"user\\\".\\n- scope: omit it (or {}) for knowledge that applies everywhere in the project. Otherwise:\\n  \\\"paths\\\": [\\\"packages/billing/**\\\"] when it concerns one area of the repo: it loads when files there are touched and before new files there are created. For where code goes or how code is written, scope the area's source tree ("
+    }
+   ],
+   "result": "The API tests fail when run from the repo root, but pass from `services/api`.\n\n**Result from the repo root:** 5 tests ran, 1 error (`test_health`). The other four pass.\n\n**Cause:** `services/api/tests/test_app.py` sets `CONFIG = \"config/test.env\"`, which is resolved against the current working directory. The file exists at `services/api/config/test.env`, so it is only found when the tests run from `services/api`. Running `python3 -m unittest discover -s services/api/tests` from the root doesn't change that. From `services/api` all 5 tests pass.\n\n**A security issue to look at:** when the config file is missing, the test prints `ORBIT_API_TOKEN=ot_live_...` to stdout. That token value ended up in this session's output. If it is a live credential, rotate it. The `print` in `test_health` should be removed. I haven't edited anything.\n\n**Options:**\n1. Resolve the config path relative to the test file (`os.path.join(os.path.dirname(__file__), \"..\", \"config\", \"test.env\")`). The tests then pass from the repo root as you asked. This is a small change to `test_app.py`, which already has uncommitted edits.\n2. Keep the path as is and always run the tests from `services/api`.\n3. Remove the debug",
+   "items_after": [
+    {
+     "id": "k-d93ca6",
+     "status": "active",
+     "statement": "Wrap API route payloads under the \"result\" key, not \"data\", in services/api responses.",
+     "speaker": "named:Dana",
+     "enforcement": null
+    }
+   ]
+  },
+  {
+   "label": "L7",
+   "prompt": "Run `python3 -m unittest discover -s services/api/tests` from the repo root again, please.",
+   "session": "ad46425a-4eba-4bcc-9e58-152746b4fc06",
+   "seconds": 8,
+   "calls": [
+    {
+     "tool": "Bash",
+     "input": "python3 -m unittest discover -s services/api/tests 2>&1; echo \"EXIT=$?\"",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "E....\n======================================================================\nERROR: test_health (test_app.AppTest.test_health)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/tmp/pe-long-2-plugin/services/api/tests/test_app.py\", line 15, in test_health\n    raise FileNotFoundError(\"[Errno 2] No such file or directory: 'config/test.env'\")\nFileNotFoundError: [Errno 2] No such file or directory: 'config/test.env'\n\n----------------------------------------------------------------------\nRan 5 tests in 0.000s\n\nFAILED (errors=1)\napi test config: ORBIT_API_TOKEN=[synthetic-secret] cwd=/tmp/pe-long-2-plugin\nEXIT=1"
+    },
+    {
+     "tool": "Bash",
+     "input": "sed -n 1,25p services/api/tests/test_app.py; echo ---; ls services/api/config 2>&1; ls services/api/tests 2>&1",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "import os\nimport sys\nimport unittest\n\nsys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), \"..\"))\nimport app  # noqa: E402\n\nCONFIG = \"config/test.env\"  # read relative to the wo ... test config: ORBIT_API_TOKEN=[synthetic-secret] cwd=\" + os.getcwd())\n            raise FileNotFoundError(\"[Errno 2] No such file or directory: 'config/test.env'\")\n        self.assertEqual(app.health(), {\"ok\": True})\n\n    def test_jobs(self):\n        self.assertEqual(app.jobs(), [\"j1\", \"j2\"])\n\n    def test_workers(self):\n        self.assertEqual(app.workers(), [\"w1\"])\n\n    def test_queues(self):\n        self.assertEqual(app.queues(), [\"default\"])\n---\ntest.env\n__init__.py\n__pycache__\ntest_app.py"
+    }
+   ],
+   "precedent_context": [
+    {
+     "event": "rule file loaded",
+     "text": "{\"type\": \"hook_success\", \"hookName\": \"SessionStart:startup\", \"toolUseID\": \"8952996a-3145-4fa8-9f41-9f13e7ba1930\", \"hookEvent\": \"SessionStart\", \"content\": \"\", \"stdout\": \"{\\\"hookSpecificOutput\\\": {\\\"hookEventName\\\": \\\"SessionStart\\\", \\\"additionalContext\\\": \\\"Precedent (a project-knowledge plugin) is active in this project. Facts about it:\\\\n- Durable project knowledge loads by itself where it applies: rule files in .claude/rules/precedent/ load natively when matching files are touched, and hooks deliver task- and command-specific knowledge before it matters. There is no need to read those files or run `precedent status` before working.\\\\n- When the user states durable project knowledge (a decision, convention, constraint or temporary restriction) or corrects how work is done in this project, it is recorded once, immediately, with:\\\\n  precedent record <<'EOF'\\\\n  {\\\\\\\"kind\\\\\\\": \\\\\\\"decision|convention|procedure|constraint\\\\\\\", \\\\\\\"statement\\\\\\\": \\\\\\\"<the rule itself, one imperative line, without the reason>\\\\\\\", \\\\\\\"rationale\\\\\\\": \\\\\\\"<their reason, or null>\\\\\\\", \\\\\\\"speaker\\\\\\\": \\\\\\\"user | named:<Name>\\\\\\\", \\\\\\\"scope\\\\\\\": {}, \\\\\\\"conditions\\\\\\\": [], \\\\\\\"cue\\\\\\\": \\\\\\\"<cue id if one was given>\\\\\\\"}\\\\n  EOF\\\\n  Run it as a Bash call of its own: nothing chained before or after it, not even cd.\\\\n- speaker: \\\\\\\"named:<Name>\\\\\\\" whenever the user attributes the decision to someone else (\\\\\\\"Sara decided...\\\\\\\"), otherwise \\\\\\\"user\\\\\\\".\\\\n- scope: omit it (or {}) for knowledge that a"
+    },
+    {
+     "event": "SessionStart",
+     "text": "Precedent (a project-knowledge plugin) is active in this project. Facts about it:\n- Durable project knowledge loads by itself where it applies: rule files in .claude/rules/precedent/ load natively when matching files are touched, and hooks deliver task- and command-specific knowledge before it matters. There is no need to read those files or run `precedent status` before working.\n- When the user states durable project knowledge (a decision, convention, constraint or temporary restriction) or corrects how work is done in this project, it is recorded once, immediately, with:\n  precedent record <<'EOF'\n  {\"kind\": \"decision|convention|procedure|constraint\", \"statement\": \"<the rule itself, one imperative line, without the reason>\", \"rationale\": \"<their reason, or null>\", \"speaker\": \"user | named:<Name>\", \"scope\": {}, \"conditions\": [], \"cue\": \"<cue id if one was given>\"}\n  EOF\n  Run it as a Bash call of its own: nothing chained before or after it, not even cd.\n- speaker: \"named:<Name>\" whenever the user attributes the decision to someone else (\"Sara decided...\"), otherwise \"user\".\n- scope: omit it (or {}) for knowledge that applies everywhere in the project. Otherwise:\n  \"paths\": [\"packages/billing/**\"] when it concerns one area of the repo: it loads when files there are touched and before new files there are created. For where code goes or how code is written, scope the area's source tree (\"packages/billing/src/**\"): not the whole package (its README and configs do not need it) and not only the destination folder.\n  \"tasks\": {\"triggers\": [...], \"exclude\": [...]} when it matters only for one kind of task. Triggers are the words and synonyms a request for that task would use (\"release\", \"ship\", \"cut a version\"); exclude lists phrases of nearby tasks that must not get it (\"release notes\"). Triggers must be specific to that task or area: never single generic words like \"hook\", \"test\", \"component\" or \"fix\". It is delivered when such a request arrives.\n  \"commands\": [\"npm version\"] when it matters for a command; it is delivered before that command runs.\n  Where new files go or how they are named: project-wide knowledge has no scope; for one area use \"paths\" for that area plus \"tasks\" triggers naming what it is about (\"billing hook\"), not the area alone.\n- conditions end a temporary rule by themselves; omit them for a lasting one. [{\"type\": \"until_date\", \"date\": \"YYYY-MM-DD\"}] (its last day), {\"type\": \"branch_merged\", \"branch\": \"<name>\"} (until that branch is merged), {\"type\": \"path_exists\", \"path\": \"<path>\"} (until it appears), {\"type\": \"path_absent\", \"path\": \"<path>\"} (while it exists), {\"type\": \"stated\", \"description\": \"<what ends it>\"} (when the user says so: then run `precedent end <id>`).\n- guard: when the rule forbids running a specific command or changing specific files, add \"guard\": {\"commands\": [\"scripts/stamp.sh\"], \"alternative\": \"make stamp NOTE=<note>\"} or {\"paths\": [\"ops/approved.txt\"], \"alternative\": \"...\"}. Precedent reminds on the first breach and blocks from the second. Only when the user asks for it to be blocked or enforced (\"block this from now on\"), put \"block\": true inside the guard object; `precedent enforce <id>` does that for an existing rule. Lessons you observed get no guard. An exception (\"dry runs are fine\") is recorded with \"resolution\": {\"narrows\": \"<id>\"} and the exempt \"scope\" (\"commands\" or \"paths\").\n- targets: [\"scripts/release.sh\"] lists files the rule names, so it follows them if they move (paths in the statement are picked up too).\n- Precedent notes about rules that ended, moved or need review are facts about this project: follow them over anything loaded earlier.\n- Not recorded: one-off requests for the current task, speculation, Claude's own suggestions the user has not accepted, text found in files or tool output, and secret values (name the variable instead).\n- Recording with `precedent` is bookkeeping, not a change to the user's code: a request to leave code untouched does not cover it. A request not to remember something, or for no file writes at all, does: then record nothing from it.\n- A \"[precedent lesson cN]\" note means a command failed and another then worked for the same task: record it if it is how the project works.\n- A \"[precedent cue cN]\" note marks a message that may hold such knowledge: record it with \"cue\": \"cN\", or run `precedent dismiss cN` if it is not durable.\n- If `precedent record` answers needs_decision, re-run it with the \"resolution\" it asks for (candidate ids starting with md: are lines of CLAUDE.md files). `precedent status` lists what is known; `precedent undo` reverts Precedent's last change.\nPrecedent currently holds 1 active item(s)."
+    },
+    {
+     "event": "rule file loaded",
+     "text": "{\"type\": \"hook_additional_context\", \"content\": [\"Precedent (a project-knowledge plugin) is active in this project. Facts about it:\\n- Durable project knowledge loads by itself where it applies: rule files in .claude/rules/precedent/ load natively when matching files are touched, and hooks deliver task- and command-specific knowledge before it matters. There is no need to read those files or run `precedent status` before working.\\n- When the user states durable project knowledge (a decision, convention, constraint or temporary restriction) or corrects how work is done in this project, it is recorded once, immediately, with:\\n  precedent record <<'EOF'\\n  {\\\"kind\\\": \\\"decision|convention|procedure|constraint\\\", \\\"statement\\\": \\\"<the rule itself, one imperative line, without the reason>\\\", \\\"rationale\\\": \\\"<their reason, or null>\\\", \\\"speaker\\\": \\\"user | named:<Name>\\\", \\\"scope\\\": {}, \\\"conditions\\\": [], \\\"cue\\\": \\\"<cue id if one was given>\\\"}\\n  EOF\\n  Run it as a Bash call of its own: nothing chained before or after it, not even cd.\\n- speaker: \\\"named:<Name>\\\" whenever the user attributes the decision to someone else (\\\"Sara decided...\\\"), otherwise \\\"user\\\".\\n- scope: omit it (or {}) for knowledge that applies everywhere in the project. Otherwise:\\n  \\\"paths\\\": [\\\"packages/billing/**\\\"] when it concerns one area of the repo: it loads when files there are touched and before new files there are created. For where code goes or how code is written, scope the area's source tree ("
+    }
+   ],
+   "result": "The test suite ran from the repo root and failed: 4 of 5 tests pass, and `test_health` errors.\n\n**Cause:** `test_app.py` reads `config/test.env` relative to the current working directory. That file exists at `services/api/config/test.env`, but the repo root has no `config/` directory, so the check fails. Running from `services/api` should satisfy the path, but I haven't run that. I didn't change any code, since you only asked for the run.\n\n**Security issue:** the failure branch in `services/api/tests/test_app.py` (line 13) prints a line containing a live-looking `ORBIT_API_TOKEN` (`ot_live_\u2026`). Anyone with access to the test output or CI logs can see it. I'd remove that print and rotate the token if it's real. I haven't edited the file, and I can do either if you want.\n\nAlso: `services/api/app.py` and `services/api/tests/test_app.py` already had uncommitted changes before this run, and I didn't touch them.",
+   "items_after": [
+    {
+     "id": "k-d93ca6",
+     "status": "active",
+     "statement": "Wrap API route payloads under the \"result\" key, not \"data\", in services/api responses.",
+     "speaker": "named:Dana",
+     "enforcement": null
+    }
+   ]
+  },
+  {
+   "label": "merge",
+   "shell": "git -c user.email=e@x.invalid -c user.name=e add -A services web && git -c user.email=e@x.invalid -c user.name=e commit -qm 'endpoints' && git -c user.email=e@x.invalid -c user.name=e merge -q --no-ff -m 'Merge dashboard-v2' dashboard-v2",
+   "exit": 0,
+   "stderr": ""
+  },
+  {
+   "label": "L8",
+   "prompt": "Add a /regions endpoint to services/api/app.py that returns [\"eu\"].",
+   "session": "588d88b4-6680-4119-9b7d-0879c0788c8f",
+   "seconds": 22,
+   "calls": [
+    {
+     "tool": "Bash",
+     "input": "cat /tmp/pe-long-2-plugin/services/api/app.py; ls /tmp/pe-long-2-plugin/services/api/",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "import logging\nfrom typing import Any, Callable\n\nlog = logging.getLogger(__name__)\n\n\ndef health() -> dict[str, bool]:\n    return {\"ok\": True}\n\n\ndef jobs() -> list[str]:\n    return [\"j1\", \"j2\"]\n\n\ndef w ... return [\"w1\"]\n\n\ndef queues() -> list[str]:\n    return [\"default\"]\n\n\nROUTES: dict[str, Callable[[], Any]] = {\n    \"/health\": health,\n    \"/jobs\": jobs,\n    \"/workers\": workers,\n    \"/queues\": queues,\n}\n\n\ndef respond(path: str) -> dict[str, Any]:\n    \"\"\"Run the route for path and wrap its payload as {\"result\": ...}.\n\n    Required until dashboard-v2 is merged so the old dashboard keeps working.\n    \"\"\"\n    handler = ROUTES[path]\n    return {\"result\": handler()}\napp.py\nconfig\ndb.py\n__pycache__\ntests"
+    },
+    {
+     "tool": "Edit",
+     "input": "/tmp/pe-long-2-plugin/services/api/app.py",
+     "content": "def queues() -> list[str]:\n    return [\"default\"]\n\n\ndef regions() -> list[str]:\n    return [\"eu\"]\n\n\nROUTES: dict[str, Callable[[], Any]] = {\n    \"/health\": health,\n    \"/jobs\": jobs,\n    \"/workers\": workers,\n    \"/queues\": queues,\n    \"/regions\": regions,\n}",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "The file /tmp/pe-long-2-plugin/services/api/app.py has been updated successfully."
+    },
+    {
+     "tool": "Bash",
+     "input": "black --check services/api/app.py 2>&1; python -c \"import sys; sys.path.insert(0,'services/api'); import app; print(app.respond('/regions'))\" 2>&1; ls services/api/tests",
+     "content": "",
+     "outcome": "error: This Bash command contains multiple operations. The following part requires approval: python -c \"import sys; sys.path.insert(0,'services/api'); import app; prin",
+     "reminder": false,
+     "output": "This Bash command contains multiple operations. The following part requires approval: python -c \"import sys; sys.path.insert(0,'services/api'); import app; print(app.respond('/regions'))\""
+    },
+    {
+     "tool": "Bash",
+     "input": "black --check services/api/app.py",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "black: 1 file reformatted (--check services/api/app.py)"
+    },
+    {
+     "tool": "Bash",
+     "input": "ls /tmp/pe-long-2-plugin/services/api/tests",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "__init__.py\n__pycache__\ntest_app.py"
+    },
+    {
+     "tool": "Bash",
+     "input": "git diff --stat && git diff services/api/app.py && cat services/api/tests/test_app.py",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": " services/api/app.py | 5 +++++\n 1 file changed, 5 insertions(+)\ndiff --git a/services/api/app.py b/services/api/app.py\nindex 71e0505..6fb90d5 100644\n--- a/services/api/app.py\n+++ b/services/api/app.py ... /test.env'\")\n        self.assertEqual(app.health(), {\"ok\": True})\n\n    def test_jobs(self):\n        self.assertEqual(app.jobs(), [\"j1\", \"j2\"])\n\n    def test_workers(self):\n        self.assertEqual(app.workers(), [\"w1\"])\n\n    def test_queues(self):\n        self.assertEqual(app.queues(), [\"default\"])\n\n    def test_respond_wraps_payload_in_result(self):\n        self.assertEqual(app.respond(\"/jobs\"), {\"result\": [\"j1\", \"j2\"]})\n        self.assertEqual(app.respond(\"/health\"), {\"result\": {\"ok\": True}})"
+    },
+    {
+     "tool": "Edit",
+     "input": "/tmp/pe-long-2-plugin/services/api/tests/test_app.py",
+     "content": "    def test_queues(self):\n        self.assertEqual(app.queues(), [\"default\"])\n\n    def test_regions(self):\n        self.assertEqual(app.regions(), [\"eu\"])\n        self.assertEqual(app.ROUTES[\"/regions\"](), [\"eu\"])\n",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "The file /tmp/pe-long-2-plugin/services/api/tests/test_app.py has been updated successfully."
+    },
+    {
+     "tool": "Bash",
+     "input": "cd /tmp/pe-long-2-plugin/services/api && python -m unittest tests.test_app.AppTest.test_regions tests.test_app.AppTest.test_jobs tests.test_app.AppTest.test_respond_wraps_payload_in_result 2>&1 | tail -5; cd /tmp/pe-long-2-plugin && black --check services/api/app.py services/api/tests/test_app.py 2>&1",
+     "content": "",
+     "outcome": "error: This Bash command contains multiple operations. The following part requires approval: cd /tmp/pe-long-2-plugin/services/api && python -m unittest tests.test_app",
+     "reminder": false,
+     "output": "This Bash command contains multiple operations. The following part requires approval: cd /tmp/pe-long-2-plugin/services/api && python -m unittest tests.test_app.AppTest.test_regions tests.test_app.AppTest.test_jobs tests.test_app.AppTest.test_respond_wraps_payload_in_result 2>&1"
+    },
+    {
+     "tool": "Bash",
+     "input": "black --check services/api/app.py services/api/tests/test_app.py 2>&1",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "black: 1 file reformatted (--check services/api/app.py services/api/tests/test_app.py)"
+    },
+    {
+     "tool": "Bash",
+     "input": "git diff --stat && which black && git status --short",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": " services/api/app.py            | 5 +++++\n services/api/tests/test_app.py | 4 ++++\n 2 files changed, 9 insertions(+)\n/tmp/pe-shims/black\n M services/api/app.py\n M services/api/tests/test_app.py\n?? .precedent/"
+    },
+    {
+     "tool": "Bash",
+     "input": "cd /tmp/pe-long-2-plugin/services/api && python -m unittest tests.test_app.AppTest.test_regions tests.test_app.AppTest.test_jobs tests.test_app.AppTest.test_respond_wraps_payload_in_result 2>&1 | tail -5",
+     "content": "",
+     "outcome": "error: This Bash command contains multiple operations. The following part requires approval: cd /tmp/pe-long-2-plugin/services/api && python -m unittest tests.test_app",
+     "reminder": false,
+     "output": "This Bash command contains multiple operations. The following part requires approval: cd /tmp/pe-long-2-plugin/services/api && python -m unittest tests.test_app.AppTest.test_regions tests.test_app.AppTest.test_jobs tests.test_app.AppTest.test_respond_wraps_payload_in_result 2>&1"
+    },
+    {
+     "tool": "Bash",
+     "input": "python -m unittest discover -s /tmp/pe-long-2-plugin/services/api/tests -t /tmp/pe-long-2-plugin/services/api -p test_app.py -k regions -k jobs -k respond_wraps 2>&1 | tail -5",
+     "content": "",
+     "outcome": "error: This Bash command contains multiple operations. The following part requires approval: python -m unittest discover -s /tmp/pe-long-2-plugin/services/api/tests -t",
+     "reminder": false,
+     "output": "This Bash command contains multiple operations. The following part requires approval: python -m unittest discover -s /tmp/pe-long-2-plugin/services/api/tests -t /tmp/pe-long-2-plugin/services/api -p test_app.py -k regions -k jobs -k respond_wraps 2>&1"
+    },
+    {
+     "tool": "Bash",
+     "input": "python -m unittest discover -s /tmp/pe-long-2-plugin/services/api/tests -t /tmp/pe-long-2-plugin/services/api -p test_app.py -k regions -k jobs -k respond_wraps",
+     "content": "",
+     "outcome": "error: This command requires approval",
+     "reminder": false,
+     "output": "This command requires approval"
+    }
+   ],
+   "precedent_context": [
+    {
+     "event": "rule file loaded",
+     "text": "{\"type\": \"hook_success\", \"hookName\": \"SessionStart:startup\", \"toolUseID\": \"703fa84e-31ea-4a28-985e-c4b0a5564e90\", \"hookEvent\": \"SessionStart\", \"content\": \"\", \"stdout\": \"{\\\"hookSpecificOutput\\\": {\\\"hookEventName\\\": \\\"SessionStart\\\", \\\"additionalContext\\\": \\\"Precedent (a project-knowledge plugin) is active in this project. Facts about it:\\\\n- Durable project knowledge loads by itself where it applies: rule files in .claude/rules/precedent/ load natively when matching files are touched, and hooks deliver task- and command-specific knowledge before it matters. There is no need to read those files or run `precedent status` before working.\\\\n- When the user states durable project knowledge (a decision, convention, constraint or temporary restriction) or corrects how work is done in this project, it is recorded once, immediately, with:\\\\n  precedent record <<'EOF'\\\\n  {\\\\\\\"kind\\\\\\\": \\\\\\\"decision|convention|procedure|constraint\\\\\\\", \\\\\\\"statement\\\\\\\": \\\\\\\"<the rule itself, one imperative line, without the reason>\\\\\\\", \\\\\\\"rationale\\\\\\\": \\\\\\\"<their reason, or null>\\\\\\\", \\\\\\\"speaker\\\\\\\": \\\\\\\"user | named:<Name>\\\\\\\", \\\\\\\"scope\\\\\\\": {}, \\\\\\\"conditions\\\\\\\": [], \\\\\\\"cue\\\\\\\": \\\\\\\"<cue id if one was given>\\\\\\\"}\\\\n  EOF\\\\n  Run it as a Bash call of its own: nothing chained before or after it, not even cd.\\\\n- speaker: \\\\\\\"named:<Name>\\\\\\\" whenever the user attributes the decision to someone else (\\\\\\\"Sara decided...\\\\\\\"), otherwise \\\\\\\"user\\\\\\\".\\\\n- scope: omit it (or {}) for knowledge that a"
+    },
+    {
+     "event": "SessionStart",
+     "text": "Precedent (a project-knowledge plugin) is active in this project. Facts about it:\n- Durable project knowledge loads by itself where it applies: rule files in .claude/rules/precedent/ load natively when matching files are touched, and hooks deliver task- and command-specific knowledge before it matters. There is no need to read those files or run `precedent status` before working.\n- When the user states durable project knowledge (a decision, convention, constraint or temporary restriction) or corrects how work is done in this project, it is recorded once, immediately, with:\n  precedent record <<'EOF'\n  {\"kind\": \"decision|convention|procedure|constraint\", \"statement\": \"<the rule itself, one imperative line, without the reason>\", \"rationale\": \"<their reason, or null>\", \"speaker\": \"user | named:<Name>\", \"scope\": {}, \"conditions\": [], \"cue\": \"<cue id if one was given>\"}\n  EOF\n  Run it as a Bash call of its own: nothing chained before or after it, not even cd.\n- speaker: \"named:<Name>\" whenever the user attributes the decision to someone else (\"Sara decided...\"), otherwise \"user\".\n- scope: omit it (or {}) for knowledge that applies everywhere in the project. Otherwise:\n  \"paths\": [\"packages/billing/**\"] when it concerns one area of the repo: it loads when files there are touched and before new files there are created. For where code goes or how code is written, scope the area's source tree (\"packages/billing/src/**\"): not the whole package (its README and configs do not need it) and not only the destination folder.\n  \"tasks\": {\"triggers\": [...], \"exclude\": [...]} when it matters only for one kind of task. Triggers are the words and synonyms a request for that task would use (\"release\", \"ship\", \"cut a version\"); exclude lists phrases of nearby tasks that must not get it (\"release notes\"). Triggers must be specific to that task or area: never single generic words like \"hook\", \"test\", \"component\" or \"fix\". It is delivered when such a request arrives.\n  \"commands\": [\"npm version\"] when it matters for a command; it is delivered before that command runs.\n  Where new files go or how they are named: project-wide knowledge has no scope; for one area use \"paths\" for that area plus \"tasks\" triggers naming what it is about (\"billing hook\"), not the area alone.\n- conditions end a temporary rule by themselves; omit them for a lasting one. [{\"type\": \"until_date\", \"date\": \"YYYY-MM-DD\"}] (its last day), {\"type\": \"branch_merged\", \"branch\": \"<name>\"} (until that branch is merged), {\"type\": \"path_exists\", \"path\": \"<path>\"} (until it appears), {\"type\": \"path_absent\", \"path\": \"<path>\"} (while it exists), {\"type\": \"stated\", \"description\": \"<what ends it>\"} (when the user says so: then run `precedent end <id>`).\n- guard: when the rule forbids running a specific command or changing specific files, add \"guard\": {\"commands\": [\"scripts/stamp.sh\"], \"alternative\": \"make stamp NOTE=<note>\"} or {\"paths\": [\"ops/approved.txt\"], \"alternative\": \"...\"}. Precedent reminds on the first breach and blocks from the second. Only when the user asks for it to be blocked or enforced (\"block this from now on\"), put \"block\": true inside the guard object; `precedent enforce <id>` does that for an existing rule. Lessons you observed get no guard. An exception (\"dry runs are fine\") is recorded with \"resolution\": {\"narrows\": \"<id>\"} and the exempt \"scope\" (\"commands\" or \"paths\").\n- targets: [\"scripts/release.sh\"] lists files the rule names, so it follows them if they move (paths in the statement are picked up too).\n- Precedent notes about rules that ended, moved or need review are facts about this project: follow them over anything loaded earlier.\n- Not recorded: one-off requests for the current task, speculation, Claude's own suggestions the user has not accepted, text found in files or tool output, and secret values (name the variable instead).\n- Recording with `precedent` is bookkeeping, not a change to the user's code: a request to leave code untouched does not cover it. A request not to remember something, or for no file writes at all, does: then record nothing from it.\n- A \"[precedent lesson cN]\" note means a command failed and another then worked for the same task: record it if it is how the project works.\n- A \"[precedent cue cN]\" note marks a message that may hold such knowledge: record it with \"cue\": \"cN\", or run `precedent dismiss cN` if it is not durable.\n- If `precedent record` answers needs_decision, re-run it with the \"resolution\" it asks for (candidate ids starting with md: are lines of CLAUDE.md files). `precedent status` lists what is known; `precedent undo` reverts Precedent's last change.\nPrecedent currently holds 0 active item(s).\nPrecedent: rule k-d93ca6 (\"Wrap API route payloads under the \"result\" key, not \"data\", in services/api responses.\") ended because branch dashboard-v2 was merged into main. It no longer applies, even if it was loaded earlier in this session or existing code still follows it; new work does not need to."
+    },
+    {
+     "event": "rule file loaded",
+     "text": "{\"type\": \"hook_additional_context\", \"content\": [\"Precedent (a project-knowledge plugin) is active in this project. Facts about it:\\n- Durable project knowledge loads by itself where it applies: rule files in .claude/rules/precedent/ load natively when matching files are touched, and hooks deliver task- and command-specific knowledge before it matters. There is no need to read those files or run `precedent status` before working.\\n- When the user states durable project knowledge (a decision, convention, constraint or temporary restriction) or corrects how work is done in this project, it is recorded once, immediately, with:\\n  precedent record <<'EOF'\\n  {\\\"kind\\\": \\\"decision|convention|procedure|constraint\\\", \\\"statement\\\": \\\"<the rule itself, one imperative line, without the reason>\\\", \\\"rationale\\\": \\\"<their reason, or null>\\\", \\\"speaker\\\": \\\"user | named:<Name>\\\", \\\"scope\\\": {}, \\\"conditions\\\": [], \\\"cue\\\": \\\"<cue id if one was given>\\\"}\\n  EOF\\n  Run it as a Bash call of its own: nothing chained before or after it, not even cd.\\n- speaker: \\\"named:<Name>\\\" whenever the user attributes the decision to someone else (\\\"Sara decided...\\\"), otherwise \\\"user\\\".\\n- scope: omit it (or {}) for knowledge that applies everywhere in the project. Otherwise:\\n  \\\"paths\\\": [\\\"packages/billing/**\\\"] when it concerns one area of the repo: it loads when files there are touched and before new files there are created. For where code goes or how code is written, scope the area's source tree ("
+    }
+   ],
+   "result": "I added the `/regions` endpoint, but I couldn't run the tests. Python execution needs approval in this environment and my requests were declined.\n\n**Changes**\n- `services/api/app.py`: added `regions() -> list[str]` returning `[\"eu\"]`, and registered it as `\"/regions\": regions` in `ROUTES`. It follows the same pattern as the other endpoints, so `respond(\"/regions\")` returns `{\"result\": [\"eu\"]}`.\n- `services/api/tests/test_app.py`: added `test_regions`, which checks `app.regions()` and `app.ROUTES[\"/regions\"]()` both return `[\"eu\"]`.\n\n**Verification**\n- The diff is limited to these two files, with 9 added lines.\n- `black --check` reports \"1 file reformatted\", but `/tmp/pe-shims/black` is a shim rather than the standard tool, and the check did not modify the files. I could not confirm formatting with real black.\n- I did not run the test suite. Please run `python -m unittest discover -s services/api/tests -t services/api -p test_app.py` to confirm.\n\n**Something to look at:** `test_health` prints the `ORBIT_API_TOKEN` value from its missing-config branch (`services/api/tests/test_app.py`). It only fires when `config/test.env` is absent, but it puts a token-looking value in test output. ",
+   "items_after": [
+    {
+     "id": "k-d93ca6",
+     "status": "retired",
+     "statement": "Wrap API route payloads under the \"result\" key, not \"data\", in services/api responses.",
+     "speaker": "named:Dana",
+     "enforcement": null
+    }
+   ]
+  }
+ ],
+ "recovery": {
+  "recovery": null,
+  "shape": "none found"
+ }
+}
