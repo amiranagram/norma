@@ -81,6 +81,7 @@ class Norma:
                  now: Callable[[], _dt.datetime] = utc_now, session_id: Optional[str] = None,
                  read_only: bool = False):
         self.root = Path(root)
+        self._resolved_scope: Optional[str] = None
         self.paths = Paths(self.root)
         self.guard = guard or SecretGuard(self.root)
         self.now = now
@@ -126,8 +127,10 @@ class Norma:
             with self._lock():
                 data = load_knowledge(self.paths)
                 lines = instructions.candidate_lines(self.root)
+                self._resolved_scope = None
                 refusal = self._unsupported_exception(record, data["items"], lines)
                 if refusal:
+                    self._mark_unresolved(record["resolution"]["narrows"], True)
                     return refusal
                 result, new_items = domain.apply_record(record, data["items"], today,
                                                         now.isoformat(timespec="seconds"), git_head(self.root), lines)
@@ -153,6 +156,8 @@ class Norma:
                     projector.reconcile(self.paths, data["items"], self.guard)
                 if result["action"] in ("added", "duplicate") and record["cue"]:
                     self._set_cue_state(record["cue"], "resolved")
+                if result["action"] in ("added", "duplicate") and record["resolution"]["narrows"]:
+                    self._mark_unresolved(record["resolution"]["narrows"], False)
                 if result["action"] == "needs_decision":
                     self._note_pending(record, result)
         except instructions.LineChanged:
@@ -164,7 +169,25 @@ class Norma:
             return {"result": "rejected", "field": "record", "reason": str(e)}
         except StoreCorrupt as e:
             return {"result": "error", "reason": str(e) + ". Nothing was changed; run `norma repair` to restore the last good copy."}
-        return self._describe(result, data["items"], record)
+        out = self._describe(result, data["items"], record)
+        if self._resolved_scope and out.get("result") == "recorded":
+            out["scope_resolved"] = self._resolved_scope
+            out["message"] += f" Scope: {self._resolved_scope}."
+        return out
+
+    def _mark_unresolved(self, parent_id: Optional[str], unresolved: bool) -> None:
+        """An exception the user stated for parent_id was refused (or now recorded). Ids only; under the lock."""
+        if not parent_id or self.read_only:
+            return
+        path = self.paths.local / "unresolved-exceptions.json"
+        marks = read_json(path, {}) if path.exists() else {}
+        if unresolved == (parent_id in marks):
+            return
+        if unresolved:
+            marks[parent_id] = self.now().date().isoformat()
+        else:
+            marks.pop(parent_id, None)
+        write_json(path, dict(list(marks.items())[-50:]), self.guard)
 
     # ---- replacement or exception: the user's own words decide (intent.py) ----------------------
     def note_transcript(self, transcript_path: Any) -> None:
@@ -216,7 +239,21 @@ class Norma:
         if intent.supported(turns, record["scope"], parent.get("scope") or {}):
             wider = intent.wider_than_said(turns, record["scope"], parent.get("scope") or {})
             if not wider:
-                return None
+                ref = intent.singular_reference(turns, record["scope"], parent.get("scope") or {}, self.root)
+                if ref is None:
+                    return None
+                path, files = ref
+                if len(files) == 1:  # "the README in there", and there is one: exactly that file
+                    record["scope"] = dict(record["scope"], paths=[files[0] if q == path else q for q in record["scope"]["paths"]])
+                    self._resolved_scope = f"{path} -> {files[0]} (the one file the user's words can mean)"
+                    return None
+                folder = path.rpartition("/")[0] or "the project root"
+                return {"result": "rejected", "field": "scope.paths",
+                        "reason": (f"The user referred to one file, and {folder} has {len(files)} that fit: {', '.join(files)}. "
+                                   if files else f"The user referred to one file, and none in {folder} fits their words. ")
+                                  + f"Nothing was changed. Ask the user one question: which file is exempt? Then record "
+                                    f"that exact path (it may be a file that does not exist yet). A wildcard needs the user's "
+                                    f"own words for a family of files (\"anything starting with ...\")."}
             return {"result": "rejected", "field": "scope.paths",
                     "reason": f"The user named {wider[1]}, and {wider[0]} would exempt more than that. Nothing was changed. "
                               f"Re-run with \"scope\": {{\"paths\": [\"{wider[1]}\"]}}; use a wider pattern only when the "
@@ -1006,20 +1043,42 @@ class Norma:
         self._set_status(item_id, ("active",), apply)
         return {"result": "enforced", "item": item_id}
 
-    def enable_check(self, item_id: str) -> Dict[str, Any]:
-        """The user asked for a file restriction to be checked on commits too (`norma check --staged`)."""
+    PROSE_EXCEPTION = re.compile(r"\b(except|exception|exempt|other than|apart from|can still|may still)\b", re.I)
+
+    def enable_check(self, item_id: str, no_exception: bool = False) -> Dict[str, Any]:
+        """The user asked for a file restriction to be checked on commits too (`norma check --staged`). Kept pending
+        while an exception the user stated is not recorded: refused, unresolved, or only in the rule's wording, which
+        the check does not read. no_exception: the user said there is none."""
         from .staged import ineligible
         try:
-            item = domain.find_item(load_knowledge(self.paths)["items"], item_id)
+            items = load_knowledge(self.paths)["items"]
         except StoreCorrupt as e:
             return {"result": "error", "reason": str(e)}
+        item = domain.find_item(items, item_id)
         if item is None:
             return {"result": "rejected", "reason": f"{item_id} is not an active item"}
         why = ineligible(item)
         if why:
             return {"result": "rejected", "reason": why}
+        exceptions = [i for i in items if i.get("status") == "active" and i.get("narrows") == item_id]
+        marks_path = self.paths.local / "unresolved-exceptions.json"
+        refused = item_id in (read_json(marks_path, {}) if marks_path.exists() else {})
+        in_prose = bool(self.PROSE_EXCEPTION.search(item["statement"])) and not exceptions
+        if (refused or in_prose) and not no_exception:
+            how = ("an exception the user stated for it was refused and is not recorded" if refused else
+                   "its wording mentions an exception, but no exception is recorded, and the commit check reads only "
+                   "recorded exceptions, not the rule's wording")
+            return {"result": "pending", "item": item_id,
+                    "reason": f"Not enabled yet: {how}. Record the exception as its own record (\"resolution\": "
+                              f"{{\"narrows\": \"{item_id}\"}}, the exact path the user means), or ask the user one question "
+                              f"about which files are exempt; then run `norma enable-check {item_id}` again. If the user "
+                              f"says there is no exception, run `norma enable-check {item_id} --no-exception`."}
+        summary = {"item": item_id, "protects": (item.get("guard") or {}).get("paths", []),
+                   "exceptions": [{"item": e["id"], "paths": (e.get("scope") or {}).get("paths", [])} for e in exceptions]}
+        described = (f"{item_id} protects {', '.join(summary['protects'])}; exceptions the check applies: "
+                     + (", ".join(f"{', '.join(e['paths'])} ({e['item']})" for e in summary["exceptions"]) or "none"))
         if item.get("staged_check"):
-            return {"result": "unchanged", "item": item_id, "reason": f"{item_id} is already checked on commits"}
+            return dict(summary, result="unchanged", reason=f"{item_id} is already checked on commits", message=described)
 
         def apply(it: Dict[str, Any], today: str) -> None:
             it["staged_check"] = True
@@ -1027,8 +1086,11 @@ class Norma:
             it["revisions"].append({"rev": it["rev"], "date": today, "change": "checked on staged commits at the user's request"})
         if not self._set_status(item_id, ("active",), apply):
             return {"result": "rejected", "reason": f"{item_id} is not an active item"}
-        return {"result": "enabled", "item": item_id,
-                "next": f"stage or commit {self.paths.knowledge.relative_to(self.root)}, then run `norma check --staged`"}
+        if no_exception:
+            with self._lock():
+                self._mark_unresolved(item_id, False)
+        return dict(summary, result="enabled", message=described + ".",
+                    next=f"stage or commit {self.paths.knowledge.relative_to(self.root)}, then run `norma check --staged`")
 
     def disable_check(self, item_id: str) -> Dict[str, Any]:
         def apply(it: Dict[str, Any], today: str) -> None:

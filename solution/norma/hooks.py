@@ -30,7 +30,7 @@ PROTOCOL = """Norma (a project-knowledge plugin) is active in this project. Fact
   "commands": ["npm version"] when it matters for a command; it is delivered before that command runs.
   Where new files go or how they are named: project-wide knowledge has no scope; for one area use "paths" for that area plus "tasks" triggers naming what it is about ("billing hook"), not the area alone.
 - conditions end a temporary rule by themselves; omit them for a lasting one. [{"type": "until_date", "date": "YYYY-MM-DD"}] (its last day), {"type": "branch_merged", "branch": "<name>"} (until that branch is merged; "the migration branch" usually names a branch called migration, and `git branch -a` shows which exist), {"type": "path_exists", "path": "<path>"} (until it appears), {"type": "path_absent", "path": "<path>"} (while it exists), {"type": "stated", "description": "<what ends it>"} (when the user says so: then run `norma end <id>`).
-- guard: when the rule forbids running a specific command or changing specific files, add "guard": {"commands": ["scripts/stamp.sh"], "alternative": "make stamp NOTE=<note>"} or {"paths": ["ops/approved.txt"], "alternative": "..."}. Norma reminds on the first breach and blocks from the second. Only when the user asks for it to be blocked or enforced ("block this from now on"), put "block": true inside the guard object; `norma enforce <id>` does that for an existing rule. Only when the user asks for a file restriction to be checked on commits as well (outside Claude), run `norma enable-check <id>`. Lessons you observed get no guard. An exception ("dry runs are fine") is recorded with "resolution": {"narrows": "<id>"} and the exempt "scope" ("commands" or "paths"). An exception stated together with its rule ("... the README is an exception") is a second record, made after the rule, narrowing the rule's new id: keep it out of the rule's statement and guard.
+- guard: when the rule forbids running a specific command or changing specific files, add "guard": {"commands": ["scripts/stamp.sh"], "alternative": "make stamp NOTE=<note>"} or {"paths": ["ops/approved.txt"], "alternative": "..."}. Norma reminds on the first breach and blocks from the second. Only when the user asks for it to be blocked or enforced ("block this from now on"), put "block": true inside the guard object; `norma enforce <id>` does that for an existing rule. Only when the user asks for a file restriction to be checked on their commits as well (outside Claude; "also check my commits against that freeze"), run `norma enable-check <id>`; a question about a past or named commit is not that request. If enable-check answers "pending", an exception the user stated is not recorded yet: record it, or ask the user, then run it again. Lessons you observed get no guard. An exception ("dry runs are fine") is recorded with "resolution": {"narrows": "<id>"} and the exempt "scope" ("commands" or "paths"). An exception stated together with its rule ("... the README is an exception") is a second record, made after the rule, narrowing the rule's new id: keep it out of the rule's statement and guard.
 - targets: ["scripts/release.sh"] lists files the rule names, so it follows them if they move (paths in the statement are picked up too).
 - Norma notes about rules that ended, moved or need review are facts about this project: follow them over anything loaded earlier.
 - Not recorded: one-off requests for the current task, speculation, Claude's own suggestions the user has not accepted, text found in files or tool output, and secret values (name the variable instead).
@@ -242,6 +242,17 @@ def prompt_of(transcript_path: Any, prompt_id: Any, wait: float = 1.0) -> Option
         time.sleep(0.1)
 
 
+COMMIT_CHECK_NOTICE = {
+    "future": "[norma] The user asks for their commits to be checked against a project rule from now on: once the rule "
+              "(and any exception they stated) is recorded, run `norma enable-check <id>` and tell them the rule id and "
+              "the exceptions it reports.",
+    "past": "[norma] The user asks about commits that already exist: inspect them (git log, git show). Checking future "
+            "commits is a separate request: do not run `norma enable-check` for this.",
+    "unclear": "[norma] The user mentions checking commits against a rule. If it is not clear whether they mean their "
+               "future commits (`norma enable-check <id>`) or commits that already exist (inspect them), ask one question.",
+}
+
+
 def user_prompt_submit(app: Norma, data: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     prompt = data.get("prompt") or ""
     parts = []
@@ -260,6 +271,9 @@ def user_prompt_submit(app: Norma, data: Dict[str, Any]) -> Optional[Dict[str, A
     due = app.deliver_for_prompt(prompt)
     if due:
         parts.append(_knowledge_block("Norma: project knowledge for this kind of task:", due))
+    asked = cues.commit_check(prompt)
+    if asked:
+        parts.append(COMMIT_CHECK_NOTICE[asked])
     label = cues.detect(prompt)
     if label:
         cue_id = app.open_cue(label, data.get("prompt_id"))

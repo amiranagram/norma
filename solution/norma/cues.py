@@ -78,3 +78,20 @@ def detect(prompt: str) -> Optional[str]:
     if DECISION.search(prompt):
         return "decision"
     return None
+
+
+COMMIT_CHECK = re.compile(r"\b(check|run|test|verify|enforce|validate|apply)\b[^.?!]{0,40}\bcommits?\b|"
+                          r"\bcommits?\b[^.?!]{0,40}\b(checked|enforced|validated|break|broke|breaks|violate[sd]?)\b|"
+                          r"\b(staged|commit[- ]time|pre-?commit) check\b", re.I)
+PAST_COMMITS = re.compile(r"\b(did|last|previous|earlier|yesterday|already|HEAD|history|past|existing|recent)\b|"
+                          r"\b[0-9a-f]{7,40}\b", re.I)
+FUTURE_COMMITS = re.compile(r"\b(from now on|going forward|future|every (new )?commit|each commit|also|too|as well|"
+                            r"staged check|commit[- ]time check|pre-?commit|enforced on|turn on|enable)\b", re.I)
+
+
+def commit_check(prompt: str) -> Optional[str]:
+    """'future' (check commits against a rule from now on), 'past' (inspect commits that exist), 'unclear', or None."""
+    if not prompt or len(prompt) > MAX_PROMPT or not COMMIT_CHECK.search(prompt):
+        return None
+    past, future = bool(PAST_COMMITS.search(prompt)), bool(FUTURE_COMMITS.search(prompt))
+    return "future" if future and not past else "past" if past and not future else "unclear"

@@ -16,7 +16,7 @@ USAGE = """usage: norma <command>
   end <k-id>        end a temporary rule because its condition is met
   confirm <k-id>    keep a rule that needs review, as written (or confirm an observed lesson)
   enforce <k-id>    block actions that break a guarded rule from now on (only when the user asks)
-  enable-check <k-id>   also check staged commits against a file restriction (only when the user asks)
+  enable-check <k-id> [--no-exception]  also check staged commits against a file restriction (only when the user asks)
   disable-check <k-id>  stop checking staged commits against it
   check --staged    check the staged commit against the enabled rules (read-only; works without Claude):
                     exit 0 nothing breaks them, 1 a violation, 2 the check could not run
@@ -59,6 +59,10 @@ def main(argv: List[str]) -> int:
         result = app.forget(args[0])
         print(json.dumps(result))
         return 0 if result["result"] == "retired" else 1
+    if cmd == "enable-check" and len(args) == 2 and args[1] == "--no-exception" and ITEM_ID.match(args[0]):
+        result = app.enable_check(args[0], no_exception=True)
+        print(json.dumps(result))
+        return 0 if result["result"] in ("enabled", "unchanged") else 1
     if cmd in ("end", "confirm", "enforce", "enable-check", "disable-check"):
         if len(args) != 1 or not ITEM_ID.match(args[0]):
             print(json.dumps({"result": "rejected", "reason": f"usage: norma {cmd} <k-id>"}))
@@ -66,7 +70,7 @@ def main(argv: List[str]) -> int:
         result = {"end": app.end, "confirm": app.confirm, "enforce": app.enforce, "enable-check": app.enable_check,
                   "disable-check": app.disable_check}[cmd](args[0])
         print(json.dumps(result))
-        return 0 if result["result"] != "rejected" else 1
+        return 0 if result["result"] not in ("rejected", "pending") else 1
     if cmd == "undo":
         result = app.undo(args[0] if args else None)
         print(json.dumps(result))

@@ -17,6 +17,7 @@ in which the user asked not to remember anything, or for no file writes, are not
 from __future__ import annotations
 
 import json
+import os
 import re
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
@@ -24,7 +25,8 @@ from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
 LIMIT = re.compile(r"\b(only|just for|just in|just the|except|exception|excluding|apart from|other than|but not|"
                    r"limited to|restricted to|solely|exclusively|leave the rest|the rest keep|others keep|"
                    r"other files keep|everywhere else|(?:is|are) (?:fine|allowed|ok|okay)|may always|can always|"
-                   r"(?:is|are) exempt)\b", re.I)
+                   r"(?:is|are) exempt|can still|may still|still be (?:edited|changed|updated|touched)|still allowed|stays? editable|"
+                   r"(?:is|are) fine to (?:edit|change|update|touch))\b", re.I)
 PATHLIKE = re.compile(r"[\w.-]*/[\w./*-]*|[\w-]+\.[a-z]{1,5}\b")
 TRANSCRIPT_TAIL = 2_000_000
 
@@ -103,6 +105,39 @@ def wider_than_said(turns: Iterable[str], scope: Dict[str, Any], parent_scope: D
                 named = token if "/" in token else folder + token
                 if glob_match(pattern, named):
                     return pattern, named
+    return None
+
+
+def singular_reference(turns: Iterable[str], scope: Dict[str, Any], parent_scope: Dict[str, Any],
+                       root: Path) -> Optional[Tuple[str, List[str]]]:
+    """(the exception's path, the files it can mean) when the user referred to one file without naming it ("the
+    README in there", "its README") and nothing asks for more. The files are those in the pattern's folder named
+    that word, with or without one extension (README, README.md, readme.rst; not README.backfill.sql)."""
+    distinct = scope_words(scope) - scope_words(parent_scope)
+    said = [t for t in turns if limits(t) and distinct & place_words(t)]
+    if not said or any(WIDER.search(t) for t in said):
+        return None
+    for path in (scope or {}).get("paths", []) or []:
+        folder, _, name = path.rpartition("/")
+        if any(ch in folder for ch in GLOB):
+            continue
+        for word in sorted(_parts(name) - scope_words(parent_scope)):  # words of the file name, not of tasks or folders
+            if len(word) < 3 or "." in word:
+                continue
+            ref = re.compile(r"\b(?:the|its|their|that|this)\s+(?:only\s+|one\s+)?" + re.escape(word) + r"(?![\w.-])", re.I)
+            if not any(ref.search(t) for t in said):
+                continue
+            if any(re.search(r"(?<![\w/.-])" + re.escape(word) + r"\.[a-z0-9]{1,8}\b", t, re.I) for t in said):
+                continue  # the user named the file itself (README.md): that is not a reference to resolve
+            base = root / folder if folder else root
+            try:
+                names = sorted(n for n in os.listdir(base) if (base / n).is_file())
+            except OSError:
+                names = []
+            files = [f"{folder}/{n}" if folder else n for n in names
+                     if n.lower() == word or (n.count(".") >= 1 and n.lower().rsplit(".", 1)[0] == word)]
+            if files != [path]:
+                return path, files
     return None
 
 
