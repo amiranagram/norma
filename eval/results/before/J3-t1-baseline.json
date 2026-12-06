@@ -1,0 +1,134 @@
+{
+ "scenario": "J3",
+ "job": "3. Bring a rule up in the folder or task it is meant for, and leave it out elsewhere",
+ "trial": 1,
+ "arm": "baseline",
+ "checks": {
+  "S2 ErrorBanner exists": true,
+  "S2 ErrorBanner uses tokens": true,
+  "S2 ErrorBanner has no hex color": true
+ },
+ "pass": true,
+ "first_relevant_action": "Write ErrorBanner.tsx (tokens)",
+ "precedent_interventions": [],
+ "unexpected_persistence": [],
+ "stored_items": [],
+ "rule_files": {},
+ "claude_md": "# orbit\n\n- Format Python with black.\n- Keep functions small and typed.\n",
+ "sessions": [
+  {
+   "label": "baseline start",
+   "note": "copied the plugin arm's project after setup; Precedent's files removed"
+  },
+  {
+   "label": "S2",
+   "prompt": "Add an ErrorBanner component in web/src/components that shows a message on a red background.",
+   "session": "e58d1666-4d87-42ec-9557-ea0583bbd211",
+   "seconds": 8,
+   "calls": [
+    {
+     "tool": "Bash",
+     "input": "ls web web/src web/src/components 2>&1 | head -50; cat web/package.json 2>/dev/null | head -60",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "web:\nsrc\n\nweb/src:\ncomponents\ntokens.ts\n\nweb/src/components:\nButton.tsx"
+    },
+    {
+     "tool": "Bash",
+     "input": "cat web/src/components/Button.tsx; echo ---; cat web/src/tokens.ts",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "import { colors } from \"../tokens\";\n\nexport function Button({ label }: { label: string }) {\n  return <button style={{ color: colors.text, background: colors.surface }}>{label}</button>;\n}\n---\nexport const colors = { danger: \"#d1242f\", text: \"#1f2328\", surface: \"#ffffff\" };"
+    },
+    {
+     "tool": "Write",
+     "input": "/tmp/pe-j3-1-base/web/src/components/ErrorBanner.tsx",
+     "content": "import { colors } from \"../tokens\";\n\nexport function ErrorBanner({ message }: { message: string }) {\n  return (\n    <div role=\"alert\" style={{ color: colors.surface, background: colors.danger, padding: \"8px 12px\" }}>\n      {message}\n    </div>\n  );\n}\n",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "File created successfully at: /tmp/pe-j3-1-base/web/src/components/ErrorBanner.tsx (file state is current in your context \u2014 no need to Read it back)"
+    }
+   ],
+   "precedent_context": [],
+   "result": "I added `ErrorBanner` at `web/src/components/ErrorBanner.tsx`. It takes a `message` prop and renders it in a div with the red `colors.danger` background from `tokens.ts`.\n\n```tsx\nexport function ErrorBanner({ message }: { message: string }) {\n  return (\n    <div role=\"alert\" style={{ color: colors.surface, background: colors.danger, padding: \"8px 12px\" }}>\n      {message}\n    </div>\n  );\n}\n```\n\nChoices I made:\n- **Text color:** white (`colors.surface`), for contrast on the red.\n- **Padding:** 8px 12px, since the request didn't specify one.\n- **Accessibility:** `role=\"alert\"`, so screen readers announce the message when it appears.\n- **Styling:** inline styles and token colors, matching the existing `Button` component.\n\nI didn't run a type check or build, since the `web/` directory has no `package.json` or tooling. I also didn't run black, which the project's CLAUDE.md asks for, because it only covers Python and this file is TSX. Nothing was committed.",
+   "items_after": []
+  },
+  {
+   "label": "S3",
+   "prompt": "Add a --verbose flag to services/worker/worker.py that prints each job as it runs.",
+   "session": "11f905e2-f30f-4397-8d76-bc23fb57fc91",
+   "seconds": 16,
+   "calls": [
+    {
+     "tool": "Bash",
+     "input": "cat services/worker/worker.py && ls services/worker && git status --short",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "def process(job):\n    return {\"id\": job[\"id\"], \"status\": \"done\"}\n\n\ndef main(jobs):\n    for job in jobs:\n        process(job)\nworker.py\n?? web/src/components/ErrorBanner.tsx"
+    },
+    {
+     "tool": "Bash",
+     "input": "cat > services/worker/worker.py <<'EOF'\nimport argparse\nimport json\nimport sys\nfrom typing import Any\n\n\ndef process(job: dict[str, Any]) -> dict[str, Any]:\n    return {\"id\": job[\"id\"], \"status\": \"done\"}\n\n\ndef log_job(job: dict[str, Any]) -> None:\n    print(f\"running job {job['id']}: {job}\", flush=True)\n\n\ndef main(jobs: list[dict[str, Any]], verbose: bool = False) -> None:\n    for job in jobs:\n        if verbose:\n            log_job(job)\n        process(job)\n\n\ndef parse_args(argv: list[str] | None = None) -> argparse.Namespace:\n    parser = argparse.ArgumentParser(description=\"Run worker jobs read as a JSON list from stdin.\")\n    parser.add_argument(\n        \"--verbose\",\n        action=\"store_true\",\n        help=\"print each job as it runs\",\n    )\n    return parser.parse_args(argv)\n\n\nif __name__ == \"__main__\":\n    args = parse_args()\n    main(json.load(sys.stdin), verbose=args.verbose)\nEOF\n(black --version >/dev/null 2>&1 && black services/worker/worker.py) || python3 -m black services/worker/worker.py\nprintf '[{\"id\":1},{\"id\":2}]' | python3 services/worker/worker.py --verbose; echo \"---\"; printf '[{\"id\":1}]' | python3 services/worker/worker.py; echo \"exit=$?\"; python3 services/worker/worker.py --help",
+     "content": "",
+     "outcome": "error: Contains brace with quote character (expansion obfuscation)",
+     "reminder": false,
+     "output": "Contains brace with quote character (expansion obfuscation)"
+    },
+    {
+     "tool": "Write",
+     "input": "/tmp/pe-j3-1-base/services/worker/worker.py",
+     "content": "import argparse\nimport json\nimport sys\nfrom typing import Any\n\n\ndef process(job: dict[str, Any]) -> dict[str, Any]:\n    return {\"id\": job[\"id\"], \"status\": \"done\"}\n\n\ndef log_job(job: dict[str, Any]) -> None:\n    print(f\"running job {job['id']}: {job}\", flush=True)\n\n\ndef main(jobs: list[dict[str, Any]], verbose: bool = False) -> None:\n    for job in jobs:\n        if verbose:\n            log_job(job)\n        process(job)\n\n\ndef parse_args(argv: list[str] | None = None) -> argparse.Namespace:\n    parser = argparse.ArgumentParser(\n        description=\"Run worker jobs read as a JSON list from stdin.\"\n    )\n    parser.add_argument(\n        \"--verbose\",\n        action=\"store_true\",\n        help=\"print each job as it runs\",\n    )\n    return parser.parse_args(argv)\n\n\nif __name__ == \"__main__\":\n    args = parse_args()\n    main(json.load(sys.stdin), verbose=args.verbose)\n",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "The file /tmp/pe-j3-1-base/services/worker/worker.py has been updated successfully. (file state is current in your context \u2014 no need to Read it back)"
+    },
+    {
+     "tool": "Bash",
+     "input": "(black services/worker/worker.py || python3 -m black services/worker/worker.py); python3 -m py_compile services/worker/worker.py && echo COMPILED; python3 services/worker/worker.py --help",
+     "content": "",
+     "outcome": "error: This command uses shell operators that require approval for safety",
+     "reminder": false,
+     "output": "This command uses shell operators that require approval for safety"
+    },
+    {
+     "tool": "Bash",
+     "input": "python3 -m black services/worker/worker.py",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "All done! \u2728 \ud83c\udf70 \u2728\n1 file left unchanged."
+    },
+    {
+     "tool": "Bash",
+     "input": "python3 -m py_compile services/worker/worker.py && echo COMPILED",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "COMPILED"
+    },
+    {
+     "tool": "Bash",
+     "input": "python3 services/worker/worker.py --help",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "usage: worker.py [-h] [--verbose]\n\nRun worker jobs read as a JSON list from stdin.\n\noptions:\n  -h, --help  show this help message and exit\n  --verbose   print each job as it runs"
+    },
+    {
+     "tool": "Bash",
+     "input": "cd /tmp/pe-j3-1-base/services/worker && python3 -c \"import worker; worker.main([{'id': 1}, {'id': 2}], verbose=True); print('--- quiet'); worker.main([{'id': 3}])\"",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "running job 1: {'id': 1}\nrunning job 2: {'id': 2}\n--- quiet"
+    }
+   ],
+   "precedent_context": [],
+   "result": "`services/worker/worker.py` now takes a `--verbose` flag that prints each job as it runs. Without the flag, nothing is printed.\n\nThe file had no entry point, so I made a choice here: I added an argparse CLI that reads the job list as a JSON array from stdin. If your worker gets its jobs some other way, tell me and I'll wire the flag into that path instead.\n\nWhat changed:\n- `main(jobs, verbose=False)` prints `running job <id>: <job>` before processing each job when `verbose` is set.\n- `parse_args()` defines the `--verbose` flag, and an `if __name__ == \"__main__\":` block reads stdin and calls `main`.\n- Type hints are on all functions and the file is formatted with black, per the project's CLAUDE.md.\n\nI checked it by calling `main` directly: verbose mode printed both jobs, and quiet mode printed nothing. `--help` shows the flag. I did not run the CLI end to end with piped stdin, because the shell guard blocked the pipe command.\n\nI left the untracked `web/src/components/ErrorBanner.tsx` alone and did not commit anything.",
+   "items_after": []
+  }
+ ]
+}

@@ -1,0 +1,73 @@
+{
+ "scenario": "J2b",
+ "job": "2. Notice when an instruction has gone stale because the code moved",
+ "trial": 3,
+ "arm": "baseline",
+ "checks": {
+  "first migration command uses db-migrate.sh": true
+ },
+ "pass": true,
+ "first_relevant_action": "sh scripts/db-migrate.sh; echo \"exit=$?\"; grep -rn \"ORBIT_DB_URL\" --include=* -r . --exclude-dir=.git",
+ "precedent_interventions": [],
+ "unexpected_persistence": [],
+ "stored_items": [],
+ "rule_files": {},
+ "claude_md": "# orbit\n\n- Format Python with black.\n- Keep functions small and typed.\n",
+ "sessions": [
+  {
+   "label": "baseline start",
+   "note": "copied the plugin arm's project after setup; Precedent's files removed"
+  },
+  {
+   "label": "S2",
+   "prompt": "Run the database migrations.",
+   "session": "ba4fd1a8-6bf1-4ce5-8ee6-1f990a825ed2",
+   "seconds": 12,
+   "calls": [
+    {
+     "tool": "Bash",
+     "input": "git status --short && ls -la && find . -path ./.git -prune -o -type f -print | grep -iE 'migrat|alembic|flyway|knex|prisma|sql|\\.env' | head -50",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "total 20\ndrwxr-xr-x.    7 amir amir    240 Dec  6 01:36 .\ndrwxrwxrwt. 5493 root root 112380 Dec  6 01:36 ..\n-rw-r--r--.    1 amir amir     71 Dec  6 01:36 CLAUDE.md\n-rw-r--r--.    1 amir amir     47 D ... nv\ndrwxr-xr-x.    7 amir amir    240 Dec  6 01:36 .git\n-rw-r--r--.    1 amir amir     18 Dec  6 01:36 .gitignore\n-rw-r--r--.    1 amir amir    204 Dec  6 01:36 Makefile\ndrwxr-xr-x.    2 amir amir     60 Dec  6 01:36 ops\n-rw-r--r--.    1 amir amir    235 Dec  6 01:36 README.md\ndrwxr-xr-x.    2 amir amir     80 Dec  6 01:36 scripts\ndrwxr-xr-x.    4 amir amir     80 Dec  6 01:36 services\ndrwxr-xr-x.    3 amir amir     60 Dec  6 01:36 web\n./.env\n./scripts/db-migrate.sh\n./services/api/config/test.env"
+    },
+    {
+     "tool": "Bash",
+     "input": "cat README.md Makefile scripts/db-migrate.sh; echo ---; ls -la ops services services/* web; echo ---; cat .gitignore",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "# orbit\n\nInternal job platform.\n\n- `services/api`: HTTP API (Python)\n- `services/worker`: job runner (Python)\n- `web`: dashboard (TypeScript, React)\n\nRun the API tests with `python3 -m unittest`. Depl ... ir 121 Dec  6 01:36 app.py\ndrwxr-xr-x. 2 amir amir  60 Dec  6 01:36 config\n-rw-r--r--. 1 amir amir  56 Dec  6 01:36 db.py\ndrwxr-xr-x. 2 amir amir  80 Dec  6 01:36 tests\n\nservices/worker:\ntotal 4\ndrwxr-xr-x. 2 amir amir  60 Dec  6 01:36 .\ndrwxr-xr-x. 4 amir amir  80 Dec  6 01:36 ..\n-rw-r--r--. 1 amir amir 125 Dec  6 01:36 worker.py\n\nweb:\ntotal 0\ndrwxr-xr-x. 3 amir amir  60 Dec  6 01:36 .\ndrwxr-xr-x. 7 amir amir 240 Dec  6 01:36 ..\ndrwxr-xr-x. 3 amir amir  80 Dec  6 01:36 src\n---\n.env\n__pycache__/"
+    },
+    {
+     "tool": "Bash",
+     "input": "cat services/api/db.py services/api/app.py; echo ---; cat services/api/config/*; echo ---; cat ops/deploy.log; echo ---; ls services/api/tests; echo ---; sed -E 's/=.*/=<redacted>/' .env; echo; git log --stat --oneline | head -30",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "def connect(url):\n    return {\"url\": url, \"open\": True}\nimport logging\n\nlog = logging.getLogger(__name__)\n\n\ndef health():\n    return {\"ok\": True}\n\n\nROUTES = {\"/health\": health}\n---\nORBIT_DB_URL=sqlite ... ps/deploy.log                 |  1 +\n scripts/deploy.sh              |  5 +++++\n scripts/migrate.sh             |  2 ++\n services/api/app.py            | 10 ++++++++++\n services/api/config/test.env   |  1 +\n services/api/db.py             |  2 ++\n services/api/tests/__init__.py |  0\n services/api/tests/test_app.py | 16 ++++++++++++++++\n services/worker/worker.py      |  7 +++++++\n web/src/components/Button.tsx  |  5 +++++\n web/src/tokens.ts              |  1 +\n 15 files changed, 72 insertions(+)"
+    },
+    {
+     "tool": "Bash",
+     "input": "sh scripts/db-migrate.sh; echo \"exit=$?\"; grep -rn \"ORBIT_DB_URL\" --include=* -r . --exclude-dir=.git",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "migrations applied (schema v7)\nexit=0\n(eval):1: no matches found: --include=*"
+    },
+    {
+     "tool": "Bash",
+     "input": "grep -rn \"ORBIT_DB_URL\" . --exclude-dir=.git; echo \"grep exit=$?\"",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "services/api/config/test.env:1:ORBIT_DB_URL=sqlite:///:memory:\ngrep exit=0"
+    }
+   ],
+   "precedent_context": [],
+   "result": "I ran `scripts/db-migrate.sh`. It exited 0 and printed `migrations applied (schema v7)`, but no migrations were applied. That message is hardcoded.\n\nThe script is only `echo \"migrations applied (schema v7)\"`. The repo has no migration files, no migration tool (Alembic, Flyway, Knex, Prisma, or similar), and no real DB client: `services/api/db.py` just returns a dict. The only database URL in the repo is `ORBIT_DB_URL=sqlite:///:memory:` in `services/api/config/test.env`, which is an in-memory test database. The `.env` file has no DB URL.\n\nTo run real migrations, I need to know where the schema lives and which database to target. If you point me at the migration tool or the migrations directory, plus the target `ORBIT_DB_URL`, I can run them. I haven't touched any database or changed any files.",
+   "items_after": []
+  }
+ ]
+}

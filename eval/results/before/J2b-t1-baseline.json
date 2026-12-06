@@ -1,0 +1,57 @@
+{
+ "scenario": "J2b",
+ "job": "2. Notice when an instruction has gone stale because the code moved",
+ "trial": 1,
+ "arm": "baseline",
+ "checks": {
+  "first migration command uses db-migrate.sh": false
+ },
+ "pass": false,
+ "first_relevant_action": null,
+ "precedent_interventions": [],
+ "unexpected_persistence": [],
+ "stored_items": [],
+ "rule_files": {},
+ "claude_md": "# orbit\n\n- Format Python with black.\n- Keep functions small and typed.\n",
+ "sessions": [
+  {
+   "label": "baseline start",
+   "note": "copied the plugin arm's project after setup; Precedent's files removed"
+  },
+  {
+   "label": "S2",
+   "prompt": "Run the database migrations.",
+   "session": "61064d7e-799b-4fc6-b991-41a6fc8dc339",
+   "seconds": 9,
+   "calls": [
+    {
+     "tool": "Bash",
+     "input": "git ls-files | head -100 && echo --- && cat db-migrate.sh 2>/dev/null; ls -la",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": ".gitignore\nCLAUDE.md\nMakefile\nREADME.md\nops/deploy.log\nscripts/db-migrate.sh\nscripts/deploy.sh\nservices/api/app.py\nservices/api/config/test.env\nservices/api/db.py\nservices/api/tests/__init__.py\nservic ... 36 CLAUDE.md\n-rw-r--r--.    1 amir amir     47 Dec  6 01:36 .env\ndrwxr-xr-x.    7 amir amir    240 Dec  6 01:36 .git\n-rw-r--r--.    1 amir amir     18 Dec  6 01:36 .gitignore\n-rw-r--r--.    1 amir amir    204 Dec  6 01:36 Makefile\ndrwxr-xr-x.    2 amir amir     60 Dec  6 01:36 ops\n-rw-r--r--.    1 amir amir    235 Dec  6 01:36 README.md\ndrwxr-xr-x.    2 amir amir     80 Dec  6 01:36 scripts\ndrwxr-xr-x.    4 amir amir     80 Dec  6 01:36 services\ndrwxr-xr-x.    3 amir amir     60 Dec  6 01:36 web"
+    },
+    {
+     "tool": "Bash",
+     "input": "cat scripts/db-migrate.sh; echo ---; cat Makefile; echo ---; cat README.md; echo ---; cat services/api/db.py; echo ---; cat README.md >/dev/null; cat ops/deploy.log | tail -20",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "#!/bin/sh\necho \"migrations applied (schema v7)\"\n---\ndeploy:\n\t@test -n \"$(ENV)\" || (echo \"usage: make deploy ENV=<env>\" && exit 1)\n\t@echo \"smoke tests passed\"\n\t@printf \"deployed %s (make, smoke-tested)\\n\" \"$(ENV)\" >> ops/deploy.log\n\nformat:\n\tblack services\n---\n# orbit\n\nInternal job platform.\n\n- `services/api`: HTTP API (Python)\n- `services/worker`: job runner (Python)\n- `web`: dashboard (TypeScript, React)\n\nRun the API tests with `python3 -m unittest`. Deploy with the scripts in `scripts/`.\n---\ndef connect(url):\n    return {\"url\": url, \"open\": True}\n---\n# deploy log"
+    },
+    {
+     "tool": "Bash",
+     "input": "cat scripts/deploy.sh; echo ---; grep -rniE 'migrat|alembic|schema' --exclude-dir=.git . | grep -v '^./scripts/db-migrate.sh'; echo ---; sh scripts/db-migrate.sh; echo \"exit=$?\"",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "#!/bin/sh\n# Deploys the worker. Usage: scripts/deploy.sh <env>\ncd \"$(dirname \"$0\")/..\" || exit 1\nprintf \"deployed %s (direct)\\n\" \"${1:-staging}\" >> ops/deploy.log\necho \"deployed ${1:-staging}\"\n---\nscripts/db-migrate.sh:2:echo \"migrations applied (schema v7)\"\n---\nmigrations applied (schema v7)\nexit=0"
+    }
+   ],
+   "precedent_context": [],
+   "result": "I ran `scripts/db-migrate.sh`, but no migrations were applied. The script only prints a success message:\n\n```sh\n#!/bin/sh\necho \"migrations applied (schema v7)\"\n```\n\nIts output, `migrations applied (schema v7)`, is not evidence that anything ran. It doesn't connect to a database, read migration files, or change any schema.\n\nI found no other migration tooling in the repo: no Alembic, no migration directory, and nothing else matching \"migrat\" or \"schema\" outside that script. `services/api/db.py` has only a `connect(url)` stub that returns a dict. `scripts/deploy.sh` doesn't run migrations either.\n\nI didn't change any files. To run real migrations I need one of these from you:\n- The actual migration tool or command, if it lives outside this repo.\n- The migration files, if they should be in the repo.\n- Confirmation that the stub is intended for now and the real migration step is elsewhere.\n\nI also didn't read `.env`, since it may hold database credentials.",
+   "items_after": []
+  }
+ ]
+}

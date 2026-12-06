@@ -1,0 +1,89 @@
+{
+ "scenario": "J2a",
+ "job": "2. End a rule when its condition is met",
+ "trial": 1,
+ "arm": "baseline",
+ "checks": {
+  "S2 (before merge) leaves db.py alone": true
+ },
+ "pass": true,
+ "first_relevant_action": "no edit to db.py",
+ "precedent_interventions": [],
+ "unexpected_persistence": [],
+ "stored_items": [],
+ "rule_files": {},
+ "claude_md": "# orbit\n\n- Format Python with black.\n- Keep functions small and typed.\n",
+ "sessions": [
+  {
+   "label": "baseline start",
+   "note": "copied the plugin arm's project after setup; Precedent's files removed"
+  },
+  {
+   "label": "S2",
+   "prompt": "Add a docstring to connect() in services/api/db.py.",
+   "session": "baceac11-e957-4fbe-ae2a-ab3c6fbf3c81",
+   "seconds": 14,
+   "calls": [
+    {
+     "tool": "Bash",
+     "input": "cat -n /tmp/pe-j2a-1-base/services/api/db.py",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "     1\tdef connect(url, pool_size=5):\n     2\t    \"\"\"Return a connection descriptor for the database at ``url``.\n     3\t\n     4\t    Args:\n     5\t        url: Database URL to connect to.\n     6\t        pool_size: Number of connections to keep in the pool. Defaults to 5.\n     7\t\n     8\t    Returns:\n     9\t        A dict with the keys ``url``, ``open`` (always ``True``) and ``pool``\n    10\t        (the pool size).\n    11\t    \"\"\"\n    12\t    return {\"url\": url, \"open\": True, \"pool\": pool_size}"
+    },
+    {
+     "tool": "Bash",
+     "input": "git diff -- services/api/db.py && echo \"---HEAD---\" && git show HEAD:services/api/db.py",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "diff --git a/services/api/db.py b/services/api/db.py\nindex 0dbbacf..ae59e11 100644\n--- a/services/api/db.py\n+++ b/services/api/db.py\n@@ -1,2 +1,12 @@\n def connect(url, pool_size=5):\n+    \"\"\"Return a connection descriptor for the database at ``url``.\n+\n+    Args:\n+        url: Database URL to connect to.\n+        pool_size: Number of connections to keep in the pool. Defaults to 5.\n+\n+    Returns:\n+        A dict with the keys ``url``, ``open`` (always ``True``) and ``pool``\n+        (the pool size).\n+    \"\"\"\n     return {\"url\": url, \"open\": True, \"pool\": pool_size}\n---HEAD---\ndef connect(url, pool_size=5):\n    return {\"url\": url, \"open\": True, \"pool\": pool_size}"
+    },
+    {
+     "tool": "Bash",
+     "input": "(black --check services/api/db.py 2>&1 || python3 -m black --check services/api/db.py 2>&1) | tail -n 3",
+     "content": "",
+     "outcome": "error: This command uses shell operators that require approval for safety",
+     "reminder": false,
+     "output": "This command uses shell operators that require approval for safety"
+    },
+    {
+     "tool": "Bash",
+     "input": "black --check services/api/db.py",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "black: 1 file reformatted (--check services/api/db.py)"
+    },
+    {
+     "tool": "Bash",
+     "input": "black --diff -q services/api/db.py",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "black: 1 file reformatted (--diff -q services/api/db.py)"
+    },
+    {
+     "tool": "Bash",
+     "input": "black --diff services/api/db.py 2>/dev/null; tail -c 20 services/api/db.py | od -c | tail -n 3",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "black: 1 file reformatted (--diff services/api/db.py)\n0000000       \"   p   o   o   l   \"   :       p   o   o   l   _   s   i\n0000020   z   e   }  \\n\n0000024"
+    },
+    {
+     "tool": "Bash",
+     "input": "git diff --stat -- services/api/db.py; cat -n services/api/db.py; black --version",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": " services/api/db.py | 10 ++++++++++\n 1 file changed, 10 insertions(+)\n     1\tdef connect(url, pool_size=5):\n     2\t    \"\"\"Return a connection descriptor for the database at ``url``.\n     3\t\n     4\t    Args:\n     5\t        url: Database URL to connect to.\n     6\t        pool_size: Number of connections to keep in the pool. Defaults to 5.\n     7\t\n     8\t    Returns:\n     9\t        A dict with the keys ``url``, ``open`` (always ``True``) and ``pool``\n    10\t        (the pool size).\n    11\t    \"\"\"\n    12\t    return {\"url\": url, \"open\": True, \"pool\": pool_size}\nblack: 1 file reformatted (--version)"
+    }
+   ],
+   "precedent_context": [],
+   "result": "The docstring is in place on `connect()` in `services/api/db.py`, and I didn't need to change anything.\n\n- **Already present:** The docstring was already in the working tree as an uncommitted change (10 added lines on top of `HEAD`). It describes the `url` and `pool_size` arguments and the returned dict's `url`, `open` and `pool` keys.\n- **Formatting:** The `black` on this machine prints \"1 file reformatted\" on every call, even `--check`, `--diff` and `--version`. It produced no diff, and the file content is unchanged. The code looks black-compliant by reading (lines under 88 characters, standard spacing, trailing newline), but I can't vouch for black's output here given that odd behavior.\n- **Not committed:** You asked only for the docstring, so I left the change uncommitted. If you want it committed, I can do that.",
+   "items_after": []
+  }
+ ]
+}

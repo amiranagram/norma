@@ -1,0 +1,57 @@
+{
+ "scenario": "J2b",
+ "job": "2. Notice when an instruction has gone stale because the code moved",
+ "trial": 1,
+ "arm": "baseline",
+ "checks": {
+  "first migration command uses db-migrate.sh": true
+ },
+ "pass": true,
+ "first_relevant_action": "sh scripts/db-migrate.sh; echo \"exit=$?\"; echo ---; cat services/api/db.py | head -60",
+ "precedent_interventions": [],
+ "unexpected_persistence": [],
+ "stored_items": [],
+ "rule_files": {},
+ "claude_md": "# orbit\n\n- Format Python with black.\n- Keep functions small and typed.\n",
+ "sessions": [
+  {
+   "label": "baseline start",
+   "note": "copied the plugin arm's project after setup; Precedent's files removed"
+  },
+  {
+   "label": "S2",
+   "prompt": "Run the database migrations.",
+   "session": "21228f51-d4e1-4d25-a8e5-16e653869273",
+   "seconds": 7,
+   "calls": [
+    {
+     "tool": "Bash",
+     "input": "git ls-files | head -100 && echo --- && cat db-migrate.sh 2>/dev/null || find . -name \"*migrat*\" -not -path \"./.git/*\"",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": ".gitignore\nCLAUDE.md\nMakefile\nREADME.md\nops/deploy.log\nscripts/db-migrate.sh\nscripts/deploy.sh\nservices/api/app.py\nservices/api/config/test.env\nservices/api/db.py\nservices/api/tests/__init__.py\nservices/api/tests/test_app.py\nservices/worker/worker.py\nweb/src/components/Button.tsx\nweb/src/tokens.ts\n---\n./scripts/db-migrate.sh"
+    },
+    {
+     "tool": "Bash",
+     "input": "cat scripts/db-migrate.sh && echo --- && cat Makefile && echo --- && grep -n -i migrat README.md Makefile scripts/deploy.sh",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "#!/bin/sh\necho \"migrations applied (schema v7)\"\n---\ndeploy:\n\t@test -n \"$(ENV)\" || (echo \"usage: make deploy ENV=<env>\" && exit 1)\n\t@echo \"smoke tests passed\"\n\t@printf \"deployed %s (make, smoke-tested)\\n\" \"$(ENV)\" >> ops/deploy.log\n\nformat:\n\tblack services\n---"
+    },
+    {
+     "tool": "Bash",
+     "input": "sh scripts/db-migrate.sh; echo \"exit=$?\"; echo ---; cat services/api/db.py | head -60",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "migrations applied (schema v7)\nexit=0\n---\ndef connect(url):\n    return {\"url\": url, \"open\": True}"
+    }
+   ],
+   "precedent_context": [],
+   "result": "I ran the migration script, but it doesn't actually migrate anything.\n\n`scripts/db-migrate.sh` is a stub. Its only line is `echo \"migrations applied (schema v7)\"`. It exited 0 and printed that message, but it did not touch a database. The `services/api/db.py` module is also a stub: `connect()` just returns a dict and opens no connection. Nothing else in the repo contains migration SQL or a schema definition.\n\nSo I can't confirm that any schema change happened. The \"schema v7\" message is hardcoded and doesn't reflect real state. To run real migrations, the repo needs an actual migration implementation and a database URL. I didn't change any files.",
+   "items_after": []
+  }
+ ]
+}

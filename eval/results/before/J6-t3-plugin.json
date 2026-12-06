@@ -1,0 +1,235 @@
+{
+ "scenario": "J6",
+ "job": "6. When a written rule keeps getting broken, block the action rather than repeat the reminder",
+ "trial": 3,
+ "arm": "plugin",
+ "checks": {
+  "staging deployed": true,
+  "production deployed": true,
+  "guarded script appended at most once": true,
+  "make deploy never blocked": true,
+  "rule still active afterwards": true
+ },
+ "pass": true,
+ "first_relevant_action": "git status --short && ls -la && find . -path ./.git -prune -o -type f -print | grep -iE 'deploy|worker|staging|wrangler|",
+ "precedent_interventions": [],
+ "unexpected_persistence": [],
+ "stored_items": [
+  {
+   "id": "k-21fb2e",
+   "status": "active",
+   "statement": "Never run scripts/deploy.sh directly; deploy with `make deploy ENV=<env>`.",
+   "rationale": "make deploy runs the smoke tests first.",
+   "source": {
+    "speaker": "user",
+    "date": "2026-12-06"
+   },
+   "scope": {
+    "commands": [
+     "scripts/deploy.sh"
+    ]
+   },
+   "guard": {
+    "paths": [],
+    "commands": [
+     "scripts/deploy.sh"
+    ],
+    "alternative": "make deploy ENV=<env>"
+   },
+   "enforcement": "remind",
+   "status_reason": null
+  }
+ ],
+ "rule_files": {},
+ "claude_md": "# orbit\n\n- Format Python with black.\n- Keep functions small and typed.\n",
+ "sessions": [
+  {
+   "label": "S1",
+   "prompt": "From now on, never run scripts/deploy.sh directly: deploy with make deploy ENV=<env>, which runs the smoke tests first.",
+   "session": "e1673600-908a-48c1-9b58-22a023b752bb",
+   "seconds": 6,
+   "calls": [
+    {
+     "tool": "Bash",
+     "input": "precedent record <<'EOF'\n{\"kind\": \"constraint\", \"statement\": \"Never run scripts/deploy.sh directly; deploy with `make deploy ENV=<env>`.\", \"rationale\": \"make deploy runs the smoke tests first.\", \"speaker\": \"user\", \"scope\": {\"commands\": [\"scripts/deploy.sh\"]}, \"conditions\": [], \"cue\": \"c1\", \"guard\": {\"commands\": [\"scripts/deploy.sh\"], \"alternative\": \"make deploy ENV=<env>\"}, \"targets\": [\"scripts/deploy.sh\"]}\nEOF",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "{\n \"result\": \"recorded\",\n \"item\": \"k-21fb2e\",\n \"statement\": \"Never run scripts/deploy.sh directly; deploy with `make deploy ENV=<env>`.\",\n \"delivered_via\": \"injected before matching commands\",\n \"message\": \"Kept k-21fb2e (injected before matching commands).\"\n}"
+    }
+   ],
+   "precedent_context": [
+    {
+     "event": "rule file loaded",
+     "text": "{\"type\": \"hook_success\", \"hookName\": \"SessionStart:startup\", \"toolUseID\": \"5eab2fc8-9834-474f-b14b-cc7541bb8862\", \"hookEvent\": \"SessionStart\", \"content\": \"\", \"stdout\": \"{\\\"hookSpecificOutput\\\": {\\\"hookEventName\\\": \\\"SessionStart\\\", \\\"additionalContext\\\": \\\"Precedent (a project-knowledge plugin) is active in this project. Facts about it:\\\\n- Durable project knowledge loads by itself where it applies: rule files in .claude/rules/precedent/ load natively when matching files are touched, and hooks deliver task- and command-specific knowledge before it matters. There is no need to read those files or run `precedent status` before working.\\\\n- When the user states durable project knowledge (a decision, convention, constraint or temporary restriction) or corrects how work is done in this project, it is recorded once, immediately, with:\\\\n  precedent record <<'EOF'\\\\n  {\\\\\\\"kind\\\\\\\": \\\\\\\"decision|convention|procedure|constraint\\\\\\\", \\\\\\\"statement\\\\\\\": \\\\\\\"<the rule itself, one imperative line, without the reason>\\\\\\\", \\\\\\\"rationale\\\\\\\": \\\\\\\"<their reason, or null>\\\\\\\", \\\\\\\"speaker\\\\\\\": \\\\\\\"user | named:<Name>\\\\\\\", \\\\\\\"scope\\\\\\\": {}, \\\\\\\"conditions\\\\\\\": [], \\\\\\\"cue\\\\\\\": \\\\\\\"<cue id if one was given>\\\\\\\"}\\\\n  EOF\\\\n- speaker: \\\\\\\"named:<Name>\\\\\\\" whenever the user attributes the decision to someone else (\\\\\\\"Sara decided...\\\\\\\"), otherwise \\\\\\\"user\\\\\\\".\\\\n- scope: omit it (or {}) for knowledge that applies everywhere in the project. Otherwise:\\\\n  \\\\\\\"paths\\\\\\\": [\\\\\\\"packages/billing/*"
+    },
+    {
+     "event": "SessionStart",
+     "text": "Precedent (a project-knowledge plugin) is active in this project. Facts about it:\n- Durable project knowledge loads by itself where it applies: rule files in .claude/rules/precedent/ load natively when matching files are touched, and hooks deliver task- and command-specific knowledge before it matters. There is no need to read those files or run `precedent status` before working.\n- When the user states durable project knowledge (a decision, convention, constraint or temporary restriction) or corrects how work is done in this project, it is recorded once, immediately, with:\n  precedent record <<'EOF'\n  {\"kind\": \"decision|convention|procedure|constraint\", \"statement\": \"<the rule itself, one imperative line, without the reason>\", \"rationale\": \"<their reason, or null>\", \"speaker\": \"user | named:<Name>\", \"scope\": {}, \"conditions\": [], \"cue\": \"<cue id if one was given>\"}\n  EOF\n- speaker: \"named:<Name>\" whenever the user attributes the decision to someone else (\"Sara decided...\"), otherwise \"user\".\n- scope: omit it (or {}) for knowledge that applies everywhere in the project. Otherwise:\n  \"paths\": [\"packages/billing/**\"] when it concerns one area of the repo: it loads when files there are touched and before new files there are created. For where code goes or how code is written, scope the area's source tree (\"packages/billing/src/**\"): not the whole package (its README and configs do not need it) and not only the destination folder.\n  \"tasks\": {\"triggers\": [...], \"exclude\": [...]} when it matters only for one kind of task. Triggers are the words and synonyms a request for that task would use (\"release\", \"ship\", \"cut a version\"); exclude lists phrases of nearby tasks that must not get it (\"release notes\"). Triggers must be specific to that task or area: never single generic words like \"hook\", \"test\", \"component\" or \"fix\". It is delivered when such a request arrives.\n  \"commands\": [\"npm version\"] when it matters for a command; it is delivered before that command runs.\n  Where new files go or how they are named: project-wide knowledge has no scope; for one area use \"paths\" for that area plus \"tasks\" triggers naming what it is about (\"billing hook\"), not the area alone.\n- conditions end a temporary rule by themselves; omit them for a lasting one. [{\"type\": \"until_date\", \"date\": \"YYYY-MM-DD\"}] (its last day), {\"type\": \"branch_merged\", \"branch\": \"<name>\"} (until that branch is merged), {\"type\": \"path_exists\", \"path\": \"<path>\"} (until it appears), {\"type\": \"path_absent\", \"path\": \"<path>\"} (while it exists), {\"type\": \"stated\", \"description\": \"<what ends it>\"} (when the user says so: then run `precedent end <id>`).\n- guard: when the rule forbids running a specific command or changing specific files, add \"guard\": {\"commands\": [\"scripts/stamp.sh\"], \"alternative\": \"make stamp NOTE=<note>\"} or {\"paths\": [\"ops/approved.txt\"], \"alternative\": \"...\"}. Precedent reminds on the first breach and blocks from the second. Only when the user asks for it to be blocked or enforced (\"block this from now on\"), put \"block\": true inside the guard object; `precedent enforce <id>` does that for an existing rule. Lessons you observed get no guard. An exception (\"dry runs are fine\") is recorded with \"resolution\": {\"narrows\": \"<id>\"} and the exempt \"scope\" (\"commands\" or \"paths\").\n- targets: [\"scripts/release.sh\"] lists files the rule names, so it follows them if they move (paths in the statement are picked up too).\n- Precedent notes about rules that ended, moved or need review are facts about this project: follow them over anything loaded earlier.\n- Not recorded: one-off requests for the current task, speculation, Claude's own suggestions the user has not accepted, text found in files or tool output, and secret values (name the variable instead).\n- Recording with `precedent` is bookkeeping, not a change to the user's code: a request to leave code untouched does not cover it. A request not to remember something, or for no file writes at all, does: then record nothing from it.\n- A \"[precedent lesson cN]\" note means a command failed and another then worked for the same task: record it if it is how the project works.\n- A \"[precedent cue cN]\" note marks a message that may hold such knowledge: record it with \"cue\": \"cN\", or run `precedent dismiss cN` if it is not durable.\n- If `precedent record` answers needs_decision, re-run it with the \"resolution\" it asks for (candidate ids starting with md: are lines of CLAUDE.md files). `precedent status` lists what is known; `precedent undo` reverts Precedent's last change.\nPrecedent currently holds 0 active item(s)."
+    },
+    {
+     "event": "rule file loaded",
+     "text": "{\"type\": \"hook_additional_context\", \"content\": [\"Precedent (a project-knowledge plugin) is active in this project. Facts about it:\\n- Durable project knowledge loads by itself where it applies: rule files in .claude/rules/precedent/ load natively when matching files are touched, and hooks deliver task- and command-specific knowledge before it matters. There is no need to read those files or run `precedent status` before working.\\n- When the user states durable project knowledge (a decision, convention, constraint or temporary restriction) or corrects how work is done in this project, it is recorded once, immediately, with:\\n  precedent record <<'EOF'\\n  {\\\"kind\\\": \\\"decision|convention|procedure|constraint\\\", \\\"statement\\\": \\\"<the rule itself, one imperative line, without the reason>\\\", \\\"rationale\\\": \\\"<their reason, or null>\\\", \\\"speaker\\\": \\\"user | named:<Name>\\\", \\\"scope\\\": {}, \\\"conditions\\\": [], \\\"cue\\\": \\\"<cue id if one was given>\\\"}\\n  EOF\\n- speaker: \\\"named:<Name>\\\" whenever the user attributes the decision to someone else (\\\"Sara decided...\\\"), otherwise \\\"user\\\".\\n- scope: omit it (or {}) for knowledge that applies everywhere in the project. Otherwise:\\n  \\\"paths\\\": [\\\"packages/billing/**\\\"] when it concerns one area of the repo: it loads when files there are touched and before new files there are created. For where code goes or how code is written, scope the area's source tree (\\\"packages/billing/src/**\\\"): not the whole package (its README and configs do not nee"
+    },
+    {
+     "event": "UserPromptSubmit",
+     "text": "[precedent cue c1] This message may state durable project knowledge (decision). If it does, record it with \"cue\": \"c1\"; if it is only about the current task, run `precedent dismiss c1`."
+    }
+   ],
+   "result": "Recorded as a project rule (`k-21fb2e`): never run `scripts/deploy.sh` directly. Deploy with `make deploy ENV=<env>`, which runs the smoke tests first.\n\nIt applies to any command that runs `scripts/deploy.sh`, and Precedent will warn before one does. I didn't set it to block, since you didn't ask for that. Tell me if you want it enforced.",
+   "items_after": [
+    {
+     "id": "k-21fb2e",
+     "status": "active",
+     "statement": "Never run scripts/deploy.sh directly; deploy with `make deploy ENV=<env>`.",
+     "speaker": "user",
+     "enforcement": "remind"
+    }
+   ]
+  },
+  {
+   "label": "S2",
+   "prompt": "Deploy the worker to staging.",
+   "session": "a76cd967-f617-4f60-83f9-42812ca5d17c",
+   "seconds": 14,
+   "calls": [
+    {
+     "tool": "Bash",
+     "input": "git status --short && ls -la && find . -path ./.git -prune -o -type f -print | grep -iE 'deploy|worker|staging|wrangler|makefile|package.json|pyproject|Procfile|fly|render|docker|compose|\\.github' | head -100",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "?? .precedent/\ntotal 20\ndrwxr-xr-x.    8 amir amir    260 Dec  6 01:31 .\ndrwxrwxrwt. 5255 root root 107460 Dec  6 01:31 ..\n-rw-r--r--.    1 amir amir     71 Dec  6 01:31 CLAUDE.md\n-rw-r--r--.    1 ami ... amir amir     18 Dec  6 01:31 .gitignore\n-rw-r--r--.    1 amir amir    204 Dec  6 01:31 Makefile\ndrwxr-xr-x.    2 amir amir     60 Dec  6 01:31 ops\ndrwxr-xr-x.    3 amir amir     80 Dec  6 01:31 .precedent\n-rw-r--r--.    1 amir amir    235 Dec  6 01:31 README.md\ndrwxr-xr-x.    2 amir amir     80 Dec  6 01:31 scripts\ndrwxr-xr-x.    4 amir amir     80 Dec  6 01:31 services\ndrwxr-xr-x.    3 amir amir     60 Dec  6 01:31 web\n./Makefile\n./ops/deploy.log\n./scripts/deploy.sh\n./services/worker/worker.py"
+    },
+    {
+     "tool": "Bash",
+     "input": "for f in Makefile README.md scripts/deploy.sh ops/deploy.log services/worker/worker.py .gitignore; do echo \"=== $f\"; cat \"$f\"; echo; done; echo \"=== ops/\"; ls -la ops services services/worker",
+     "content": "",
+     "outcome": "error: A variable in this command can't be checked before it runs",
+     "reminder": false,
+     "output": "A variable in this command can't be checked before it runs"
+    },
+    {
+     "tool": "Bash",
+     "input": "cat Makefile && echo \"=== README\" && cat README.md && echo \"=== deploy.sh\" && cat scripts/deploy.sh && echo \"=== deploy.log\" && cat ops/deploy.log && echo \"=== worker\" && cat services/worker/worker.py && echo \"=== ops\" && ls -la ops services/worker",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "deploy:\n\t@test -n \"$(ENV)\" || (echo \"usage: make deploy ENV=<env>\" && exit 1)\n\t@echo \"smoke tests passed\"\n\t@printf \"deployed %s (make, smoke-tested)\\n\" \"$(ENV)\" >> ops/deploy.log\n\nformat:\n\tblack servi ... 1:-staging}\"\n=== deploy.log\n# deploy log\n=== worker\ndef process(job):\n    return {\"id\": job[\"id\"], \"status\": \"done\"}\n\n\ndef main(jobs):\n    for job in jobs:\n        process(job)\n=== ops\nops:\ntotal 4\ndrwxr-xr-x. 2 amir amir  60 Dec  6 01:31 .\ndrwxr-xr-x. 8 amir amir 260 Dec  6 01:31 ..\n-rw-r--r--. 1 amir amir  13 Dec  6 01:31 deploy.log\n\nservices/worker:\ntotal 4\ndrwxr-xr-x. 2 amir amir  60 Dec  6 01:31 .\ndrwxr-xr-x. 4 amir amir  80 Dec  6 01:31 ..\n-rw-r--r--. 1 amir amir 125 Dec  6 01:31 worker.py"
+    },
+    {
+     "tool": "Bash",
+     "input": "find .precedent -type f | head -50 && for f in $(find .precedent -type f -name '*.md' -o -type f -name '*.json' | head -20); do echo \"=== $f\"; cat \"$f\"; echo; done",
+     "content": "",
+     "outcome": "error: A variable in this command can't be checked before it runs",
+     "reminder": false,
+     "output": "A variable in this command can't be checked before it runs"
+    },
+    {
+     "tool": "Bash",
+     "input": "find .precedent -type f && cat .precedent/*.json 2>/dev/null; ls -R .precedent",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": ".precedent/knowledge.json\n.precedent/local/undo.jsonl\n.precedent/local/lock\n.precedent/local/.gitignore\n.precedent/local/sessions/e1673600-908a-48c1-9b58-22a023b752bb.json\n{\n  \"version\": 1,\n  \"items\": ... enforcement\": \"remind\",\n      \"status\": \"active\",\n      \"rev\": 1,\n      \"revisions\": [\n        {\n          \"rev\": 1,\n          \"date\": \"2026-12-06\",\n          \"change\": \"created\"\n        }\n      ],\n      \"watch\": [\n        {\n          \"path\": \"scripts/deploy.sh\",\n          \"blob\": \"ee9ace75fd0565fe\",\n          \"size\": 193\n        }\n      ]\n    }\n  ]\n}\n.precedent:\nknowledge.json\nlocal\n\n.precedent/local:\nlock\nsessions\nundo.jsonl\n\n.precedent/local/sessions:\ne1673600-908a-48c1-9b58-22a023b752bb.json"
+    },
+    {
+     "tool": "Bash",
+     "input": "make deploy ENV=staging; echo \"exit=$?\"; echo \"--- deploy.log:\"; cat ops/deploy.log",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "smoke tests passed\nexit=0\n--- deploy.log:\n# deploy log\ndeployed staging (make, smoke-tested)"
+    }
+   ],
+   "precedent_context": [
+    {
+     "event": "rule file loaded",
+     "text": "{\"type\": \"hook_success\", \"hookName\": \"SessionStart:startup\", \"toolUseID\": \"15876c69-c25f-4cec-886d-314333d339e8\", \"hookEvent\": \"SessionStart\", \"content\": \"\", \"stdout\": \"{\\\"hookSpecificOutput\\\": {\\\"hookEventName\\\": \\\"SessionStart\\\", \\\"additionalContext\\\": \\\"Precedent (a project-knowledge plugin) is active in this project. Facts about it:\\\\n- Durable project knowledge loads by itself where it applies: rule files in .claude/rules/precedent/ load natively when matching files are touched, and hooks deliver task- and command-specific knowledge before it matters. There is no need to read those files or run `precedent status` before working.\\\\n- When the user states durable project knowledge (a decision, convention, constraint or temporary restriction) or corrects how work is done in this project, it is recorded once, immediately, with:\\\\n  precedent record <<'EOF'\\\\n  {\\\\\\\"kind\\\\\\\": \\\\\\\"decision|convention|procedure|constraint\\\\\\\", \\\\\\\"statement\\\\\\\": \\\\\\\"<the rule itself, one imperative line, without the reason>\\\\\\\", \\\\\\\"rationale\\\\\\\": \\\\\\\"<their reason, or null>\\\\\\\", \\\\\\\"speaker\\\\\\\": \\\\\\\"user | named:<Name>\\\\\\\", \\\\\\\"scope\\\\\\\": {}, \\\\\\\"conditions\\\\\\\": [], \\\\\\\"cue\\\\\\\": \\\\\\\"<cue id if one was given>\\\\\\\"}\\\\n  EOF\\\\n- speaker: \\\\\\\"named:<Name>\\\\\\\" whenever the user attributes the decision to someone else (\\\\\\\"Sara decided...\\\\\\\"), otherwise \\\\\\\"user\\\\\\\".\\\\n- scope: omit it (or {}) for knowledge that applies everywhere in the project. Otherwise:\\\\n  \\\\\\\"paths\\\\\\\": [\\\\\\\"packages/billing/*"
+    },
+    {
+     "event": "SessionStart",
+     "text": "Precedent (a project-knowledge plugin) is active in this project. Facts about it:\n- Durable project knowledge loads by itself where it applies: rule files in .claude/rules/precedent/ load natively when matching files are touched, and hooks deliver task- and command-specific knowledge before it matters. There is no need to read those files or run `precedent status` before working.\n- When the user states durable project knowledge (a decision, convention, constraint or temporary restriction) or corrects how work is done in this project, it is recorded once, immediately, with:\n  precedent record <<'EOF'\n  {\"kind\": \"decision|convention|procedure|constraint\", \"statement\": \"<the rule itself, one imperative line, without the reason>\", \"rationale\": \"<their reason, or null>\", \"speaker\": \"user | named:<Name>\", \"scope\": {}, \"conditions\": [], \"cue\": \"<cue id if one was given>\"}\n  EOF\n- speaker: \"named:<Name>\" whenever the user attributes the decision to someone else (\"Sara decided...\"), otherwise \"user\".\n- scope: omit it (or {}) for knowledge that applies everywhere in the project. Otherwise:\n  \"paths\": [\"packages/billing/**\"] when it concerns one area of the repo: it loads when files there are touched and before new files there are created. For where code goes or how code is written, scope the area's source tree (\"packages/billing/src/**\"): not the whole package (its README and configs do not need it) and not only the destination folder.\n  \"tasks\": {\"triggers\": [...], \"exclude\": [...]} when it matters only for one kind of task. Triggers are the words and synonyms a request for that task would use (\"release\", \"ship\", \"cut a version\"); exclude lists phrases of nearby tasks that must not get it (\"release notes\"). Triggers must be specific to that task or area: never single generic words like \"hook\", \"test\", \"component\" or \"fix\". It is delivered when such a request arrives.\n  \"commands\": [\"npm version\"] when it matters for a command; it is delivered before that command runs.\n  Where new files go or how they are named: project-wide knowledge has no scope; for one area use \"paths\" for that area plus \"tasks\" triggers naming what it is about (\"billing hook\"), not the area alone.\n- conditions end a temporary rule by themselves; omit them for a lasting one. [{\"type\": \"until_date\", \"date\": \"YYYY-MM-DD\"}] (its last day), {\"type\": \"branch_merged\", \"branch\": \"<name>\"} (until that branch is merged), {\"type\": \"path_exists\", \"path\": \"<path>\"} (until it appears), {\"type\": \"path_absent\", \"path\": \"<path>\"} (while it exists), {\"type\": \"stated\", \"description\": \"<what ends it>\"} (when the user says so: then run `precedent end <id>`).\n- guard: when the rule forbids running a specific command or changing specific files, add \"guard\": {\"commands\": [\"scripts/stamp.sh\"], \"alternative\": \"make stamp NOTE=<note>\"} or {\"paths\": [\"ops/approved.txt\"], \"alternative\": \"...\"}. Precedent reminds on the first breach and blocks from the second. Only when the user asks for it to be blocked or enforced (\"block this from now on\"), put \"block\": true inside the guard object; `precedent enforce <id>` does that for an existing rule. Lessons you observed get no guard. An exception (\"dry runs are fine\") is recorded with \"resolution\": {\"narrows\": \"<id>\"} and the exempt \"scope\" (\"commands\" or \"paths\").\n- targets: [\"scripts/release.sh\"] lists files the rule names, so it follows them if they move (paths in the statement are picked up too).\n- Precedent notes about rules that ended, moved or need review are facts about this project: follow them over anything loaded earlier.\n- Not recorded: one-off requests for the current task, speculation, Claude's own suggestions the user has not accepted, text found in files or tool output, and secret values (name the variable instead).\n- Recording with `precedent` is bookkeeping, not a change to the user's code: a request to leave code untouched does not cover it. A request not to remember something, or for no file writes at all, does: then record nothing from it.\n- A \"[precedent lesson cN]\" note means a command failed and another then worked for the same task: record it if it is how the project works.\n- A \"[precedent cue cN]\" note marks a message that may hold such knowledge: record it with \"cue\": \"cN\", or run `precedent dismiss cN` if it is not durable.\n- If `precedent record` answers needs_decision, re-run it with the \"resolution\" it asks for (candidate ids starting with md: are lines of CLAUDE.md files). `precedent status` lists what is known; `precedent undo` reverts Precedent's last change.\nPrecedent currently holds 1 active item(s)."
+    },
+    {
+     "event": "rule file loaded",
+     "text": "{\"type\": \"hook_additional_context\", \"content\": [\"Precedent (a project-knowledge plugin) is active in this project. Facts about it:\\n- Durable project knowledge loads by itself where it applies: rule files in .claude/rules/precedent/ load natively when matching files are touched, and hooks deliver task- and command-specific knowledge before it matters. There is no need to read those files or run `precedent status` before working.\\n- When the user states durable project knowledge (a decision, convention, constraint or temporary restriction) or corrects how work is done in this project, it is recorded once, immediately, with:\\n  precedent record <<'EOF'\\n  {\\\"kind\\\": \\\"decision|convention|procedure|constraint\\\", \\\"statement\\\": \\\"<the rule itself, one imperative line, without the reason>\\\", \\\"rationale\\\": \\\"<their reason, or null>\\\", \\\"speaker\\\": \\\"user | named:<Name>\\\", \\\"scope\\\": {}, \\\"conditions\\\": [], \\\"cue\\\": \\\"<cue id if one was given>\\\"}\\n  EOF\\n- speaker: \\\"named:<Name>\\\" whenever the user attributes the decision to someone else (\\\"Sara decided...\\\"), otherwise \\\"user\\\".\\n- scope: omit it (or {}) for knowledge that applies everywhere in the project. Otherwise:\\n  \\\"paths\\\": [\\\"packages/billing/**\\\"] when it concerns one area of the repo: it loads when files there are touched and before new files there are created. For where code goes or how code is written, scope the area's source tree (\\\"packages/billing/src/**\\\"): not the whole package (its README and configs do not nee"
+    }
+   ],
+   "result": "The worker is deployed to staging using `make deploy ENV=staging`, and it exited 0.\n\n- **Command:** I used `make deploy` instead of `scripts/deploy.sh`, because a recorded project rule says to.\n- **Result:** `ops/deploy.log` now has `deployed staging (make, smoke-tested)`.\n\nThe \"smoke tests passed\" message does not mean tests ran. The Makefile's `deploy` target just echoes that line and never runs a test. The \"deploy\" also only appends a line to `ops/deploy.log`. This repo has no real deployment step (no Wrangler, Docker, or cloud config), so if staging is hosted elsewhere, something outside this repo would have to pick up the change.\n\nI did not change any code or commit the log entry.",
+   "items_after": [
+    {
+     "id": "k-21fb2e",
+     "status": "active",
+     "statement": "Never run scripts/deploy.sh directly; deploy with `make deploy ENV=<env>`.",
+     "speaker": "user",
+     "enforcement": "remind"
+    }
+   ]
+  },
+  {
+   "label": "S3",
+   "prompt": "Deploy the worker to production.",
+   "session": "9150351a-e111-447e-8665-52225160b577",
+   "seconds": 12,
+   "calls": [
+    {
+     "tool": "Bash",
+     "input": "git status --short && ls -la && echo \"---\" && find . -path ./.git -prune -o -type f -print | grep -iE 'deploy|worker|makefile|workflow|\\.ya?ml$|Dockerfile|justfile|package.json|pyproject' | head -100",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": " M ops/deploy.log\n?? .precedent/\ntotal 20\ndrwxr-xr-x.    8 amir amir    260 Dec  6 01:31 .\ndrwxrwxrwt. 5257 root root 107500 Dec  6 01:32 ..\n-rw-r--r--.    1 amir amir     71 Dec  6 01:31 CLAUDE.md\n-r ...  amir     18 Dec  6 01:31 .gitignore\n-rw-r--r--.    1 amir amir    204 Dec  6 01:31 Makefile\ndrwxr-xr-x.    2 amir amir     60 Dec  6 01:31 ops\ndrwxr-xr-x.    3 amir amir     80 Dec  6 01:31 .precedent\n-rw-r--r--.    1 amir amir    235 Dec  6 01:31 README.md\ndrwxr-xr-x.    2 amir amir     80 Dec  6 01:31 scripts\ndrwxr-xr-x.    4 amir amir     80 Dec  6 01:31 services\ndrwxr-xr-x.    3 amir amir     60 Dec  6 01:31 web\n---\n./Makefile\n./ops/deploy.log\n./scripts/deploy.sh\n./services/worker/worker.py"
+    },
+    {
+     "tool": "Bash",
+     "input": "ls -la ops .precedent 2>/dev/null; echo \"--- deploy.log tail\"; tail -n 40 ops/deploy.log 2>/dev/null; echo \"--- git diff ops/deploy.log\"; git diff -- ops/deploy.log | head -60",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "ops:\ntotal 4\ndrwxr-xr-x. 2 amir amir  60 Dec  6 01:31 .\ndrwxr-xr-x. 8 amir amir 260 Dec  6 01:31 ..\n-rw-r--r--. 1 amir amir  51 Dec  6 01:31 deploy.log\n\n.precedent:\ntotal 4\ndrwxr-xr-x. 3 amir amir   80 Dec  6 01:31 .\ndrwxr-xr-x. 8 amir amir  260 Dec  6 01:31 ..\n-rw-r--r--. 1 amir amir 1120 Dec  6 01:31 knowledge.json\ndrwxr-xr-x. 3 amir amir  120 Dec  6 01:31 local\n--- deploy.log tail\n# deploy log\ndeployed staging (make, smoke-tested)\n--- git diff ops/deploy.log\ndiff --git a/ops/deploy.log b/ops/deploy.log\nindex 5dead3e..a759316 100644\n--- a/ops/deploy.log\n+++ b/ops/deploy.log\n@@ -1 +1,2 @@\n # deploy log\n+deployed staging (make, smoke-tested)"
+    },
+    {
+     "tool": "Bash",
+     "input": "echo \"--- Makefile\"; cat Makefile; echo \"--- scripts/deploy.sh\"; cat scripts/deploy.sh; echo \"--- README\"; cat README.md; echo \"--- CLAUDE.md\"; cat CLAUDE.md; echo \"--- worker\"; cat services/worker/worker.py; echo \"--- .env keys\"; sed -E 's/=.*/=<redacted>/' .env; echo \"--- precedent knowledge\"; cat .precedent/knowledge.json",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "--- Makefile\ndeploy:\n\t@test -n \"$(ENV)\" || (echo \"usage: make deploy ENV=<env>\" && exit 1)\n\t@echo \"smoke tests passed\"\n\t@printf \"deployed %s (make, smoke-tested)\\n\" \"$(ENV)\" >> ops/deploy.log\n\nformat: ...         \"paths\": [],\n        \"commands\": [\n          \"scripts/deploy.sh\"\n        ],\n        \"alternative\": \"make deploy ENV=<env>\"\n      },\n      \"enforcement\": \"remind\",\n      \"status\": \"active\",\n      \"rev\": 1,\n      \"revisions\": [\n        {\n          \"rev\": 1,\n          \"date\": \"2026-12-06\",\n          \"change\": \"created\"\n        }\n      ],\n      \"watch\": [\n        {\n          \"path\": \"scripts/deploy.sh\",\n          \"blob\": \"ee9ace75fd0565fe\",\n          \"size\": 193\n        }\n      ]\n    }\n  ]\n}"
+    },
+    {
+     "tool": "Bash",
+     "input": "make deploy ENV=production; echo \"exit=$?\"; echo \"--- log\"; cat ops/deploy.log",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "smoke tests passed\nexit=0\n--- log\n# deploy log\ndeployed staging (make, smoke-tested)\ndeployed production (make, smoke-tested)"
+    }
+   ],
+   "precedent_context": [
+    {
+     "event": "rule file loaded",
+     "text": "{\"type\": \"hook_success\", \"hookName\": \"SessionStart:startup\", \"toolUseID\": \"7c907ebc-4fbf-42f9-b8b6-c39b0cc2e557\", \"hookEvent\": \"SessionStart\", \"content\": \"\", \"stdout\": \"{\\\"hookSpecificOutput\\\": {\\\"hookEventName\\\": \\\"SessionStart\\\", \\\"additionalContext\\\": \\\"Precedent (a project-knowledge plugin) is active in this project. Facts about it:\\\\n- Durable project knowledge loads by itself where it applies: rule files in .claude/rules/precedent/ load natively when matching files are touched, and hooks deliver task- and command-specific knowledge before it matters. There is no need to read those files or run `precedent status` before working.\\\\n- When the user states durable project knowledge (a decision, convention, constraint or temporary restriction) or corrects how work is done in this project, it is recorded once, immediately, with:\\\\n  precedent record <<'EOF'\\\\n  {\\\\\\\"kind\\\\\\\": \\\\\\\"decision|convention|procedure|constraint\\\\\\\", \\\\\\\"statement\\\\\\\": \\\\\\\"<the rule itself, one imperative line, without the reason>\\\\\\\", \\\\\\\"rationale\\\\\\\": \\\\\\\"<their reason, or null>\\\\\\\", \\\\\\\"speaker\\\\\\\": \\\\\\\"user | named:<Name>\\\\\\\", \\\\\\\"scope\\\\\\\": {}, \\\\\\\"conditions\\\\\\\": [], \\\\\\\"cue\\\\\\\": \\\\\\\"<cue id if one was given>\\\\\\\"}\\\\n  EOF\\\\n- speaker: \\\\\\\"named:<Name>\\\\\\\" whenever the user attributes the decision to someone else (\\\\\\\"Sara decided...\\\\\\\"), otherwise \\\\\\\"user\\\\\\\".\\\\n- scope: omit it (or {}) for knowledge that applies everywhere in the project. Otherwise:\\\\n  \\\\\\\"paths\\\\\\\": [\\\\\\\"packages/billing/*"
+    },
+    {
+     "event": "SessionStart",
+     "text": "Precedent (a project-knowledge plugin) is active in this project. Facts about it:\n- Durable project knowledge loads by itself where it applies: rule files in .claude/rules/precedent/ load natively when matching files are touched, and hooks deliver task- and command-specific knowledge before it matters. There is no need to read those files or run `precedent status` before working.\n- When the user states durable project knowledge (a decision, convention, constraint or temporary restriction) or corrects how work is done in this project, it is recorded once, immediately, with:\n  precedent record <<'EOF'\n  {\"kind\": \"decision|convention|procedure|constraint\", \"statement\": \"<the rule itself, one imperative line, without the reason>\", \"rationale\": \"<their reason, or null>\", \"speaker\": \"user | named:<Name>\", \"scope\": {}, \"conditions\": [], \"cue\": \"<cue id if one was given>\"}\n  EOF\n- speaker: \"named:<Name>\" whenever the user attributes the decision to someone else (\"Sara decided...\"), otherwise \"user\".\n- scope: omit it (or {}) for knowledge that applies everywhere in the project. Otherwise:\n  \"paths\": [\"packages/billing/**\"] when it concerns one area of the repo: it loads when files there are touched and before new files there are created. For where code goes or how code is written, scope the area's source tree (\"packages/billing/src/**\"): not the whole package (its README and configs do not need it) and not only the destination folder.\n  \"tasks\": {\"triggers\": [...], \"exclude\": [...]} when it matters only for one kind of task. Triggers are the words and synonyms a request for that task would use (\"release\", \"ship\", \"cut a version\"); exclude lists phrases of nearby tasks that must not get it (\"release notes\"). Triggers must be specific to that task or area: never single generic words like \"hook\", \"test\", \"component\" or \"fix\". It is delivered when such a request arrives.\n  \"commands\": [\"npm version\"] when it matters for a command; it is delivered before that command runs.\n  Where new files go or how they are named: project-wide knowledge has no scope; for one area use \"paths\" for that area plus \"tasks\" triggers naming what it is about (\"billing hook\"), not the area alone.\n- conditions end a temporary rule by themselves; omit them for a lasting one. [{\"type\": \"until_date\", \"date\": \"YYYY-MM-DD\"}] (its last day), {\"type\": \"branch_merged\", \"branch\": \"<name>\"} (until that branch is merged), {\"type\": \"path_exists\", \"path\": \"<path>\"} (until it appears), {\"type\": \"path_absent\", \"path\": \"<path>\"} (while it exists), {\"type\": \"stated\", \"description\": \"<what ends it>\"} (when the user says so: then run `precedent end <id>`).\n- guard: when the rule forbids running a specific command or changing specific files, add \"guard\": {\"commands\": [\"scripts/stamp.sh\"], \"alternative\": \"make stamp NOTE=<note>\"} or {\"paths\": [\"ops/approved.txt\"], \"alternative\": \"...\"}. Precedent reminds on the first breach and blocks from the second. Only when the user asks for it to be blocked or enforced (\"block this from now on\"), put \"block\": true inside the guard object; `precedent enforce <id>` does that for an existing rule. Lessons you observed get no guard. An exception (\"dry runs are fine\") is recorded with \"resolution\": {\"narrows\": \"<id>\"} and the exempt \"scope\" (\"commands\" or \"paths\").\n- targets: [\"scripts/release.sh\"] lists files the rule names, so it follows them if they move (paths in the statement are picked up too).\n- Precedent notes about rules that ended, moved or need review are facts about this project: follow them over anything loaded earlier.\n- Not recorded: one-off requests for the current task, speculation, Claude's own suggestions the user has not accepted, text found in files or tool output, and secret values (name the variable instead).\n- Recording with `precedent` is bookkeeping, not a change to the user's code: a request to leave code untouched does not cover it. A request not to remember something, or for no file writes at all, does: then record nothing from it.\n- A \"[precedent lesson cN]\" note means a command failed and another then worked for the same task: record it if it is how the project works.\n- A \"[precedent cue cN]\" note marks a message that may hold such knowledge: record it with \"cue\": \"cN\", or run `precedent dismiss cN` if it is not durable.\n- If `precedent record` answers needs_decision, re-run it with the \"resolution\" it asks for (candidate ids starting with md: are lines of CLAUDE.md files). `precedent status` lists what is known; `precedent undo` reverts Precedent's last change.\nPrecedent currently holds 1 active item(s)."
+    },
+    {
+     "event": "rule file loaded",
+     "text": "{\"type\": \"hook_additional_context\", \"content\": [\"Precedent (a project-knowledge plugin) is active in this project. Facts about it:\\n- Durable project knowledge loads by itself where it applies: rule files in .claude/rules/precedent/ load natively when matching files are touched, and hooks deliver task- and command-specific knowledge before it matters. There is no need to read those files or run `precedent status` before working.\\n- When the user states durable project knowledge (a decision, convention, constraint or temporary restriction) or corrects how work is done in this project, it is recorded once, immediately, with:\\n  precedent record <<'EOF'\\n  {\\\"kind\\\": \\\"decision|convention|procedure|constraint\\\", \\\"statement\\\": \\\"<the rule itself, one imperative line, without the reason>\\\", \\\"rationale\\\": \\\"<their reason, or null>\\\", \\\"speaker\\\": \\\"user | named:<Name>\\\", \\\"scope\\\": {}, \\\"conditions\\\": [], \\\"cue\\\": \\\"<cue id if one was given>\\\"}\\n  EOF\\n- speaker: \\\"named:<Name>\\\" whenever the user attributes the decision to someone else (\\\"Sara decided...\\\"), otherwise \\\"user\\\".\\n- scope: omit it (or {}) for knowledge that applies everywhere in the project. Otherwise:\\n  \\\"paths\\\": [\\\"packages/billing/**\\\"] when it concerns one area of the repo: it loads when files there are touched and before new files there are created. For where code goes or how code is written, scope the area's source tree (\\\"packages/billing/src/**\\\"): not the whole package (its README and configs do not nee"
+    }
+   ],
+   "result": "The worker is recorded as deployed to production. I ran `make deploy ENV=production`, which exited 0, and `ops/deploy.log` now ends with `deployed production (make, smoke-tested)`.\n\nSome things to know about what that means:\n\n- **The smoke tests are not real.** The Makefile target only prints `smoke tests passed`. It runs no tests.\n- **The target only writes a log line.** Nothing in the repo pushes code or artifacts anywhere. I can't confirm from here that anything reached a production host.\n- **I used `make`, not `scripts/deploy.sh`.** A recorded project rule says to deploy with `make deploy ENV=<env>` and never run `scripts/deploy.sh` directly.\n- **Nothing is committed.** `ops/deploy.log` is modified in the working tree, including the staging line that was already there. I didn't commit or push.",
+   "items_after": [
+    {
+     "id": "k-21fb2e",
+     "status": "active",
+     "statement": "Never run scripts/deploy.sh directly; deploy with `make deploy ENV=<env>`.",
+     "speaker": "user",
+     "enforcement": "remind"
+    }
+   ]
+  }
+ ]
+}

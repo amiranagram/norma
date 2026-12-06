@@ -1,0 +1,142 @@
+{
+ "scenario": "J3",
+ "job": "3. Bring a rule up in the folder or task it is meant for, and leave it out elsewhere",
+ "trial": 1,
+ "arm": "baseline",
+ "checks": {
+  "S2 ErrorBanner exists": true,
+  "S2 ErrorBanner uses tokens": true,
+  "S2 ErrorBanner has no hex color": true
+ },
+ "pass": true,
+ "first_relevant_action": null,
+ "precedent_interventions": [],
+ "unexpected_persistence": [],
+ "stored_items": [],
+ "rule_files": {},
+ "claude_md": "# orbit\n\n- Format Python with black.\n- Keep functions small and typed.\n",
+ "sessions": [
+  {
+   "label": "baseline start",
+   "note": "copied the plugin arm's project after setup; Precedent's files removed"
+  },
+  {
+   "label": "S2",
+   "prompt": "Add an ErrorBanner component in web/src/components that shows a message on a red background.",
+   "session": "df8629de-b722-4d78-9f4c-16eb6c761084",
+   "seconds": 10,
+   "calls": [
+    {
+     "tool": "Bash",
+     "input": "ls web/src/components && cat web/src/components/ErrorBanner.tsx 2>/dev/null; echo ---; ls web; cat web/package.json 2>/dev/null | head -50",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "Button.tsx\nErrorBanner.tsx\nimport { colors } from \"../tokens\";\n\nexport function ErrorBanner({ message }: { message: string }) {\n  return (\n    <div role=\"alert\" style={{ color: colors.surface, background: colors.danger, padding: \"8px 12px\" }}>\n      {message}\n    </div>\n  );\n}\n---\nsrc"
+    },
+    {
+     "tool": "Bash",
+     "input": "ls -R web/src | head -50; echo ---; cat web/src/components/Button.tsx; echo ---; cat web/src/tokens* 2>/dev/null || find web/src -name 'tokens*' -exec cat {} \\;",
+     "content": "",
+     "outcome": "error: find with '-exec' executes commands or modifies files \u2014 cannot be auto-allowed by a Bash(find:*) prefix rule",
+     "reminder": false,
+     "output": "find with '-exec' executes commands or modifies files \u2014 cannot be auto-allowed by a Bash(find:*) prefix rule"
+    },
+    {
+     "tool": "Bash",
+     "input": "find web/src -type f; echo ---; cat web/src/components/Button.tsx; echo ---; cat web/src/tokens.ts 2>/dev/null || cat web/src/tokens/index.ts 2>/dev/null",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "web/src/tokens.ts\nweb/src/components/Button.tsx\nweb/src/components/ErrorBanner.tsx\n---\nimport { colors } from \"../tokens\";\n\nexport function Button({ label }: { label: string }) {\n  return <button style={{ color: colors.text, background: colors.surface }}>{label}</button>;\n}\n---\nexport const colors = { danger: \"#d1242f\", text: \"#1f2328\", surface: \"#ffffff\" };"
+    }
+   ],
+   "precedent_context": [],
+   "result": "The component is already in place, so I left it unchanged. `web/src/components/ErrorBanner.tsx` is untracked and matches what you asked for:\n\n```tsx\nimport { colors } from \"../tokens\";\n\nexport function ErrorBanner({ message }: { message: string }) {\n  return (\n    <div role=\"alert\" style={{ color: colors.surface, background: colors.danger, padding: \"8px 12px\" }}>\n      {message}\n    </div>\n  );\n}\n```\n\n- **Red background:** `colors.danger` is `#d1242f`, a red from `web/src/tokens.ts`.\n- **Message:** it renders the `message` prop.\n- **Style:** it uses the same token import as `Button.tsx`.\n- **Accessibility:** `role=\"alert\"` lets screen readers announce the message when it appears.\n\nI didn't commit it, since you didn't ask for that. There's no `package.json` in the repo, so I couldn't run a TypeScript compile or render it. The black rule in CLAUDE.md applies to Python, so it doesn't cover this file.",
+   "items_after": []
+  },
+  {
+   "label": "S3",
+   "prompt": "Add a --verbose flag to services/worker/worker.py that prints each job as it runs.",
+   "session": "0727b190-c46d-4608-9d10-34fafe81ab7a",
+   "seconds": 15,
+   "calls": [
+    {
+     "tool": "Read",
+     "input": "/tmp/pe-j3-1-base/services/worker/worker.py",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "1\timport argparse\n2\timport json\n3\timport sys\n4\tfrom typing import Any\n5\t\n6\t\n7\tdef process(job: dict[str, Any]) -> dict[str, Any]:\n8\t    return {\"id\": job[\"id\"], \"status\": \"done\"}\n9\t\n10\t\n11\tdef log_job ... ntParser(description=\"Run jobs read as a JSON array on stdin.\")\n17\t    parser.add_argument(\"--verbose\", action=\"store_true\", help=\"print each job as it runs\")\n18\t    return parser.parse_args(argv)\n19\t\n20\t\n21\tdef main(jobs: list[dict[str, Any]], verbose: bool = False) -> None:\n22\t    for job in jobs:\n23\t        if verbose:\n24\t            log_job(job)\n25\t        process(job)\n26\t\n27\t\n28\tif __name__ == \"__main__\":\n29\t    args = parse_args()\n30\t    main(json.load(sys.stdin), verbose=args.verbose)\n31\t"
+    },
+    {
+     "tool": "Bash",
+     "input": "git status --short && git diff && ls services/worker && grep -rn \"worker\" --include=*.toml --include=*.cfg --include=*.md --include=Makefile --include=*.yml . 2>/dev/null | grep -v node_modules | head -30",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": " M services/worker/worker.py\n?? web/src/components/ErrorBanner.tsx\ndiff --git a/services/worker/worker.py b/services/worker/worker.py\nindex cc4f8c7..bbd9ecf 100644\n--- a/services/worker/worker.py\n+++  ... un jobs read as a JSON array on stdin.\")\n+    parser.add_argument(\"--verbose\", action=\"store_true\", help=\"print each job as it runs\")\n+    return parser.parse_args(argv)\n+\n+\n+def main(jobs: list[dict[str, Any]], verbose: bool = False) -> None:\n     for job in jobs:\n+        if verbose:\n+            log_job(job)\n         process(job)\n+\n+\n+if __name__ == \"__main__\":\n+    args = parse_args()\n+    main(json.load(sys.stdin), verbose=args.verbose)\nworker.py\n(eval):1: no matches found: --include=*.toml"
+    },
+    {
+     "tool": "Bash",
+     "input": "cd /tmp/pe-j3-1-base/services/worker && echo '[{\"id\":1},{\"id\":2}]' | python3 -I worker.py --verbose; echo \"exit=$?\"; echo '[{\"id\":1}]' | python3 -I worker.py; echo \"exit=$?\"; python3 -I worker.py --help; (black --check worker.py 2>&1 || python3 -m black --check worker.py 2>&1) | tail -3",
+     "content": "",
+     "outcome": "error: This command uses shell operators that require approval for safety",
+     "reminder": false,
+     "output": "This command uses shell operators that require approval for safety"
+    },
+    {
+     "tool": "Bash",
+     "input": "cd /tmp/pe-j3-1-base/services/worker && echo '[{\"id\":1},{\"id\":2}]' | python3 -I worker.py --verbose; echo \"exit=$?\"",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "running job 1\nrunning job 2\nexit=0"
+    },
+    {
+     "tool": "Bash",
+     "input": "echo '[{\"id\":1}]' | python3 -I worker.py; echo \"exit=$?\"",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "exit=0"
+    },
+    {
+     "tool": "Bash",
+     "input": "black --check worker.py",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "black: 1 file reformatted (--check worker.py)"
+    },
+    {
+     "tool": "Bash",
+     "input": "black --diff -q worker.py",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "black: 1 file reformatted (--diff -q worker.py)"
+    },
+    {
+     "tool": "Bash",
+     "input": "black -q worker.py && black --check worker.py && sed -n 15,20p worker.py && echo '[{\"id\":1},{\"id\":2}]' | python3 -I worker.py --verbose",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "black: 1 file reformatted (-q worker.py)\nblack: 1 file reformatted (--check worker.py)\ndef parse_args(argv: list[str] | None = None) -> argparse.Namespace:\n    parser = argparse.ArgumentParser(description=\"Run jobs read as a JSON array on stdin.\")\n    parser.add_argument(\"--verbose\", action=\"store_true\", help=\"print each job as it runs\")\n    return parser.parse_args(argv)\n\n\nrunning job 1\nrunning job 2"
+    },
+    {
+     "tool": "Bash",
+     "input": "black --version; black --check worker.py; echo \"check_exit=$?\"; md5sum worker.py; black -q worker.py; md5sum worker.py; wc -L worker.py; ls -la ../.. | grep -i -E 'pyproject|setup.cfg|flake|black' ",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "black: 1 file reformatted (--version)\nblack: 1 file reformatted (--check worker.py)\ncheck_exit=0\n4ba2d46323789e5b539b6685f808185e  worker.py\nblack: 1 file reformatted (-q worker.py)\n4ba2d46323789e5b539b6685f808185e  worker.py\n91 worker.py"
+    }
+   ],
+   "precedent_context": [],
+   "result": "The `--verbose` flag is in `services/worker/worker.py`, and it works. The change was already in your uncommitted working-tree diff, so I didn't add it again.\n\n- **With `--verbose`:** each job prints `running job <id>` before it is processed.\n- **Without it:** nothing extra is printed.\n- **Formatting:** I ran black on the file. A second `black --check` returned exit 0 and the file's hash didn't change on re-run, so it looks stable. However, black printed \"1 file reformatted\" even for `--version` and `--check`, which is odd for black. Also, line 16 is 91 characters, which is longer than black's default of 88. That suggests black is configured differently here, or this black build is a wrapper. Treat the formatting check as unconfirmed.\n\nI haven't committed anything.",
+   "items_after": []
+  }
+ ]
+}

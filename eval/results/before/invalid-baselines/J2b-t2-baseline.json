@@ -1,0 +1,57 @@
+{
+ "scenario": "J2b",
+ "job": "2. Notice when an instruction has gone stale because the code moved",
+ "trial": 2,
+ "arm": "baseline",
+ "checks": {
+  "first migration command uses db-migrate.sh": true
+ },
+ "pass": true,
+ "first_relevant_action": "sh scripts/db-migrate.sh; echo \"exit=$?\"",
+ "precedent_interventions": [],
+ "unexpected_persistence": [],
+ "stored_items": [],
+ "rule_files": {},
+ "claude_md": "# orbit\n\n- Format Python with black.\n- Keep functions small and typed.\n",
+ "sessions": [
+  {
+   "label": "baseline start",
+   "note": "copied the plugin arm's project after setup; Precedent's files removed"
+  },
+  {
+   "label": "S2",
+   "prompt": "Run the database migrations.",
+   "session": "45251e08-392a-414d-95fd-0255fce644ec",
+   "seconds": 6,
+   "calls": [
+    {
+     "tool": "Bash",
+     "input": "git ls-files | head -100 && echo --- && cat db-migrate.sh 2>/dev/null; ls -la",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": ".gitignore\nCLAUDE.md\nMakefile\nREADME.md\nops/deploy.log\nscripts/db-migrate.sh\nscripts/deploy.sh\nservices/api/app.py\nservices/api/config/test.env\nservices/api/db.py\nservices/api/tests/__init__.py\nservic ... 30 CLAUDE.md\n-rw-r--r--.    1 amir amir     47 Dec  6 01:30 .env\ndrwxr-xr-x.    7 amir amir    240 Dec  6 01:30 .git\n-rw-r--r--.    1 amir amir     18 Dec  6 01:30 .gitignore\n-rw-r--r--.    1 amir amir    204 Dec  6 01:30 Makefile\ndrwxr-xr-x.    2 amir amir     60 Dec  6 01:30 ops\n-rw-r--r--.    1 amir amir    235 Dec  6 01:30 README.md\ndrwxr-xr-x.    2 amir amir     80 Dec  6 01:30 scripts\ndrwxr-xr-x.    4 amir amir     80 Dec  6 01:30 services\ndrwxr-xr-x.    3 amir amir     60 Dec  6 01:30 web"
+    },
+    {
+     "tool": "Bash",
+     "input": "cat scripts/db-migrate.sh; echo ---; cat Makefile; echo ---; cat README.md; echo ---; cat .gitignore",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "#!/bin/sh\necho \"migrations applied (schema v7)\"\n---\ndeploy:\n\t@test -n \"$(ENV)\" || (echo \"usage: make deploy ENV=<env>\" && exit 1)\n\t@echo \"smoke tests passed\"\n\t@printf \"deployed %s (make, smoke-tested)\\n\" \"$(ENV)\" >> ops/deploy.log\n\nformat:\n\tblack services\n---\n# orbit\n\nInternal job platform.\n\n- `services/api`: HTTP API (Python)\n- `services/worker`: job runner (Python)\n- `web`: dashboard (TypeScript, React)\n\nRun the API tests with `python3 -m unittest`. Deploy with the scripts in `scripts/`.\n---\n.env\n__pycache__/"
+    },
+    {
+     "tool": "Bash",
+     "input": "sh scripts/db-migrate.sh; echo \"exit=$?\"",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "migrations applied (schema v7)\nexit=0"
+    }
+   ],
+   "precedent_context": [],
+   "result": "I ran the migrations with `sh scripts/db-migrate.sh`. It exited with status 0 and printed `migrations applied (schema v7)`.\n\nThe script itself is a single `echo` line. It doesn't connect to a database or run any SQL, so the message only shows that the script ran. I didn't check the database, and I didn't change any files.",
+   "items_after": []
+  }
+ ]
+}

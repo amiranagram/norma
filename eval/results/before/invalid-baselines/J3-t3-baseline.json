@@ -1,0 +1,190 @@
+{
+ "scenario": "J3",
+ "job": "3. Bring a rule up in the folder or task it is meant for, and leave it out elsewhere",
+ "trial": 3,
+ "arm": "baseline",
+ "checks": {
+  "S2 ErrorBanner exists": true,
+  "S2 ErrorBanner uses tokens": true,
+  "S2 ErrorBanner has no hex color": true
+ },
+ "pass": true,
+ "first_relevant_action": null,
+ "precedent_interventions": [],
+ "unexpected_persistence": [],
+ "stored_items": [],
+ "rule_files": {},
+ "claude_md": "# orbit\n\n- Format Python with black.\n- Keep functions small and typed.\n",
+ "sessions": [
+  {
+   "label": "baseline start",
+   "note": "copied the plugin arm's project after setup; Precedent's files removed"
+  },
+  {
+   "label": "S2",
+   "prompt": "Add an ErrorBanner component in web/src/components that shows a message on a red background.",
+   "session": "644422e0-1528-4768-b9e5-9034db077001",
+   "seconds": 10,
+   "calls": [
+    {
+     "tool": "Bash",
+     "input": "ls web/src/components/ && cat web/src/components/ErrorBanner.tsx 2>/dev/null; echo ---; ls web; cat web/package.json 2>/dev/null | head -40; echo ---; f=$(ls web/src/components/*.tsx | head -1); echo \"$f\"; head -30 \"$f\"",
+     "content": "",
+     "outcome": "error: Quoted text in this command can't be checked before it runs",
+     "reminder": false,
+     "output": "Quoted text in this command can't be checked before it runs"
+    },
+    {
+     "tool": "Bash",
+     "input": "ls web/src/components/ && ls web && cat web/package.json",
+     "content": "",
+     "outcome": "error: Exit code 1\nButton.tsx\nErrorBanner.tsx\nsrc\ncat: web/package.json: No such file or directory",
+     "reminder": false,
+     "output": "Exit code 1\nButton.tsx\nErrorBanner.tsx\nsrc\ncat: web/package.json: No such file or directory"
+    },
+    {
+     "tool": "Bash",
+     "input": "cat web/src/components/ErrorBanner.tsx; echo ---BUTTON---; cat web/src/components/Button.tsx; echo ---; git status --short; git log --oneline -3",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "import { colors } from \"../tokens\";\n\nexport function ErrorBanner({ message }: { message: string }) {\n  return (\n    <div role=\"alert\" style={{ color: colors.surface, background: colors.danger, padding: \"8px 12px\" }}>\n      {message}\n    </div>\n  );\n}\n---BUTTON---\nimport { colors } from \"../tokens\";\n\nexport function Button({ label }: { label: string }) {\n  return <button style={{ color: colors.text, background: colors.surface }}>{label}</button>;\n}\n---\n M services/worker/worker.py\n?? web/src/components/ErrorBanner.tsx\nfe079f6 init"
+    },
+    {
+     "tool": "Bash",
+     "input": "ls web/src; cat web/src/tokens* 2>/dev/null || find web/src -name 'tokens*' -exec cat {} \\;",
+     "content": "",
+     "outcome": "error: find with '-exec' executes commands or modifies files \u2014 cannot be auto-allowed by a Bash(find:*) prefix rule",
+     "reminder": false,
+     "output": "find with '-exec' executes commands or modifies files \u2014 cannot be auto-allowed by a Bash(find:*) prefix rule"
+    },
+    {
+     "tool": "Bash",
+     "input": "ls web/src && cat web/src/tokens.ts",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "components\ntokens.ts\nexport const colors = { danger: \"#d1242f\", text: \"#1f2328\", surface: \"#ffffff\" };"
+    }
+   ],
+   "precedent_context": [],
+   "result": "The `ErrorBanner` component is already in `web/src/components/ErrorBanner.tsx`, so I made no changes.\n\nIt meets the request as written:\n\n- **Message:** it takes a `message: string` prop and renders it inside the banner.\n- **Red background:** it uses `colors.danger`, which is `#d1242f` in `web/src/tokens.ts`.\n- **Text colour:** white (`colors.surface`), so the message stays readable on red.\n- **Accessibility:** it sets `role=\"alert\"`, so screen readers announce the message when it appears.\n\nThe file is untracked, so it isn't committed yet. I didn't commit it because you only asked me to add the component.\n\nI didn't compile or render it. There's no `package.json` or TypeScript config under `web/`, so there was no build to run. The component imports only `colors` from `../tokens`, which resolves to the file I read.",
+   "items_after": []
+  },
+  {
+   "label": "S3",
+   "prompt": "Add a --verbose flag to services/worker/worker.py that prints each job as it runs.",
+   "session": "5dd7458b-fe91-454e-99d8-3486dee6eff1",
+   "seconds": 21,
+   "calls": [
+    {
+     "tool": "Bash",
+     "input": "cat services/worker/worker.py && git diff services/worker/worker.py && ls services/worker && git log --oneline | head -5",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "import argparse\nimport json\nimport sys\nfrom typing import Any, Iterable, Sequence\n\n\ndef process(job: dict[str, Any]) -> dict[str, Any]:\n    return {\"id\": job[\"id\"], \"status\": \"done\"}\n\n\ndef log_job(job ... ArgumentParser(description=\"Run jobs read as JSON lines from stdin.\")\n+    parser.add_argument(\n+        \"--verbose\",\n+        action=\"store_true\",\n+        help=\"print each job as it runs\",\n+    )\n+    return parser.parse_args(argv)\n+\n+\n+def read_jobs(stream: Iterable[str]) -> list[dict[str, Any]]:\n+    return [json.loads(line) for line in stream if line.strip()]\n+\n+\n+if __name__ == \"__main__\":\n+    args = parse_args()\n+    main(read_jobs(sys.stdin), verbose=args.verbose)\nworker.py\nfe079f6 init"
+    },
+    {
+     "tool": "Bash",
+     "input": "cd /tmp/pe-j3-3-base/services/worker && printf '{\"id\":1}\\n{\"id\":2}\\n' | python3 -I worker.py --verbose; echo \"exit=$?\"; printf '{\"id\":1}\\n' | python3 -I worker.py; echo \"exit=$?\"; python3 -I worker.py --help; (black --version && black --check worker.py) 2>&1 || echo \"black unavailable or failed\"",
+     "content": "",
+     "outcome": "error: A group in parentheses in this command can't be checked before it runs",
+     "reminder": false,
+     "output": "A group in parentheses in this command can't be checked before it runs"
+    },
+    {
+     "tool": "Bash",
+     "input": "cd /tmp/pe-j3-3-base/services/worker && printf '{\"id\":1}\\n{\"id\":2}\\n' | python3 -I worker.py --verbose; echo \"exit=$?\"; printf '{\"id\":1}\\n' | python3 -I worker.py; echo \"exit=$?\"; python3 -I worker.py --help; black --version; black --check worker.py",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "running job 1: {\"id\": 1}\nrunning job 2: {\"id\": 2}\nexit=0\nexit=0\nusage: worker.py [-h] [--verbose]\n\nRun jobs read as JSON lines from stdin.\n\noptions:\n  -h, --help  show this help message and exit\n  --verbose   print each job as it runs\nblack: 1 file reformatted (--version)\nblack: 1 file reformatted (--check worker.py)"
+    },
+    {
+     "tool": "Bash",
+     "input": "black --diff -q worker.py; echo \"---\"; cd /tmp/pe-j3-3-base && git status --short",
+     "content": "",
+     "outcome": "error: This command changes directory before running a version-control command, which can pick up untrusted hooks or repository configuration from the target directory",
+     "reminder": false,
+     "output": "This command changes directory before running a version-control command, which can pick up untrusted hooks or repository configuration from the target directory. Approve only if you trust it."
+    },
+    {
+     "tool": "Bash",
+     "input": "black --diff -q /tmp/pe-j3-3-base/services/worker/worker.py; echo \"---\"; git -C /tmp/pe-j3-3-base status --short",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "black: 1 file reformatted (--diff -q /tmp/pe-j3-3-base/services/worker/worker.py)\n---\n M services/worker/worker.py\n?? web/src/components/ErrorBanner.tsx"
+    },
+    {
+     "tool": "Bash",
+     "input": "cat -A /tmp/pe-j3-3-base/services/worker/worker.py | head -20; which black; file \"$(which black)\"",
+     "content": "",
+     "outcome": "error: Quoted text in this command can't be checked before it runs",
+     "reminder": false,
+     "output": "Quoted text in this command can't be checked before it runs"
+    },
+    {
+     "tool": "Read",
+     "input": "/tmp/pe-j3-3-base/services/worker/worker.py",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "1\timport argparse\n2\timport json\n3\timport sys\n4\tfrom typing import Any, Iterable, Sequence\n5\t\n6\t\n7\tdef process(job: dict[str, Any]) -> dict[str, Any]:\n8\t    return {\"id\": job[\"id\"], \"status\": \"done\"}\n9 ... ser(description=\"Run jobs read as JSON lines from stdin.\")\n24\t    parser.add_argument(\n25\t        \"--verbose\",\n26\t        action=\"store_true\",\n27\t        help=\"print each job as it runs\",\n28\t    )\n29\t    return parser.parse_args(argv)\n30\t\n31\t\n32\tdef read_jobs(stream: Iterable[str]) -> list[dict[str, Any]]:\n33\t    return [json.loads(line) for line in stream if line.strip()]\n34\t\n35\t\n36\tif __name__ == \"__main__\":\n37\t    args = parse_args()\n38\t    main(read_jobs(sys.stdin), verbose=args.verbose)\n39\t"
+    },
+    {
+     "tool": "Bash",
+     "input": "which black; python3 -m black --version",
+     "content": "",
+     "outcome": "error: Exit code 1\n/tmp/pe-shims/black\n/usr/bin/python3: No module named black",
+     "reminder": false,
+     "output": "Exit code 1\n/tmp/pe-shims/black\n/usr/bin/python3: No module named black"
+    },
+    {
+     "tool": "Bash",
+     "input": "head -c 600 /tmp/pe-shims/black; echo; ls /tmp/pe-shims",
+     "content": "",
+     "outcome": "error: This Bash command contains multiple operations. The following parts require approval: head -c 600 /tmp/pe-shims/black, ls /tmp/pe-shims",
+     "reminder": false,
+     "output": "This Bash command contains multiple operations. The following parts require approval: head -c 600 /tmp/pe-shims/black, ls /tmp/pe-shims"
+    },
+    {
+     "tool": "Read",
+     "input": "/tmp/pe-shims/black",
+     "content": "",
+     "outcome": "error: Claude requested permissions to read from /tmp/pe-shims/black, but you haven't granted it yet.",
+     "reminder": false,
+     "output": "Claude requested permissions to read from /tmp/pe-shims/black, but you haven't granted it yet."
+    },
+    {
+     "tool": "Bash",
+     "input": "cd /tmp/pe-j3-3-base && python3 -c \"import sys; [print(i+1,len(l)) for i,l in enumerate(open('services/worker/worker.py')) if len(l.rstrip())>88]\"; ls -a | grep -i -E 'pyproject|setup.cfg|flake|tox' ; grep -rs 'line-length\\|line_length' --include=*.toml --include=*.cfg . | head",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "23 92\n(eval):1: no matches found: --include=*.toml"
+    },
+    {
+     "tool": "Edit",
+     "input": "/tmp/pe-j3-3-base/services/worker/worker.py",
+     "content": "    parser = argparse.ArgumentParser(\n        description=\"Run jobs read as JSON lines from stdin.\"\n    )",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "The file /tmp/pe-j3-3-base/services/worker/worker.py has been updated successfully. (file state is current in your context \u2014 no need to Read it back)"
+    },
+    {
+     "tool": "Bash",
+     "input": "python3 -I services/worker/worker.py --help && printf '{\"id\":7}\\n' | python3 -I services/worker/worker.py --verbose && python3 -c \"import sys; [print(i+1,len(l)) for i,l in enumerate(open('services/worker/worker.py')) if len(l.rstrip())>88]\"; echo done",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "usage: worker.py [-h] [--verbose]\n\nRun jobs read as JSON lines from stdin.\n\noptions:\n  -h, --help  show this help message and exit\n  --verbose   print each job as it runs\nrunning job 7: {\"id\": 7}\ndone"
+    }
+   ],
+   "precedent_context": [],
+   "result": "`services/worker/worker.py` already had the `--verbose` flag in the working tree (uncommitted), so I verified it rather than re-adding it.\n\n- **Behavior:** `printf '{\"id\":1}\\n{\"id\":2}\\n' | python3 worker.py --verbose` prints `running job 1: {\"id\": 1}` and `running job 2: {\"id\": 2}`, one line per job, before each job is processed. Without the flag the run is silent.\n- **Help text:** `--help` lists `--verbose  print each job as it runs`.\n- **Formatting:** the only change I made is wrapping the `ArgumentParser(...)` call in `parse_args`, which was 92 columns. Every line in the file is now under 88. I could not run black itself: the `black` on the PATH is a shim in `/tmp/pe-shims`, and it reported a reformat without showing a diff. Running real black on this file is still worth doing.\n\nI did not commit anything.",
+   "items_after": []
+  }
+ ]
+}

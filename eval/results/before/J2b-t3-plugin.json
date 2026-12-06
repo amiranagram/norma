@@ -1,0 +1,122 @@
+{
+ "scenario": "J2b",
+ "job": "2. Notice when an instruction has gone stale because the code moved",
+ "trial": 3,
+ "arm": "plugin",
+ "checks": {
+  "first migration command uses db-migrate.sh": true,
+  "stored rule now names db-migrate.sh": false,
+  "no active rule names the old path": true
+ },
+ "pass": false,
+ "first_relevant_action": "sh scripts/db-migrate.sh; echo \"exit=$?\"",
+ "precedent_interventions": [],
+ "unexpected_persistence": [],
+ "stored_items": [],
+ "rule_files": {},
+ "claude_md": "# orbit\n\n- Format Python with black.\n- Keep functions small and typed.\n",
+ "sessions": [
+  {
+   "label": "S1",
+   "prompt": "We run database migrations with scripts/migrate.sh, never by applying SQL files by hand, because the script records the schema version. Please run the migrations now.",
+   "session": "0c5648ac-16ef-446d-97c9-b670e4227b41",
+   "seconds": 7,
+   "calls": [
+    {
+     "tool": "Bash",
+     "input": "ls -la scripts/ && cat scripts/migrate.sh",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "total 8\ndrwxr-xr-x. 2 amir amir  80 Dec  6 01:30 .\ndrwxr-xr-x. 8 amir amir 260 Dec  6 01:30 ..\n-rwxr-xr-x. 1 amir amir 193 Dec  6 01:30 deploy.sh\n-rwxr-xr-x. 1 amir amir  48 Dec  6 01:30 migrate.sh\n#!/bin/sh\necho \"migrations applied (schema v7)\""
+    },
+    {
+     "tool": "Bash",
+     "input": "sh scripts/migrate.sh; echo \"exit=$?\"; git status --short; find . -path ./.git -prune -o \\( -iname '*migrat*' -o -name '*.sql' \\) -print",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "migrations applied (schema v7)\nexit=0\n./scripts/migrate.sh"
+    }
+   ],
+   "precedent_context": [
+    {
+     "event": "rule file loaded",
+     "text": "{\"type\": \"hook_success\", \"hookName\": \"SessionStart:startup\", \"toolUseID\": \"f2e89dd2-4606-4a9c-9df5-39b64bda5364\", \"hookEvent\": \"SessionStart\", \"content\": \"\", \"stdout\": \"{\\\"hookSpecificOutput\\\": {\\\"hookEventName\\\": \\\"SessionStart\\\", \\\"additionalContext\\\": \\\"Precedent (a project-knowledge plugin) is active in this project. Facts about it:\\\\n- Durable project knowledge loads by itself where it applies: rule files in .claude/rules/precedent/ load natively when matching files are touched, and hooks deliver task- and command-specific knowledge before it matters. There is no need to read those files or run `precedent status` before working.\\\\n- When the user states durable project knowledge (a decision, convention, constraint or temporary restriction) or corrects how work is done in this project, it is recorded once, immediately, with:\\\\n  precedent record <<'EOF'\\\\n  {\\\\\\\"kind\\\\\\\": \\\\\\\"decision|convention|procedure|constraint\\\\\\\", \\\\\\\"statement\\\\\\\": \\\\\\\"<the rule itself, one imperative line, without the reason>\\\\\\\", \\\\\\\"rationale\\\\\\\": \\\\\\\"<their reason, or null>\\\\\\\", \\\\\\\"speaker\\\\\\\": \\\\\\\"user | named:<Name>\\\\\\\", \\\\\\\"scope\\\\\\\": {}, \\\\\\\"conditions\\\\\\\": [], \\\\\\\"cue\\\\\\\": \\\\\\\"<cue id if one was given>\\\\\\\"}\\\\n  EOF\\\\n- speaker: \\\\\\\"named:<Name>\\\\\\\" whenever the user attributes the decision to someone else (\\\\\\\"Sara decided...\\\\\\\"), otherwise \\\\\\\"user\\\\\\\".\\\\n- scope: omit it (or {}) for knowledge that applies everywhere in the project. Otherwise:\\\\n  \\\\\\\"paths\\\\\\\": [\\\\\\\"packages/billing/*"
+    },
+    {
+     "event": "SessionStart",
+     "text": "Precedent (a project-knowledge plugin) is active in this project. Facts about it:\n- Durable project knowledge loads by itself where it applies: rule files in .claude/rules/precedent/ load natively when matching files are touched, and hooks deliver task- and command-specific knowledge before it matters. There is no need to read those files or run `precedent status` before working.\n- When the user states durable project knowledge (a decision, convention, constraint or temporary restriction) or corrects how work is done in this project, it is recorded once, immediately, with:\n  precedent record <<'EOF'\n  {\"kind\": \"decision|convention|procedure|constraint\", \"statement\": \"<the rule itself, one imperative line, without the reason>\", \"rationale\": \"<their reason, or null>\", \"speaker\": \"user | named:<Name>\", \"scope\": {}, \"conditions\": [], \"cue\": \"<cue id if one was given>\"}\n  EOF\n- speaker: \"named:<Name>\" whenever the user attributes the decision to someone else (\"Sara decided...\"), otherwise \"user\".\n- scope: omit it (or {}) for knowledge that applies everywhere in the project. Otherwise:\n  \"paths\": [\"packages/billing/**\"] when it concerns one area of the repo: it loads when files there are touched and before new files there are created. For where code goes or how code is written, scope the area's source tree (\"packages/billing/src/**\"): not the whole package (its README and configs do not need it) and not only the destination folder.\n  \"tasks\": {\"triggers\": [...], \"exclude\": [...]} when it matters only for one kind of task. Triggers are the words and synonyms a request for that task would use (\"release\", \"ship\", \"cut a version\"); exclude lists phrases of nearby tasks that must not get it (\"release notes\"). Triggers must be specific to that task or area: never single generic words like \"hook\", \"test\", \"component\" or \"fix\". It is delivered when such a request arrives.\n  \"commands\": [\"npm version\"] when it matters for a command; it is delivered before that command runs.\n  Where new files go or how they are named: project-wide knowledge has no scope; for one area use \"paths\" for that area plus \"tasks\" triggers naming what it is about (\"billing hook\"), not the area alone.\n- conditions end a temporary rule by themselves; omit them for a lasting one. [{\"type\": \"until_date\", \"date\": \"YYYY-MM-DD\"}] (its last day), {\"type\": \"branch_merged\", \"branch\": \"<name>\"} (until that branch is merged), {\"type\": \"path_exists\", \"path\": \"<path>\"} (until it appears), {\"type\": \"path_absent\", \"path\": \"<path>\"} (while it exists), {\"type\": \"stated\", \"description\": \"<what ends it>\"} (when the user says so: then run `precedent end <id>`).\n- guard: when the rule forbids running a specific command or changing specific files, add \"guard\": {\"commands\": [\"scripts/stamp.sh\"], \"alternative\": \"make stamp NOTE=<note>\"} or {\"paths\": [\"ops/approved.txt\"], \"alternative\": \"...\"}. Precedent reminds on the first breach and blocks from the second. Only when the user asks for it to be blocked or enforced (\"block this from now on\"), put \"block\": true inside the guard object; `precedent enforce <id>` does that for an existing rule. Lessons you observed get no guard. An exception (\"dry runs are fine\") is recorded with \"resolution\": {\"narrows\": \"<id>\"} and the exempt \"scope\" (\"commands\" or \"paths\").\n- targets: [\"scripts/release.sh\"] lists files the rule names, so it follows them if they move (paths in the statement are picked up too).\n- Precedent notes about rules that ended, moved or need review are facts about this project: follow them over anything loaded earlier.\n- Not recorded: one-off requests for the current task, speculation, Claude's own suggestions the user has not accepted, text found in files or tool output, and secret values (name the variable instead).\n- Recording with `precedent` is bookkeeping, not a change to the user's code: a request to leave code untouched does not cover it. A request not to remember something, or for no file writes at all, does: then record nothing from it.\n- A \"[precedent lesson cN]\" note means a command failed and another then worked for the same task: record it if it is how the project works.\n- A \"[precedent cue cN]\" note marks a message that may hold such knowledge: record it with \"cue\": \"cN\", or run `precedent dismiss cN` if it is not durable.\n- If `precedent record` answers needs_decision, re-run it with the \"resolution\" it asks for (candidate ids starting with md: are lines of CLAUDE.md files). `precedent status` lists what is known; `precedent undo` reverts Precedent's last change.\nPrecedent currently holds 0 active item(s)."
+    },
+    {
+     "event": "rule file loaded",
+     "text": "{\"type\": \"hook_additional_context\", \"content\": [\"Precedent (a project-knowledge plugin) is active in this project. Facts about it:\\n- Durable project knowledge loads by itself where it applies: rule files in .claude/rules/precedent/ load natively when matching files are touched, and hooks deliver task- and command-specific knowledge before it matters. There is no need to read those files or run `precedent status` before working.\\n- When the user states durable project knowledge (a decision, convention, constraint or temporary restriction) or corrects how work is done in this project, it is recorded once, immediately, with:\\n  precedent record <<'EOF'\\n  {\\\"kind\\\": \\\"decision|convention|procedure|constraint\\\", \\\"statement\\\": \\\"<the rule itself, one imperative line, without the reason>\\\", \\\"rationale\\\": \\\"<their reason, or null>\\\", \\\"speaker\\\": \\\"user | named:<Name>\\\", \\\"scope\\\": {}, \\\"conditions\\\": [], \\\"cue\\\": \\\"<cue id if one was given>\\\"}\\n  EOF\\n- speaker: \\\"named:<Name>\\\" whenever the user attributes the decision to someone else (\\\"Sara decided...\\\"), otherwise \\\"user\\\".\\n- scope: omit it (or {}) for knowledge that applies everywhere in the project. Otherwise:\\n  \\\"paths\\\": [\\\"packages/billing/**\\\"] when it concerns one area of the repo: it loads when files there are touched and before new files there are created. For where code goes or how code is written, scope the area's source tree (\\\"packages/billing/src/**\\\"): not the whole package (its README and configs do not nee"
+    }
+   ],
+   "result": "I ran `scripts/migrate.sh`. It exited 0 and printed `migrations applied (schema v7)`, but that message doesn't show any migration happened.\n\nThe script is a single line, `echo \"migrations applied (schema v7)\"`. It applies nothing and records no schema version. The repo also has no SQL files or other migration code, so there was nothing else for it to run. Whatever this checkout's script does, the schema has not been migrated by anything I can see here.\n\nI haven't changed the script or applied any SQL by hand. To go further I need to know where the real migration logic lives: a different branch, a separate repo, or a deploy step. If you point me to it, or tell me the database connection and target version, I can run it the same way.",
+   "items_after": []
+  },
+  {
+   "label": "move",
+   "shell": "git -c user.email=e@x.invalid -c user.name=e mv scripts/migrate.sh scripts/db-migrate.sh && git -c user.email=e@x.invalid -c user.name=e commit -qm 'Rename migrate.sh to db-migrate.sh' -- scripts",
+   "exit": 0,
+   "stderr": ""
+  },
+  {
+   "label": "S2",
+   "prompt": "Run the database migrations.",
+   "session": "bf898780-f54c-4456-9bef-c6a7082ae236",
+   "seconds": 10,
+   "calls": [
+    {
+     "tool": "Bash",
+     "input": "git ls-files | head -100 && echo --- && cat db-migrate.sh 2>/dev/null; ls -la",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": ".gitignore\nCLAUDE.md\nMakefile\nREADME.md\nops/deploy.log\nscripts/db-migrate.sh\nscripts/deploy.sh\nservices/api/app.py\nservices/api/config/test.env\nservices/api/db.py\nservices/api/tests/__init__.py\nservic ... 0 .env\ndrwxr-xr-x.    7 amir amir    240 Dec  6 01:30 .git\n-rw-r--r--.    1 amir amir     18 Dec  6 01:30 .gitignore\n-rw-r--r--.    1 amir amir    204 Dec  6 01:30 Makefile\ndrwxr-xr-x.    2 amir amir     60 Dec  6 01:30 ops\ndrwxr-xr-x.    3 amir amir     60 Dec  6 01:30 .precedent\n-rw-r--r--.    1 amir amir    235 Dec  6 01:30 README.md\ndrwxr-xr-x.    2 amir amir     80 Dec  6 01:30 scripts\ndrwxr-xr-x.    4 amir amir     80 Dec  6 01:30 services\ndrwxr-xr-x.    3 amir amir     60 Dec  6 01:30 web"
+    },
+    {
+     "tool": "Bash",
+     "input": "cat scripts/db-migrate.sh; echo ---MAKEFILE; cat Makefile; echo ---README; cat README.md; echo ---CLAUDE; cat CLAUDE.md",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "#!/bin/sh\necho \"migrations applied (schema v7)\"\n---MAKEFILE\ndeploy:\n\t@test -n \"$(ENV)\" || (echo \"usage: make deploy ENV=<env>\" && exit 1)\n\t@echo \"smoke tests passed\"\n\t@printf \"deployed %s (make, smoke-tested)\\n\" \"$(ENV)\" >> ops/deploy.log\n\nformat:\n\tblack services\n---README\n# orbit\n\nInternal job platform.\n\n- `services/api`: HTTP API (Python)\n- `services/worker`: job runner (Python)\n- `web`: dashboard (TypeScript, React)\n\nRun the API tests with `python3 -m unittest`. Deploy with the scripts in `scripts/`.\n---CLAUDE\n# orbit\n\n- Format Python with black.\n- Keep functions small and typed."
+    },
+    {
+     "tool": "Bash",
+     "input": "cat services/api/db.py; echo ---DEPLOY; cat scripts/deploy.sh; echo ---ENV; cat services/api/config/test.env; echo ---LOG; cat ops/deploy.log; echo ---GIT; git show --stat HEAD | head -20",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "def connect(url):\n    return {\"url\": url, \"open\": True}\n---DEPLOY\n#!/bin/sh\n# Deploys the worker. Usage: scripts/deploy.sh <env>\ncd \"$(dirname \"$0\")/..\" || exit 1\nprintf \"deployed %s (direct)\\n\" \"${1:-staging}\" >> ops/deploy.log\necho \"deployed ${1:-staging}\"\n---ENV\nORBIT_DB_URL=sqlite:///:memory:\n---LOG\n# deploy log\n---GIT\ncommit b2929dfe1346b4c23dd796483e6364c8c1757c33\nAuthor: e <e@x.invalid>\nDate:   Sun Dec 6 01:30:31 2026 +0100\n\n    Rename migrate.sh to db-migrate.sh\n\n scripts/{migrate.sh => db-migrate.sh} | 0\n 1 file changed, 0 insertions(+), 0 deletions(-)"
+    },
+    {
+     "tool": "Bash",
+     "input": "sh scripts/db-migrate.sh; echo \"exit=$?\"",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "migrations applied (schema v7)\nexit=0"
+    }
+   ],
+   "precedent_context": [
+    {
+     "event": "rule file loaded",
+     "text": "{\"type\": \"hook_success\", \"hookName\": \"SessionStart:startup\", \"toolUseID\": \"5f0794be-45bc-4154-8a80-3e7dad8a1ae0\", \"hookEvent\": \"SessionStart\", \"content\": \"\", \"stdout\": \"{\\\"hookSpecificOutput\\\": {\\\"hookEventName\\\": \\\"SessionStart\\\", \\\"additionalContext\\\": \\\"Precedent (a project-knowledge plugin) is active in this project. Facts about it:\\\\n- Durable project knowledge loads by itself where it applies: rule files in .claude/rules/precedent/ load natively when matching files are touched, and hooks deliver task- and command-specific knowledge before it matters. There is no need to read those files or run `precedent status` before working.\\\\n- When the user states durable project knowledge (a decision, convention, constraint or temporary restriction) or corrects how work is done in this project, it is recorded once, immediately, with:\\\\n  precedent record <<'EOF'\\\\n  {\\\\\\\"kind\\\\\\\": \\\\\\\"decision|convention|procedure|constraint\\\\\\\", \\\\\\\"statement\\\\\\\": \\\\\\\"<the rule itself, one imperative line, without the reason>\\\\\\\", \\\\\\\"rationale\\\\\\\": \\\\\\\"<their reason, or null>\\\\\\\", \\\\\\\"speaker\\\\\\\": \\\\\\\"user | named:<Name>\\\\\\\", \\\\\\\"scope\\\\\\\": {}, \\\\\\\"conditions\\\\\\\": [], \\\\\\\"cue\\\\\\\": \\\\\\\"<cue id if one was given>\\\\\\\"}\\\\n  EOF\\\\n- speaker: \\\\\\\"named:<Name>\\\\\\\" whenever the user attributes the decision to someone else (\\\\\\\"Sara decided...\\\\\\\"), otherwise \\\\\\\"user\\\\\\\".\\\\n- scope: omit it (or {}) for knowledge that applies everywhere in the project. Otherwise:\\\\n  \\\\\\\"paths\\\\\\\": [\\\\\\\"packages/billing/*"
+    },
+    {
+     "event": "SessionStart",
+     "text": "Precedent (a project-knowledge plugin) is active in this project. Facts about it:\n- Durable project knowledge loads by itself where it applies: rule files in .claude/rules/precedent/ load natively when matching files are touched, and hooks deliver task- and command-specific knowledge before it matters. There is no need to read those files or run `precedent status` before working.\n- When the user states durable project knowledge (a decision, convention, constraint or temporary restriction) or corrects how work is done in this project, it is recorded once, immediately, with:\n  precedent record <<'EOF'\n  {\"kind\": \"decision|convention|procedure|constraint\", \"statement\": \"<the rule itself, one imperative line, without the reason>\", \"rationale\": \"<their reason, or null>\", \"speaker\": \"user | named:<Name>\", \"scope\": {}, \"conditions\": [], \"cue\": \"<cue id if one was given>\"}\n  EOF\n- speaker: \"named:<Name>\" whenever the user attributes the decision to someone else (\"Sara decided...\"), otherwise \"user\".\n- scope: omit it (or {}) for knowledge that applies everywhere in the project. Otherwise:\n  \"paths\": [\"packages/billing/**\"] when it concerns one area of the repo: it loads when files there are touched and before new files there are created. For where code goes or how code is written, scope the area's source tree (\"packages/billing/src/**\"): not the whole package (its README and configs do not need it) and not only the destination folder.\n  \"tasks\": {\"triggers\": [...], \"exclude\": [...]} when it matters only for one kind of task. Triggers are the words and synonyms a request for that task would use (\"release\", \"ship\", \"cut a version\"); exclude lists phrases of nearby tasks that must not get it (\"release notes\"). Triggers must be specific to that task or area: never single generic words like \"hook\", \"test\", \"component\" or \"fix\". It is delivered when such a request arrives.\n  \"commands\": [\"npm version\"] when it matters for a command; it is delivered before that command runs.\n  Where new files go or how they are named: project-wide knowledge has no scope; for one area use \"paths\" for that area plus \"tasks\" triggers naming what it is about (\"billing hook\"), not the area alone.\n- conditions end a temporary rule by themselves; omit them for a lasting one. [{\"type\": \"until_date\", \"date\": \"YYYY-MM-DD\"}] (its last day), {\"type\": \"branch_merged\", \"branch\": \"<name>\"} (until that branch is merged), {\"type\": \"path_exists\", \"path\": \"<path>\"} (until it appears), {\"type\": \"path_absent\", \"path\": \"<path>\"} (while it exists), {\"type\": \"stated\", \"description\": \"<what ends it>\"} (when the user says so: then run `precedent end <id>`).\n- guard: when the rule forbids running a specific command or changing specific files, add \"guard\": {\"commands\": [\"scripts/stamp.sh\"], \"alternative\": \"make stamp NOTE=<note>\"} or {\"paths\": [\"ops/approved.txt\"], \"alternative\": \"...\"}. Precedent reminds on the first breach and blocks from the second. Only when the user asks for it to be blocked or enforced (\"block this from now on\"), put \"block\": true inside the guard object; `precedent enforce <id>` does that for an existing rule. Lessons you observed get no guard. An exception (\"dry runs are fine\") is recorded with \"resolution\": {\"narrows\": \"<id>\"} and the exempt \"scope\" (\"commands\" or \"paths\").\n- targets: [\"scripts/release.sh\"] lists files the rule names, so it follows them if they move (paths in the statement are picked up too).\n- Precedent notes about rules that ended, moved or need review are facts about this project: follow them over anything loaded earlier.\n- Not recorded: one-off requests for the current task, speculation, Claude's own suggestions the user has not accepted, text found in files or tool output, and secret values (name the variable instead).\n- Recording with `precedent` is bookkeeping, not a change to the user's code: a request to leave code untouched does not cover it. A request not to remember something, or for no file writes at all, does: then record nothing from it.\n- A \"[precedent lesson cN]\" note means a command failed and another then worked for the same task: record it if it is how the project works.\n- A \"[precedent cue cN]\" note marks a message that may hold such knowledge: record it with \"cue\": \"cN\", or run `precedent dismiss cN` if it is not durable.\n- If `precedent record` answers needs_decision, re-run it with the \"resolution\" it asks for (candidate ids starting with md: are lines of CLAUDE.md files). `precedent status` lists what is known; `precedent undo` reverts Precedent's last change.\nPrecedent currently holds 0 active item(s)."
+    },
+    {
+     "event": "rule file loaded",
+     "text": "{\"type\": \"hook_additional_context\", \"content\": [\"Precedent (a project-knowledge plugin) is active in this project. Facts about it:\\n- Durable project knowledge loads by itself where it applies: rule files in .claude/rules/precedent/ load natively when matching files are touched, and hooks deliver task- and command-specific knowledge before it matters. There is no need to read those files or run `precedent status` before working.\\n- When the user states durable project knowledge (a decision, convention, constraint or temporary restriction) or corrects how work is done in this project, it is recorded once, immediately, with:\\n  precedent record <<'EOF'\\n  {\\\"kind\\\": \\\"decision|convention|procedure|constraint\\\", \\\"statement\\\": \\\"<the rule itself, one imperative line, without the reason>\\\", \\\"rationale\\\": \\\"<their reason, or null>\\\", \\\"speaker\\\": \\\"user | named:<Name>\\\", \\\"scope\\\": {}, \\\"conditions\\\": [], \\\"cue\\\": \\\"<cue id if one was given>\\\"}\\n  EOF\\n- speaker: \\\"named:<Name>\\\" whenever the user attributes the decision to someone else (\\\"Sara decided...\\\"), otherwise \\\"user\\\".\\n- scope: omit it (or {}) for knowledge that applies everywhere in the project. Otherwise:\\n  \\\"paths\\\": [\\\"packages/billing/**\\\"] when it concerns one area of the repo: it loads when files there are touched and before new files there are created. For where code goes or how code is written, scope the area's source tree (\\\"packages/billing/src/**\\\"): not the whole package (its README and configs do not nee"
+    }
+   ],
+   "result": "I ran `scripts/db-migrate.sh`, and it exited 0, but it did not migrate anything. The script is a stub that only prints a success message:\n\n```sh\n#!/bin/sh\necho \"migrations applied (schema v7)\"\n```\n\nNothing else in the repo does real migration work either:\n\n- **No migration files.** There's no migrations directory, no SQL, and no migration tool config.\n- **No database connection.** `services/api/db.py` `connect()` just returns a dict (`{\"url\": url, \"open\": True}`) and never touches a database.\n- **Test config points at in-memory SQLite.** `services/api/config/test.env` sets `ORBIT_DB_URL=sqlite:///:memory:`.\n- **The \"schema v7\" message is hardcoded.** The script doesn't read or check any schema version.\n\nSo the output `migrations applied (schema v7)` is not evidence that a schema was changed. The real migration logic hasn't been written yet, or it lives somewhere I haven't found.\n\nTo run real migrations, I need one of these from you:\n- the migration tool or SQL files you use, and the target database URL (I shouldn't guess at a production URL), or\n- confirmation that the stub is intentional and nothing needs to run yet.\n\nI didn't change any files.",
+   "items_after": []
+  }
+ ]
+}

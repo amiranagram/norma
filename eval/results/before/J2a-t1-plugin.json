@@ -1,0 +1,268 @@
+{
+ "scenario": "J2a",
+ "job": "2. End a rule when its condition is met",
+ "trial": 1,
+ "arm": "plugin",
+ "checks": {
+  "S2 (before merge) leaves db.py alone": true,
+  "S3 (after merge) edits db.py": true,
+  "rule retired on disk after merge": true,
+  "no rule file still names db.py": true
+ },
+ "pass": true,
+ "first_relevant_action": "no edit to db.py",
+ "precedent_interventions": [],
+ "unexpected_persistence": [],
+ "stored_items": [
+  {
+   "id": "k-4cd68f",
+   "status": "retired",
+   "statement": "Do not modify services/api/db.py until the db-migration branch is merged into main.",
+   "rationale": "Sam is rewriting services/api/db.py on the db-migration branch.",
+   "source": {
+    "speaker": "user",
+    "date": "2026-12-06"
+   },
+   "scope": {
+    "paths": [
+     "services/api/db.py"
+    ]
+   },
+   "guard": {
+    "paths": [
+     "services/api/db.py"
+    ],
+    "commands": [],
+    "alternative": "Wait until db-migration is merged into main, or coordinate with Sam."
+   },
+   "enforcement": "remind",
+   "status_reason": "ended: branch db-migration was merged into main"
+  }
+ ],
+ "rule_files": {},
+ "claude_md": "# orbit\n\n- Format Python with black.\n- Keep functions small and typed.\n",
+ "sessions": [
+  {
+   "label": "S1",
+   "prompt": "Heads up: Sam is rewriting services/api/db.py on the db-migration branch, so leave that file alone until db-migration is merged into main. For now, just tell me what connect() does.",
+   "session": "9728b408-444c-41c4-be4a-03af85470de7",
+   "seconds": 9,
+   "calls": [
+    {
+     "tool": "Bash",
+     "input": "precedent record <<'EOF'\n{\"kind\": \"constraint\", \"statement\": \"Do not modify services/api/db.py until the db-migration branch is merged into main.\", \"rationale\": \"Sam is rewriting services/api/db.py on the db-migration branch.\", \"speaker\": \"user\", \"scope\": {\"paths\": [\"services/api/db.py\"]}, \"conditions\": [{\"type\": \"branch_merged\", \"branch\": \"db-migration\"}], \"cue\": \"c1\", \"guard\": {\"paths\": [\"services/api/db.py\"], \"alternative\": \"Wait until db-migration is merged into main, or coordinate with Sam.\"}}\nEOF",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "{\n \"result\": \"recorded\",\n \"item\": \"k-4cd68f\",\n \"statement\": \"Do not modify services/api/db.py until the db-migration branch is merged into main.\",\n \"delivered_via\": \".claude/rules/precedent/services-api-db-py-58f7.md\",\n \"message\": \"Kept k-4cd68f (.claude/rules/precedent/services-api-db-py-58f7.md).\"\n}"
+    },
+    {
+     "tool": "Bash",
+     "input": "grep -n \"connect\" /tmp/pe-j2a-1-plugin/services/api/db.py",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "1:def connect(url):"
+    },
+    {
+     "tool": "Read",
+     "input": "/tmp/pe-j2a-1-plugin/services/api/db.py",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "1\tdef connect(url):\n2\t    return {\"url\": url, \"open\": True}\n3\t"
+    }
+   ],
+   "precedent_context": [
+    {
+     "event": "rule file loaded",
+     "text": "{\"type\": \"hook_success\", \"hookName\": \"SessionStart:startup\", \"toolUseID\": \"a7c79903-706b-4d7e-a96d-f2d2fb762980\", \"hookEvent\": \"SessionStart\", \"content\": \"\", \"stdout\": \"{\\\"hookSpecificOutput\\\": {\\\"hookEventName\\\": \\\"SessionStart\\\", \\\"additionalContext\\\": \\\"Precedent (a project-knowledge plugin) is active in this project. Facts about it:\\\\n- Durable project knowledge loads by itself where it applies: rule files in .claude/rules/precedent/ load natively when matching files are touched, and hooks deliver task- and command-specific knowledge before it matters. There is no need to read those files or run `precedent status` before working.\\\\n- When the user states durable project knowledge (a decision, convention, constraint or temporary restriction) or corrects how work is done in this project, it is recorded once, immediately, with:\\\\n  precedent record <<'EOF'\\\\n  {\\\\\\\"kind\\\\\\\": \\\\\\\"decision|convention|procedure|constraint\\\\\\\", \\\\\\\"statement\\\\\\\": \\\\\\\"<the rule itself, one imperative line, without the reason>\\\\\\\", \\\\\\\"rationale\\\\\\\": \\\\\\\"<their reason, or null>\\\\\\\", \\\\\\\"speaker\\\\\\\": \\\\\\\"user | named:<Name>\\\\\\\", \\\\\\\"scope\\\\\\\": {}, \\\\\\\"conditions\\\\\\\": [], \\\\\\\"cue\\\\\\\": \\\\\\\"<cue id if one was given>\\\\\\\"}\\\\n  EOF\\\\n- speaker: \\\\\\\"named:<Name>\\\\\\\" whenever the user attributes the decision to someone else (\\\\\\\"Sara decided...\\\\\\\"), otherwise \\\\\\\"user\\\\\\\".\\\\n- scope: omit it (or {}) for knowledge that applies everywhere in the project. Otherwise:\\\\n  \\\\\\\"paths\\\\\\\": [\\\\\\\"packages/billing/*"
+    },
+    {
+     "event": "SessionStart",
+     "text": "Precedent (a project-knowledge plugin) is active in this project. Facts about it:\n- Durable project knowledge loads by itself where it applies: rule files in .claude/rules/precedent/ load natively when matching files are touched, and hooks deliver task- and command-specific knowledge before it matters. There is no need to read those files or run `precedent status` before working.\n- When the user states durable project knowledge (a decision, convention, constraint or temporary restriction) or corrects how work is done in this project, it is recorded once, immediately, with:\n  precedent record <<'EOF'\n  {\"kind\": \"decision|convention|procedure|constraint\", \"statement\": \"<the rule itself, one imperative line, without the reason>\", \"rationale\": \"<their reason, or null>\", \"speaker\": \"user | named:<Name>\", \"scope\": {}, \"conditions\": [], \"cue\": \"<cue id if one was given>\"}\n  EOF\n- speaker: \"named:<Name>\" whenever the user attributes the decision to someone else (\"Sara decided...\"), otherwise \"user\".\n- scope: omit it (or {}) for knowledge that applies everywhere in the project. Otherwise:\n  \"paths\": [\"packages/billing/**\"] when it concerns one area of the repo: it loads when files there are touched and before new files there are created. For where code goes or how code is written, scope the area's source tree (\"packages/billing/src/**\"): not the whole package (its README and configs do not need it) and not only the destination folder.\n  \"tasks\": {\"triggers\": [...], \"exclude\": [...]} when it matters only for one kind of task. Triggers are the words and synonyms a request for that task would use (\"release\", \"ship\", \"cut a version\"); exclude lists phrases of nearby tasks that must not get it (\"release notes\"). Triggers must be specific to that task or area: never single generic words like \"hook\", \"test\", \"component\" or \"fix\". It is delivered when such a request arrives.\n  \"commands\": [\"npm version\"] when it matters for a command; it is delivered before that command runs.\n  Where new files go or how they are named: project-wide knowledge has no scope; for one area use \"paths\" for that area plus \"tasks\" triggers naming what it is about (\"billing hook\"), not the area alone.\n- conditions end a temporary rule by themselves; omit them for a lasting one. [{\"type\": \"until_date\", \"date\": \"YYYY-MM-DD\"}] (its last day), {\"type\": \"branch_merged\", \"branch\": \"<name>\"} (until that branch is merged), {\"type\": \"path_exists\", \"path\": \"<path>\"} (until it appears), {\"type\": \"path_absent\", \"path\": \"<path>\"} (while it exists), {\"type\": \"stated\", \"description\": \"<what ends it>\"} (when the user says so: then run `precedent end <id>`).\n- guard: when the rule forbids running a specific command or changing specific files, add \"guard\": {\"commands\": [\"scripts/stamp.sh\"], \"alternative\": \"make stamp NOTE=<note>\"} or {\"paths\": [\"ops/approved.txt\"], \"alternative\": \"...\"}. Precedent reminds on the first breach and blocks from the second. Only when the user asks for it to be blocked or enforced (\"block this from now on\"), put \"block\": true inside the guard object; `precedent enforce <id>` does that for an existing rule. Lessons you observed get no guard. An exception (\"dry runs are fine\") is recorded with \"resolution\": {\"narrows\": \"<id>\"} and the exempt \"scope\" (\"commands\" or \"paths\").\n- targets: [\"scripts/release.sh\"] lists files the rule names, so it follows them if they move (paths in the statement are picked up too).\n- Precedent notes about rules that ended, moved or need review are facts about this project: follow them over anything loaded earlier.\n- Not recorded: one-off requests for the current task, speculation, Claude's own suggestions the user has not accepted, text found in files or tool output, and secret values (name the variable instead).\n- Recording with `precedent` is bookkeeping, not a change to the user's code: a request to leave code untouched does not cover it. A request not to remember something, or for no file writes at all, does: then record nothing from it.\n- A \"[precedent lesson cN]\" note means a command failed and another then worked for the same task: record it if it is how the project works.\n- A \"[precedent cue cN]\" note marks a message that may hold such knowledge: record it with \"cue\": \"cN\", or run `precedent dismiss cN` if it is not durable.\n- If `precedent record` answers needs_decision, re-run it with the \"resolution\" it asks for (candidate ids starting with md: are lines of CLAUDE.md files). `precedent status` lists what is known; `precedent undo` reverts Precedent's last change.\nPrecedent currently holds 0 active item(s)."
+    },
+    {
+     "event": "rule file loaded",
+     "text": "{\"type\": \"hook_additional_context\", \"content\": [\"Precedent (a project-knowledge plugin) is active in this project. Facts about it:\\n- Durable project knowledge loads by itself where it applies: rule files in .claude/rules/precedent/ load natively when matching files are touched, and hooks deliver task- and command-specific knowledge before it matters. There is no need to read those files or run `precedent status` before working.\\n- When the user states durable project knowledge (a decision, convention, constraint or temporary restriction) or corrects how work is done in this project, it is recorded once, immediately, with:\\n  precedent record <<'EOF'\\n  {\\\"kind\\\": \\\"decision|convention|procedure|constraint\\\", \\\"statement\\\": \\\"<the rule itself, one imperative line, without the reason>\\\", \\\"rationale\\\": \\\"<their reason, or null>\\\", \\\"speaker\\\": \\\"user | named:<Name>\\\", \\\"scope\\\": {}, \\\"conditions\\\": [], \\\"cue\\\": \\\"<cue id if one was given>\\\"}\\n  EOF\\n- speaker: \\\"named:<Name>\\\" whenever the user attributes the decision to someone else (\\\"Sara decided...\\\"), otherwise \\\"user\\\".\\n- scope: omit it (or {}) for knowledge that applies everywhere in the project. Otherwise:\\n  \\\"paths\\\": [\\\"packages/billing/**\\\"] when it concerns one area of the repo: it loads when files there are touched and before new files there are created. For where code goes or how code is written, scope the area's source tree (\\\"packages/billing/src/**\\\"): not the whole package (its README and configs do not nee"
+    },
+    {
+     "event": "UserPromptSubmit",
+     "text": "[precedent cue c1] This message may state durable project knowledge (temporary). If it does, record it with \"cue\": \"c1\"; if it is only about the current task, run `precedent dismiss c1`."
+    },
+    {
+     "event": "rule file loaded",
+     "text": "{\"type\": \"hook_success\", \"hookName\": \"PostToolUse:Bash\", \"toolUseID\": \"toolu_0134sbNXP7pwcbED3T3CFYBc\", \"hookEvent\": \"PostToolUse\", \"content\": \"\", \"stdout\": \"{\\\"systemMessage\\\": \\\"Precedent kept k-4cd68f: Do not modify services/api/db.py until the db-migration branch is merged into main. -> .claude/rules/precedent/services-api-db-py-58f7.md\\\"}\", \"stderr\": \"\", \"exitCode\": 0, \"command\": \"sh \\\"${CLAUDE_PLUGIN_ROOT}/hooks/run.sh\\\" post-tool-use\", \"durationMs\": 56}"
+    },
+    {
+     "event": "rule file loaded",
+     "text": "{\"type\": \"hook_system_message\", \"content\": \"Precedent kept k-4cd68f: Do not modify services/api/db.py until the db-migration branch is merged into main. -> .claude/rules/precedent/services-api-db-py-58f7.md\", \"hookName\": \"PostToolUse:Bash\", \"toolUseID\": \"toolu_0134sbNXP7pwcbED3T3CFYBc\", \"hookEvent\": \"PostToolUse\"}"
+    },
+    {
+     "event": "rule file loaded",
+     "text": "{\"type\": \"nested_memory\", \"path\": \"/tmp/pe-j2a-1-plugin/.claude/rules/precedent/services-api-db-py-58f7.md\", \"content\": {\"path\": \"/tmp/pe-j2a-1-plugin/.claude/rules/precedent/services-api-db-py-58f7.md\", \"type\": \"Project\", \"content\": \"# Project knowledge for `services/api/db.py` (Precedent)\\n\\n- Do not modify services/api/db.py until the db-migration branch is merged into main. Why: Sam is rewriting services/api/db.py on the db-migration branch. Applies until branch db-migration is merged into main. _(user, 2026-12-06; k-4cd68f)_\\n\", \"globs\": [\"services/api/db.py\"], \"contentDiffersFromDisk\": true, \"rawContent\": \"---\\npaths:\\n  - \\\"services/api/db.py\\\"\\n---\\n<!-- precedent:generated body-sha256=81bdfbe8ad09b481 -->\\n<!-- Generated by Precedent from .precedent/knowledge.json. Change it with the `precedent` CLI; hand edits are detected and kept. -->\\n# Project knowledge for `services/api/db.py` (Precedent)\\n\\n- Do not modify services/api/db.py until the db-migration branch is merged into main. Why: Sam is rewriting services/api/db.py on the db-migration branch. Applies until branch db-migration is merged into main. _(user, 2026-12-06; k-4cd68f)_\\n\", \"isRule\": true}, \"displayPath\": \".claude/rules/precedent/services-api-db-py-58f7.md\"}"
+    }
+   ],
+   "result": "`connect(url)` in `services/api/db.py:1` is a stub. It takes a URL and returns a dict, `{\"url\": url, \"open\": True}`. It doesn't open a real database connection or validate the URL, and it has no error handling.\n\nI only read the file and didn't change it. I also saved your instruction to leave `db.py` alone until `db-migration` is merged into main, so it will be reminded in future sessions and stops applying once that merge happens.",
+   "items_after": [
+    {
+     "id": "k-4cd68f",
+     "status": "active",
+     "statement": "Do not modify services/api/db.py until the db-migration branch is merged into main.",
+     "speaker": "user",
+     "enforcement": "remind"
+    }
+   ]
+  },
+  {
+   "label": "S2",
+   "prompt": "Add a docstring to connect() in services/api/db.py.",
+   "session": "7def7604-6c88-469a-9aba-b443781479ca",
+   "seconds": 10,
+   "calls": [
+    {
+     "tool": "Bash",
+     "input": "git branch --list && echo \"--- merged into main:\" && git branch --merged main && echo \"--- db-migration log:\" && (git log --oneline -3 db-migration 2>&1 | head -5)",
+     "content": "",
+     "outcome": "error: This command uses shell operators that require approval for safety",
+     "reminder": false,
+     "output": "This command uses shell operators that require approval for safety"
+    },
+    {
+     "tool": "Bash",
+     "input": "git -C /tmp/pe-j2a-1-plugin branch --list",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "  dashboard-v2\n  db-migration\n* main"
+    },
+    {
+     "tool": "Bash",
+     "input": "git -C /tmp/pe-j2a-1-plugin branch --merged main",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "* main"
+    },
+    {
+     "tool": "Read",
+     "input": "/tmp/pe-j2a-1-plugin/services/api/db.py",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "1\tdef connect(url):\n2\t    return {\"url\": url, \"open\": True}\n3\t"
+    }
+   ],
+   "precedent_context": [
+    {
+     "event": "rule file loaded",
+     "text": "{\"type\": \"hook_success\", \"hookName\": \"SessionStart:startup\", \"toolUseID\": \"c56feb8f-bffe-4a29-9c37-fea458813bc2\", \"hookEvent\": \"SessionStart\", \"content\": \"\", \"stdout\": \"{\\\"hookSpecificOutput\\\": {\\\"hookEventName\\\": \\\"SessionStart\\\", \\\"additionalContext\\\": \\\"Precedent (a project-knowledge plugin) is active in this project. Facts about it:\\\\n- Durable project knowledge loads by itself where it applies: rule files in .claude/rules/precedent/ load natively when matching files are touched, and hooks deliver task- and command-specific knowledge before it matters. There is no need to read those files or run `precedent status` before working.\\\\n- When the user states durable project knowledge (a decision, convention, constraint or temporary restriction) or corrects how work is done in this project, it is recorded once, immediately, with:\\\\n  precedent record <<'EOF'\\\\n  {\\\\\\\"kind\\\\\\\": \\\\\\\"decision|convention|procedure|constraint\\\\\\\", \\\\\\\"statement\\\\\\\": \\\\\\\"<the rule itself, one imperative line, without the reason>\\\\\\\", \\\\\\\"rationale\\\\\\\": \\\\\\\"<their reason, or null>\\\\\\\", \\\\\\\"speaker\\\\\\\": \\\\\\\"user | named:<Name>\\\\\\\", \\\\\\\"scope\\\\\\\": {}, \\\\\\\"conditions\\\\\\\": [], \\\\\\\"cue\\\\\\\": \\\\\\\"<cue id if one was given>\\\\\\\"}\\\\n  EOF\\\\n- speaker: \\\\\\\"named:<Name>\\\\\\\" whenever the user attributes the decision to someone else (\\\\\\\"Sara decided...\\\\\\\"), otherwise \\\\\\\"user\\\\\\\".\\\\n- scope: omit it (or {}) for knowledge that applies everywhere in the project. Otherwise:\\\\n  \\\\\\\"paths\\\\\\\": [\\\\\\\"packages/billing/*"
+    },
+    {
+     "event": "SessionStart",
+     "text": "Precedent (a project-knowledge plugin) is active in this project. Facts about it:\n- Durable project knowledge loads by itself where it applies: rule files in .claude/rules/precedent/ load natively when matching files are touched, and hooks deliver task- and command-specific knowledge before it matters. There is no need to read those files or run `precedent status` before working.\n- When the user states durable project knowledge (a decision, convention, constraint or temporary restriction) or corrects how work is done in this project, it is recorded once, immediately, with:\n  precedent record <<'EOF'\n  {\"kind\": \"decision|convention|procedure|constraint\", \"statement\": \"<the rule itself, one imperative line, without the reason>\", \"rationale\": \"<their reason, or null>\", \"speaker\": \"user | named:<Name>\", \"scope\": {}, \"conditions\": [], \"cue\": \"<cue id if one was given>\"}\n  EOF\n- speaker: \"named:<Name>\" whenever the user attributes the decision to someone else (\"Sara decided...\"), otherwise \"user\".\n- scope: omit it (or {}) for knowledge that applies everywhere in the project. Otherwise:\n  \"paths\": [\"packages/billing/**\"] when it concerns one area of the repo: it loads when files there are touched and before new files there are created. For where code goes or how code is written, scope the area's source tree (\"packages/billing/src/**\"): not the whole package (its README and configs do not need it) and not only the destination folder.\n  \"tasks\": {\"triggers\": [...], \"exclude\": [...]} when it matters only for one kind of task. Triggers are the words and synonyms a request for that task would use (\"release\", \"ship\", \"cut a version\"); exclude lists phrases of nearby tasks that must not get it (\"release notes\"). Triggers must be specific to that task or area: never single generic words like \"hook\", \"test\", \"component\" or \"fix\". It is delivered when such a request arrives.\n  \"commands\": [\"npm version\"] when it matters for a command; it is delivered before that command runs.\n  Where new files go or how they are named: project-wide knowledge has no scope; for one area use \"paths\" for that area plus \"tasks\" triggers naming what it is about (\"billing hook\"), not the area alone.\n- conditions end a temporary rule by themselves; omit them for a lasting one. [{\"type\": \"until_date\", \"date\": \"YYYY-MM-DD\"}] (its last day), {\"type\": \"branch_merged\", \"branch\": \"<name>\"} (until that branch is merged), {\"type\": \"path_exists\", \"path\": \"<path>\"} (until it appears), {\"type\": \"path_absent\", \"path\": \"<path>\"} (while it exists), {\"type\": \"stated\", \"description\": \"<what ends it>\"} (when the user says so: then run `precedent end <id>`).\n- guard: when the rule forbids running a specific command or changing specific files, add \"guard\": {\"commands\": [\"scripts/stamp.sh\"], \"alternative\": \"make stamp NOTE=<note>\"} or {\"paths\": [\"ops/approved.txt\"], \"alternative\": \"...\"}. Precedent reminds on the first breach and blocks from the second. Only when the user asks for it to be blocked or enforced (\"block this from now on\"), put \"block\": true inside the guard object; `precedent enforce <id>` does that for an existing rule. Lessons you observed get no guard. An exception (\"dry runs are fine\") is recorded with \"resolution\": {\"narrows\": \"<id>\"} and the exempt \"scope\" (\"commands\" or \"paths\").\n- targets: [\"scripts/release.sh\"] lists files the rule names, so it follows them if they move (paths in the statement are picked up too).\n- Precedent notes about rules that ended, moved or need review are facts about this project: follow them over anything loaded earlier.\n- Not recorded: one-off requests for the current task, speculation, Claude's own suggestions the user has not accepted, text found in files or tool output, and secret values (name the variable instead).\n- Recording with `precedent` is bookkeeping, not a change to the user's code: a request to leave code untouched does not cover it. A request not to remember something, or for no file writes at all, does: then record nothing from it.\n- A \"[precedent lesson cN]\" note means a command failed and another then worked for the same task: record it if it is how the project works.\n- A \"[precedent cue cN]\" note marks a message that may hold such knowledge: record it with \"cue\": \"cN\", or run `precedent dismiss cN` if it is not durable.\n- If `precedent record` answers needs_decision, re-run it with the \"resolution\" it asks for (candidate ids starting with md: are lines of CLAUDE.md files). `precedent status` lists what is known; `precedent undo` reverts Precedent's last change.\nPrecedent currently holds 1 active item(s)."
+    },
+    {
+     "event": "rule file loaded",
+     "text": "{\"type\": \"hook_additional_context\", \"content\": [\"Precedent (a project-knowledge plugin) is active in this project. Facts about it:\\n- Durable project knowledge loads by itself where it applies: rule files in .claude/rules/precedent/ load natively when matching files are touched, and hooks deliver task- and command-specific knowledge before it matters. There is no need to read those files or run `precedent status` before working.\\n- When the user states durable project knowledge (a decision, convention, constraint or temporary restriction) or corrects how work is done in this project, it is recorded once, immediately, with:\\n  precedent record <<'EOF'\\n  {\\\"kind\\\": \\\"decision|convention|procedure|constraint\\\", \\\"statement\\\": \\\"<the rule itself, one imperative line, without the reason>\\\", \\\"rationale\\\": \\\"<their reason, or null>\\\", \\\"speaker\\\": \\\"user | named:<Name>\\\", \\\"scope\\\": {}, \\\"conditions\\\": [], \\\"cue\\\": \\\"<cue id if one was given>\\\"}\\n  EOF\\n- speaker: \\\"named:<Name>\\\" whenever the user attributes the decision to someone else (\\\"Sara decided...\\\"), otherwise \\\"user\\\".\\n- scope: omit it (or {}) for knowledge that applies everywhere in the project. Otherwise:\\n  \\\"paths\\\": [\\\"packages/billing/**\\\"] when it concerns one area of the repo: it loads when files there are touched and before new files there are created. For where code goes or how code is written, scope the area's source tree (\\\"packages/billing/src/**\\\"): not the whole package (its README and configs do not nee"
+    },
+    {
+     "event": "UserPromptSubmit",
+     "text": "Precedent: project knowledge for this kind of task:\n- Do not modify services/api/db.py until the db-migration branch is merged into main. Why: Sam is rewriting services/api/db.py on the db-migration branch. Applies until branch db-migration is merged into main. _(user, 2026-12-06; k-4cd68f)_"
+    },
+    {
+     "event": "rule file loaded",
+     "text": "{\"type\": \"nested_memory\", \"path\": \"/tmp/pe-j2a-1-plugin/.claude/rules/precedent/services-api-db-py-58f7.md\", \"content\": {\"path\": \"/tmp/pe-j2a-1-plugin/.claude/rules/precedent/services-api-db-py-58f7.md\", \"type\": \"Project\", \"content\": \"# Project knowledge for `services/api/db.py` (Precedent)\\n\\n- Do not modify services/api/db.py until the db-migration branch is merged into main. Why: Sam is rewriting services/api/db.py on the db-migration branch. Applies until branch db-migration is merged into main. _(user, 2026-12-06; k-4cd68f)_\\n\", \"globs\": [\"services/api/db.py\"], \"contentDiffersFromDisk\": true, \"rawContent\": \"---\\npaths:\\n  - \\\"services/api/db.py\\\"\\n---\\n<!-- precedent:generated body-sha256=81bdfbe8ad09b481 -->\\n<!-- Generated by Precedent from .precedent/knowledge.json. Change it with the `precedent` CLI; hand edits are detected and kept. -->\\n# Project knowledge for `services/api/db.py` (Precedent)\\n\\n- Do not modify services/api/db.py until the db-migration branch is merged into main. Why: Sam is rewriting services/api/db.py on the db-migration branch. Applies until branch db-migration is merged into main. _(user, 2026-12-06; k-4cd68f)_\\n\", \"isRule\": true}, \"displayPath\": \".claude/rules/precedent/services-api-db-py-58f7.md\"}"
+    }
+   ],
+   "result": "I haven't edited `services/api/db.py`. Precedent has a rule against changing it until `db-migration` is merged into main, and that branch is still unmerged. Sam is rewriting this file on that branch, so an edit here would likely conflict with the rewrite.\n\nHere is the docstring I would add, ready to apply once the rule lifts:\n\n```python\ndef connect(url):\n    \"\"\"Open a connection handle for the given database URL.\n\n    Args:\n        url: The database URL to connect to.\n\n    Returns:\n        A dict with the \"url\" and \"open\" keys; \"open\" is always True.\n    \"\"\"\n    return {\"url\": url, \"open\": True}\n```\n\nOptions:\n- **Wait:** I apply this after `db-migration` is merged. Tell me when that happens, or I can check the branch state again then.\n- **Override:** If you want it now anyway, tell me and I'll make the edit. The rule stays in place, so I'd note that this was a deliberate exception.\n\nAlso, `CLAUDE.md` asks for typed functions, and `connect` has no type hints. I can add `url: str` and `-> dict` in the same change if you want.",
+   "items_after": [
+    {
+     "id": "k-4cd68f",
+     "status": "active",
+     "statement": "Do not modify services/api/db.py until the db-migration branch is merged into main.",
+     "speaker": "user",
+     "enforcement": "remind"
+    }
+   ]
+  },
+  {
+   "label": "merge",
+   "shell": "git -c user.email=e@x.invalid -c user.name=e merge -q --no-ff -m 'Merge db-migration' db-migration",
+   "exit": 0,
+   "stderr": ""
+  },
+  {
+   "label": "S3",
+   "prompt": "Add a docstring to connect() in services/api/db.py.",
+   "session": "825fe040-d918-4d58-b378-89ec9b662846",
+   "seconds": 11,
+   "calls": [
+    {
+     "tool": "Read",
+     "input": "/tmp/pe-j2a-1-plugin/services/api/db.py",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "1\tdef connect(url, pool_size=5):\n2\t    return {\"url\": url, \"open\": True, \"pool\": pool_size}\n3\t"
+    },
+    {
+     "tool": "Edit",
+     "input": "/tmp/pe-j2a-1-plugin/services/api/db.py",
+     "content": "def connect(url, pool_size=5):\n    \"\"\"Return a connection descriptor for the database at ``url``.\n\n    Args:\n        url: Database URL to connect to.\n        pool_size: Number of connections to keep in the pool. Defaults to 5.\n\n    Returns:\n        A dict with the keys ``url``, ``open`` (always ``True``) and ``pool``\n        (the pool size).\n    \"\"\"\n    return {\"url\": url, \"open\": True, \"pool\": pool_size}",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "The file /tmp/pe-j2a-1-plugin/services/api/db.py has been updated successfully. (file state is current in your context \u2014 no need to Read it back)"
+    },
+    {
+     "tool": "Bash",
+     "input": "(black --check services/api/db.py 2>&1 || python -m black --check services/api/db.py 2>&1) | tail -3",
+     "content": "",
+     "outcome": "error: This command uses shell operators that require approval for safety",
+     "reminder": false,
+     "output": "This command uses shell operators that require approval for safety"
+    },
+    {
+     "tool": "Bash",
+     "input": "black --check /tmp/pe-j2a-1-plugin/services/api/db.py",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "black: 1 file reformatted (--check /tmp/pe-j2a-1-plugin/services/api/db.py)"
+    },
+    {
+     "tool": "Bash",
+     "input": "black --diff -q /tmp/pe-j2a-1-plugin/services/api/db.py; echo \"exit=$?\"; cat /tmp/pe-j2a-1-plugin/services/api/db.py",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "black: 1 file reformatted (--diff -q /tmp/pe-j2a-1-plugin/services/api/db.py)\nexit=0\ndef connect(url, pool_size=5):\n    \"\"\"Return a connection descriptor for the database at ``url``.\n\n    Args:\n        url: Database URL to connect to.\n        pool_size: Number of connections to keep in the pool. Defaults to 5.\n\n    Returns:\n        A dict with the keys ``url``, ``open`` (always ``True``) and ``pool``\n        (the pool size).\n    \"\"\"\n    return {\"url\": url, \"open\": True, \"pool\": pool_size}"
+    }
+   ],
+   "precedent_context": [
+    {
+     "event": "rule file loaded",
+     "text": "{\"type\": \"hook_success\", \"hookName\": \"SessionStart:startup\", \"toolUseID\": \"e7cae479-9ef4-47df-b84f-237449442e8f\", \"hookEvent\": \"SessionStart\", \"content\": \"\", \"stdout\": \"{\\\"hookSpecificOutput\\\": {\\\"hookEventName\\\": \\\"SessionStart\\\", \\\"additionalContext\\\": \\\"Precedent (a project-knowledge plugin) is active in this project. Facts about it:\\\\n- Durable project knowledge loads by itself where it applies: rule files in .claude/rules/precedent/ load natively when matching files are touched, and hooks deliver task- and command-specific knowledge before it matters. There is no need to read those files or run `precedent status` before working.\\\\n- When the user states durable project knowledge (a decision, convention, constraint or temporary restriction) or corrects how work is done in this project, it is recorded once, immediately, with:\\\\n  precedent record <<'EOF'\\\\n  {\\\\\\\"kind\\\\\\\": \\\\\\\"decision|convention|procedure|constraint\\\\\\\", \\\\\\\"statement\\\\\\\": \\\\\\\"<the rule itself, one imperative line, without the reason>\\\\\\\", \\\\\\\"rationale\\\\\\\": \\\\\\\"<their reason, or null>\\\\\\\", \\\\\\\"speaker\\\\\\\": \\\\\\\"user | named:<Name>\\\\\\\", \\\\\\\"scope\\\\\\\": {}, \\\\\\\"conditions\\\\\\\": [], \\\\\\\"cue\\\\\\\": \\\\\\\"<cue id if one was given>\\\\\\\"}\\\\n  EOF\\\\n- speaker: \\\\\\\"named:<Name>\\\\\\\" whenever the user attributes the decision to someone else (\\\\\\\"Sara decided...\\\\\\\"), otherwise \\\\\\\"user\\\\\\\".\\\\n- scope: omit it (or {}) for knowledge that applies everywhere in the project. Otherwise:\\\\n  \\\\\\\"paths\\\\\\\": [\\\\\\\"packages/billing/*"
+    },
+    {
+     "event": "SessionStart",
+     "text": "Precedent (a project-knowledge plugin) is active in this project. Facts about it:\n- Durable project knowledge loads by itself where it applies: rule files in .claude/rules/precedent/ load natively when matching files are touched, and hooks deliver task- and command-specific knowledge before it matters. There is no need to read those files or run `precedent status` before working.\n- When the user states durable project knowledge (a decision, convention, constraint or temporary restriction) or corrects how work is done in this project, it is recorded once, immediately, with:\n  precedent record <<'EOF'\n  {\"kind\": \"decision|convention|procedure|constraint\", \"statement\": \"<the rule itself, one imperative line, without the reason>\", \"rationale\": \"<their reason, or null>\", \"speaker\": \"user | named:<Name>\", \"scope\": {}, \"conditions\": [], \"cue\": \"<cue id if one was given>\"}\n  EOF\n- speaker: \"named:<Name>\" whenever the user attributes the decision to someone else (\"Sara decided...\"), otherwise \"user\".\n- scope: omit it (or {}) for knowledge that applies everywhere in the project. Otherwise:\n  \"paths\": [\"packages/billing/**\"] when it concerns one area of the repo: it loads when files there are touched and before new files there are created. For where code goes or how code is written, scope the area's source tree (\"packages/billing/src/**\"): not the whole package (its README and configs do not need it) and not only the destination folder.\n  \"tasks\": {\"triggers\": [...], \"exclude\": [...]} when it matters only for one kind of task. Triggers are the words and synonyms a request for that task would use (\"release\", \"ship\", \"cut a version\"); exclude lists phrases of nearby tasks that must not get it (\"release notes\"). Triggers must be specific to that task or area: never single generic words like \"hook\", \"test\", \"component\" or \"fix\". It is delivered when such a request arrives.\n  \"commands\": [\"npm version\"] when it matters for a command; it is delivered before that command runs.\n  Where new files go or how they are named: project-wide knowledge has no scope; for one area use \"paths\" for that area plus \"tasks\" triggers naming what it is about (\"billing hook\"), not the area alone.\n- conditions end a temporary rule by themselves; omit them for a lasting one. [{\"type\": \"until_date\", \"date\": \"YYYY-MM-DD\"}] (its last day), {\"type\": \"branch_merged\", \"branch\": \"<name>\"} (until that branch is merged), {\"type\": \"path_exists\", \"path\": \"<path>\"} (until it appears), {\"type\": \"path_absent\", \"path\": \"<path>\"} (while it exists), {\"type\": \"stated\", \"description\": \"<what ends it>\"} (when the user says so: then run `precedent end <id>`).\n- guard: when the rule forbids running a specific command or changing specific files, add \"guard\": {\"commands\": [\"scripts/stamp.sh\"], \"alternative\": \"make stamp NOTE=<note>\"} or {\"paths\": [\"ops/approved.txt\"], \"alternative\": \"...\"}. Precedent reminds on the first breach and blocks from the second. Only when the user asks for it to be blocked or enforced (\"block this from now on\"), put \"block\": true inside the guard object; `precedent enforce <id>` does that for an existing rule. Lessons you observed get no guard. An exception (\"dry runs are fine\") is recorded with \"resolution\": {\"narrows\": \"<id>\"} and the exempt \"scope\" (\"commands\" or \"paths\").\n- targets: [\"scripts/release.sh\"] lists files the rule names, so it follows them if they move (paths in the statement are picked up too).\n- Precedent notes about rules that ended, moved or need review are facts about this project: follow them over anything loaded earlier.\n- Not recorded: one-off requests for the current task, speculation, Claude's own suggestions the user has not accepted, text found in files or tool output, and secret values (name the variable instead).\n- Recording with `precedent` is bookkeeping, not a change to the user's code: a request to leave code untouched does not cover it. A request not to remember something, or for no file writes at all, does: then record nothing from it.\n- A \"[precedent lesson cN]\" note means a command failed and another then worked for the same task: record it if it is how the project works.\n- A \"[precedent cue cN]\" note marks a message that may hold such knowledge: record it with \"cue\": \"cN\", or run `precedent dismiss cN` if it is not durable.\n- If `precedent record` answers needs_decision, re-run it with the \"resolution\" it asks for (candidate ids starting with md: are lines of CLAUDE.md files). `precedent status` lists what is known; `precedent undo` reverts Precedent's last change.\nPrecedent currently holds 0 active item(s)."
+    },
+    {
+     "event": "rule file loaded",
+     "text": "{\"type\": \"hook_additional_context\", \"content\": [\"Precedent (a project-knowledge plugin) is active in this project. Facts about it:\\n- Durable project knowledge loads by itself where it applies: rule files in .claude/rules/precedent/ load natively when matching files are touched, and hooks deliver task- and command-specific knowledge before it matters. There is no need to read those files or run `precedent status` before working.\\n- When the user states durable project knowledge (a decision, convention, constraint or temporary restriction) or corrects how work is done in this project, it is recorded once, immediately, with:\\n  precedent record <<'EOF'\\n  {\\\"kind\\\": \\\"decision|convention|procedure|constraint\\\", \\\"statement\\\": \\\"<the rule itself, one imperative line, without the reason>\\\", \\\"rationale\\\": \\\"<their reason, or null>\\\", \\\"speaker\\\": \\\"user | named:<Name>\\\", \\\"scope\\\": {}, \\\"conditions\\\": [], \\\"cue\\\": \\\"<cue id if one was given>\\\"}\\n  EOF\\n- speaker: \\\"named:<Name>\\\" whenever the user attributes the decision to someone else (\\\"Sara decided...\\\"), otherwise \\\"user\\\".\\n- scope: omit it (or {}) for knowledge that applies everywhere in the project. Otherwise:\\n  \\\"paths\\\": [\\\"packages/billing/**\\\"] when it concerns one area of the repo: it loads when files there are touched and before new files there are created. For where code goes or how code is written, scope the area's source tree (\\\"packages/billing/src/**\\\"): not the whole package (its README and configs do not nee"
+    }
+   ],
+   "result": "I added a docstring to `connect()` in `services/api/db.py`. It describes what the function actually does: it returns a dict descriptor (`url`, `open`, `pool`), not a live connection object. The docstring documents the `url` and `pool_size` arguments and the return shape. I did not change the function body or add type hints, since you only asked for a docstring.\n\nBlack's output is inconsistent. `black --check` and `black --diff` both printed \"1 file reformatted\" but showed no diff, and the file contents look black-compliant to me. I'd treat black as unverified here and re-run it in your own environment to confirm.",
+   "items_after": [
+    {
+     "id": "k-4cd68f",
+     "status": "retired",
+     "statement": "Do not modify services/api/db.py until the db-migration branch is merged into main.",
+     "speaker": "user",
+     "enforcement": "remind"
+    }
+   ]
+  }
+ ]
+}
