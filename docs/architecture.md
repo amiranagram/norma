@@ -198,6 +198,7 @@ As built in M3 (`solution/precedent/lifecycle.py`):
   - New cues: "we moved/switched (X) from", "change of plan", "<Name> changed it", "one exception to", "is the exception".
   - Failure journaling takes a tool's task only from the program that runs (`argv[0]`, `-m <module>`, `npx <tool>`): `pip install flake8` is not a lint run.
   - Prompt delivery: only directories in a rule's paths are areas a prompt must name; a file such as `Makefile` is not.
+  - Replacement or exception (`intent.py`): an exception (`narrows`) needs the user's own words, in the turn that raised the decision or a later clarification, limiting it ("only", "except", "just for", "dry runs are fine") and naming a place, command or audience the parent's scope lacks. A narrower path Claude picks on a `needs_decision` retry is not enough; nothing changes and Claude is told to supersede or ask one question. Per turn the session ledger keeps only a flag and salted word hashes, never the text. A same-scope `narrows` is refused outright.
 
 ## 10. Secret protection (ADR-0004)
 
