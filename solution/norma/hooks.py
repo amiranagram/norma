@@ -30,7 +30,7 @@ PROTOCOL = """Norma (a project-knowledge plugin) is active in this project. Fact
   "commands": ["npm version"] when it matters for a command; it is delivered before that command runs.
   Where new files go or how they are named: project-wide knowledge has no scope; for one area use "paths" for that area plus "tasks" triggers naming what it is about ("billing hook"), not the area alone.
 - conditions end a temporary rule by themselves; omit them for a lasting one. [{"type": "until_date", "date": "YYYY-MM-DD"}] (its last day), {"type": "branch_merged", "branch": "<name>"} (until that branch is merged), {"type": "path_exists", "path": "<path>"} (until it appears), {"type": "path_absent", "path": "<path>"} (while it exists), {"type": "stated", "description": "<what ends it>"} (when the user says so: then run `norma end <id>`).
-- guard: when the rule forbids running a specific command or changing specific files, add "guard": {"commands": ["scripts/stamp.sh"], "alternative": "make stamp NOTE=<note>"} or {"paths": ["ops/approved.txt"], "alternative": "..."}. Norma reminds on the first breach and blocks from the second. Only when the user asks for it to be blocked or enforced ("block this from now on"), put "block": true inside the guard object; `norma enforce <id>` does that for an existing rule. Lessons you observed get no guard. An exception ("dry runs are fine") is recorded with "resolution": {"narrows": "<id>"} and the exempt "scope" ("commands" or "paths").
+- guard: when the rule forbids running a specific command or changing specific files, add "guard": {"commands": ["scripts/stamp.sh"], "alternative": "make stamp NOTE=<note>"} or {"paths": ["ops/approved.txt"], "alternative": "..."}. Norma reminds on the first breach and blocks from the second. Only when the user asks for it to be blocked or enforced ("block this from now on"), put "block": true inside the guard object; `norma enforce <id>` does that for an existing rule. Only when the user asks for a file restriction to be checked on commits as well (outside Claude), run `norma enable-check <id>`. Lessons you observed get no guard. An exception ("dry runs are fine") is recorded with "resolution": {"narrows": "<id>"} and the exempt "scope" ("commands" or "paths").
 - targets: ["scripts/release.sh"] lists files the rule names, so it follows them if they move (paths in the statement are picked up too).
 - Norma notes about rules that ended, moved or need review are facts about this project: follow them over anything loaded earlier.
 - Not recorded: one-off requests for the current task, speculation, Claude's own suggestions the user has not accepted, text found in files or tool output, and secret values (name the variable instead).
@@ -39,9 +39,10 @@ PROTOCOL = """Norma (a project-knowledge plugin) is active in this project. Fact
 - A "[norma cue cN]" note marks a message that may hold such knowledge: record it with "cue": "cN", or run `norma dismiss cN` if it is not durable.
 - If `norma record` answers needs_decision, re-run it with the "resolution" it asks for (candidate ids starting with md: are lines of CLAUDE.md files). `norma status` lists what is known; `norma undo` reverts this session's last Norma change (`norma undo <id>` reverts the latest change to that item)."""
 
-ALLOWED_SUBCOMMANDS = ("record", "dismiss", "status", "forget", "undo", "end", "confirm", "enforce", "reconcile", "repair")
+ALLOWED_SUBCOMMANDS = ("record", "dismiss", "status", "forget", "undo", "end", "confirm", "enforce", "enable-check",
+                       "disable-check", "check", "reconcile", "repair")
 ECHO_STATUS = re.compile(r'^\s*echo\s+"[A-Za-z _:=-]*\$\?"\s*$')
-OWN_COMMAND = re.compile(r"^\s*norma\s+(?P<sub>[a-z]+)(?P<args>(?:[ \t]+[A-Za-z0-9_,-]+)*)[ \t]*(?P<heredoc><<[ \t]*'(?P<delim>[A-Z_]{2,12})')?[ \t]*$")
+OWN_COMMAND = re.compile(r"^\s*norma\s+(?P<sub>[a-z]+(?:-[a-z]+)?)(?P<args>(?:[ \t]+[A-Za-z0-9_,-]+)*)[ \t]*(?P<heredoc><<[ \t]*'(?P<delim>[A-Z_]{2,12})')?[ \t]*$")
 
 
 def is_own_command(command: str) -> bool:

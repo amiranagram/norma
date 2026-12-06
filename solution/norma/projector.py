@@ -75,6 +75,8 @@ def line(item: Dict[str, Any]) -> str:
         text += " Applies until " + " or ".join(ends) + "."
     if item.get("enforcement") == "block" and (item["source"]["speaker"] != "observed" or item.get("confirmed")):
         text += " Norma blocks actions that break it."
+    if item.get("staged_check"):
+        text += " Commits are checked against it (`norma check --staged`)."
     text += f" _({who(item['source'])}, {item['source']['date']}; {item['id']})_"
     return text
 

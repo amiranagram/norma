@@ -661,7 +661,8 @@ class Norma:
         lines = [f"Norma: {len(act)} active, {len(review)} needs review, {len(retired)} retired "
                  f"({self.paths.knowledge.relative_to(self.root)})."]
         for i in act:
-            lines.append(f"  {i['id']} [{i['kind']}] {i['statement']}  -> {self.where(i)}")
+            lines.append(f"  {i['id']} [{i['kind']}] {i['statement']}  -> {self.where(i)}"
+                         + ("  [checked on commits]" if i.get("staged_check") else ""))
         for i in review:
             lines.append(f"  {i['id']} NEEDS REVIEW ({i.get('status_reason')}): {i['statement']}")
         for i in waiting:
@@ -994,6 +995,45 @@ class Norma:
             it["revisions"].append({"rev": it["rev"], "date": today, "change": "blocking at the user's request"})
         self._set_status(item_id, ("active",), apply)
         return {"result": "enforced", "item": item_id}
+
+    def enable_check(self, item_id: str) -> Dict[str, Any]:
+        """The user asked for a file restriction to be checked on commits too (`norma check --staged`)."""
+        from .staged import ineligible
+        try:
+            item = domain.find_item(load_knowledge(self.paths)["items"], item_id)
+        except StoreCorrupt as e:
+            return {"result": "error", "reason": str(e)}
+        if item is None:
+            return {"result": "rejected", "reason": f"{item_id} is not an active item"}
+        why = ineligible(item)
+        if why:
+            return {"result": "rejected", "reason": why}
+        if item.get("staged_check"):
+            return {"result": "unchanged", "item": item_id, "reason": f"{item_id} is already checked on commits"}
+
+        def apply(it: Dict[str, Any], today: str) -> None:
+            it["staged_check"] = True
+            it["rev"] += 1
+            it["revisions"].append({"rev": it["rev"], "date": today, "change": "checked on staged commits at the user's request"})
+        if not self._set_status(item_id, ("active",), apply):
+            return {"result": "rejected", "reason": f"{item_id} is not an active item"}
+        return {"result": "enabled", "item": item_id,
+                "next": f"stage or commit {self.paths.knowledge.relative_to(self.root)}, then run `norma check --staged`"}
+
+    def disable_check(self, item_id: str) -> Dict[str, Any]:
+        def apply(it: Dict[str, Any], today: str) -> None:
+            it.pop("staged_check", None)
+            it["rev"] += 1
+            it["revisions"].append({"rev": it["rev"], "date": today, "change": "no longer checked on staged commits"})
+        try:
+            item = domain.find_item(load_knowledge(self.paths)["items"], item_id)
+        except StoreCorrupt as e:
+            return {"result": "error", "reason": str(e)}
+        if item is None or not item.get("staged_check"):
+            return {"result": "rejected", "reason": f"{item_id} is not checked on commits"}
+        self._set_status(item_id, (item["status"],), apply)
+        return {"result": "disabled", "item": item_id,
+                "next": f"stage or commit {self.paths.knowledge.relative_to(self.root)} for commits to stop being checked"}
 
     def _deliver(self, wanted: Callable[[Dict[str, Any]], bool]) -> List[Dict[str, Any]]:
         """Active items selected by `wanted` that are not in context yet; marks them delivered.
