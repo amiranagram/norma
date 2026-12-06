@@ -67,6 +67,11 @@ def strings_in(value: Any) -> List[str]:
     return []
 
 
+def _undo_ids(entry: Dict[str, Any]) -> set:
+    """The items an undo entry changed."""
+    return {i for i in [entry.get("added")] + list(entry.get("retired") or []) if i}
+
+
 LEGACY_LEDGER_KEYS = ("salt", "turn", "turns")  # per-turn word hashes, no longer kept
 ORPHAN_REASON = "ended: the rule it was an exception to ({rid}) is no longer in force"
 
@@ -250,6 +255,8 @@ class Norma:
         entries = self._undo_entries()
         if "undo_of" not in entry:
             entry = dict(entry, op=1 + max([e.get("op", 0) for e in entries] or [0]))
+            if self.session_id:  # a plain `norma undo` reverts this session's own last change
+                entry["session"] = str(self.session_id)[:80]
         entries.append(entry)
         persist(self.paths.undo, "".join(json.dumps(e, ensure_ascii=False) + "\n" for e in entries[-200:]), self.guard)
         return entry.get("op", 0)
@@ -264,11 +271,29 @@ class Norma:
         with self._lock():
             entries = self._undo_entries()
             done = {e["undo_of"] for e in entries if "undo_of" in e}
-            todo = [e for e in entries if "op" in e and e["op"] not in done
-                    and (target is None or target in [e.get("added")] + e.get("retired", []))]
+            live = [e for e in entries if "op" in e and e["op"] not in done]
+            todo = [e for e in live if target is None or target in _undo_ids(e)]
+            if target is None and self.session_id:
+                own = [e for e in todo if e.get("session") == str(self.session_id)[:80]]
+                if not own and todo:
+                    last = todo[-1]
+                    name = last.get("added") or (last.get("retired") or ["?"])[0]
+                    return {"result": "rejected", "reason": f"this session has made no Norma change to undo; the last one "
+                            f"(change {last['op']}, {name}) was made in another session. If that is the one meant, run "
+                            f"`norma undo {name}`."}
+                todo = own
             if not todo:
                 return {"result": "rejected", "reason": "nothing to undo"}
             entry = todo[-1]
+            # Only a change whose result is still current can be reverted: reverting an older one would bring
+            # back a rule beside the one that has replaced it since (M7 review).
+            later = [e for e in live if e["op"] > entry["op"] and _undo_ids(e) & _undo_ids(entry)]
+            if later:
+                e = later[-1]
+                what = ", ".join(([f"added {e['added']}"] if e.get("added") else []) + [f"retired {r}" for r in e.get("retired", [])])
+                return {"result": "rejected", "reason": f"change {entry['op']} was changed again by change {e['op']} ({what}); "
+                        f"undo that first (`norma undo {e.get('added') or e['retired'][0]}`), or record the rule as it should "
+                        "be now. Nothing was undone."}
             md = entry.get("md")
             new_text = None
             if md:

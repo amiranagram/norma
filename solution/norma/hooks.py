@@ -37,7 +37,7 @@ PROTOCOL = """Norma (a project-knowledge plugin) is active in this project. Fact
 - Recording with `norma` is bookkeeping, not a change to the user's code: a request to leave code untouched does not cover it. A request not to remember something, or for no file writes at all, does: then record nothing from it.
 - A "[norma lesson cN]" note means a command failed and another then worked for the same task: record it if it is how the project works.
 - A "[norma cue cN]" note marks a message that may hold such knowledge: record it with "cue": "cN", or run `norma dismiss cN` if it is not durable.
-- If `norma record` answers needs_decision, re-run it with the "resolution" it asks for (candidate ids starting with md: are lines of CLAUDE.md files). `norma status` lists what is known; `norma undo` reverts Norma's last change."""
+- If `norma record` answers needs_decision, re-run it with the "resolution" it asks for (candidate ids starting with md: are lines of CLAUDE.md files). `norma status` lists what is known; `norma undo` reverts this session's last Norma change (`norma undo <id>` reverts the latest change to that item)."""
 
 ALLOWED_SUBCOMMANDS = ("record", "dismiss", "status", "forget", "undo", "end", "confirm", "enforce", "reconcile", "repair")
 ECHO_STATUS = re.compile(r'^\s*echo\s+"[A-Za-z _:=-]*\$\?"\s*$')

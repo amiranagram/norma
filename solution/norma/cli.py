@@ -12,7 +12,7 @@ USAGE = """usage: norma <command>
   dismiss <cN>...   mark cue(s) as not durable
   status            list what Norma knows
   forget <k-id>     retire an item at the user's request
-  undo [k-id]       revert Norma's last change (or the one about k-id)
+  undo [k-id]       revert this session's last Norma change (or the latest one about k-id)
   end <k-id>        end a temporary rule because its condition is met
   confirm <k-id>    keep a rule that needs review, as written (or confirm an observed lesson)
   enforce <k-id>    block actions that break a guarded rule from now on (only when the user asks)
