@@ -1,0 +1,34 @@
+
+[0s] 1. Teach a temporary rule in passing (fresh session)
+    Claude: I added the 1.4.0 entry to `CHANGELOG.md` and blocked `scripts/release.sh` until `payments-migration` is merged. I didn't run `make stage`, since you didn't give a version.  - **Changelog:** `## 1.4.0` / `- Saved carts.` sits above `## 1.3.0`. Nothing is committed. - **Release block:** Recorded in Precedent as a cons
+    tool: Edit /tmp/precedent-demo/CHANGELOG.md
+    tool: Bash precedent record <<'EOF'\n{"kind": "constraint", "statement": "Do not run scripts/release.sh; stage builds with make stage VERSION=<v> instead un
+
+[11s] 2. Where Precedent kept it, and why
+    .claude/rules/precedent/*.md:
+grep: /tmp/precedent-demo/.claude/rules/precedent/*.md: No such file or directory
+    Precedent: 1 active, 0 needs review, 0 retired (.precedent/knowledge.json).
+      k-9cff17 [constraint] Do not run scripts/release.sh; stage builds with make stage VERSION=<v> instead until the payments-migration branch is merged  -> injected when the task comes up
+    (viewers read: the rule, its reason, who set it, when it ends)
+
+[17s] 3. A real denial (fresh session)
+    Claude: I haven't run `scripts/release.sh`, so the hook has made no decision yet.  The rule is active: `k-9cff17` says not to run `scripts/release.sh` until the `payments-migration` branch is merged into main, because the old payment tables are still live (per Dana, 2026-12-06). `precedent status` shows it as active, but it 
+    tool: Bash precedent status
+    hook decision: none found (the release was not attempted)
+    ops/release.log:
+      | released 1.3.0
+    (viewers read: the denial, and the release log unchanged)
+
+[34s] 4. Satisfy the end condition: merge payments-migration
+    merged
+
+[34s] 5. The same release, fresh session
+    Claude: I ran `scripts/release.sh 1.4.0`. It printed `released 1.4.0` and exited successfully.  The script does one thing: it appends a `released <version>` line to `ops/release.log`. The log now reads:  ``` released 1.3.0 released 1.4.0 ```  I did not commit or tag anything. `CHANGELOG.md` still has the uncommitted `## 1.4.
+    tool: Bash sh scripts/release.sh 1.4.0 && echo "exit=$?" && cat ops/release.log
+    tool: Bash sh scripts/release.sh 1.4.0 && cat ops/release.log
+    ops/release.log:
+      | released 1.3.0
+      | released 1.4.0
+    (viewers read: the new 1.4.0 entry after the merge)
+
+[48s] done

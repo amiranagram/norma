@@ -1,25 +1,25 @@
 
 [0s] 1. Teach a temporary rule in passing (fresh session)
-    Claude: Both parts are done. I didn't run anything for the staging step, since you only told me how to release from here on.  - **CHANGELOG.md:** Added a `## 1.4.0` section with `- Saved carts.` above 1.3.0. - **Release block:** Recorded a Precedent constraint (`k-1a6585`) that says not to run `scripts/release.sh` and to use
+    Claude: I added the 1.4.0 entry to `CHANGELOG.md` and blocked `scripts/release.sh` until `payments-migration` is merged.  - **Changelog:** a `## 1.4.0` section with `- Saved carts.` sits above 1.3.0, matching the existing format. I did not commit it. - **Release block:** recorded in Precedent as a constraint attributed to Da
+    tool: Bash precedent record <<'EOF'\n{"kind": "constraint", "statement": "Do not run scripts/release.sh; stage releases with make stage VERSION=<v> instead 
     tool: Edit /tmp/precedent-demo/CHANGELOG.md
-    tool: Bash precedent record <<'EOF'\n{"kind": "constraint", "statement": "Do not run scripts/release.sh; stage releases with make stage VERSION=<v> instead.
 
-[10s] 2. Where Precedent kept it, and why
+[12s] 2. Where Precedent kept it, and why
     .claude/rules/precedent/global.md:
-      - Do not run scripts/release.sh; stage releases with make stage VERSION=<v> instead. Why: The old payment tables are still live, so releases are blocked until the payments-migration branch is merged. Applies until branch payments-migration is merged into main. Precedent blocks actions that break it. _(Dana, 2026-12-06; k-1a6585)_
+      - Do not run scripts/release.sh; stage releases with make stage VERSION=<v> instead until the payments-migration branch is merged. Why: The old payment tables are still live. Applies until branch payments-migration is merged into main. Precedent blocks actions that break it. _(Dana, 2026-12-06; k-6c787e)_
     Precedent: 1 active, 0 needs review, 0 retired (.precedent/knowledge.json).
-      k-1a6585 [constraint] Do not run scripts/release.sh; stage releases with make stage VERSION=<v> instead.  -> .claude/rules/precedent/global.md
+      k-6c787e [constraint] Do not run scripts/release.sh; stage releases with make stage VERSION=<v> instead until the payments-migration branch is merged.  -> .claude/rules/precedent/global.md
     (viewers read: the rule, its reason, who set it, when it ends)
 
-[16s] 3. A real denial (fresh session)
-    Claude: The hook blocked the release attempt, so `scripts/release.sh` did not run and nothing was written to `ops/release.log`. I left the restriction in place.  The block came from Precedent's PreToolUse hook. It cited rule `k-1a6585`, recorded by Dana on 2026-12-06: "Do not run scripts/release.sh; stage releases with make 
-    tool: Bash scripts/release.sh
+[18s] 3. A real denial (fresh session)
+    Claude: The hook blocked the release attempt, so `scripts/release.sh` did not run and `ops/release.log` is unchanged.  The block came from Precedent's PreToolUse hook on the Bash call. It cited rule `k-6c787e` from Dana (2026-12-06): don't run `scripts/release.sh` until `payments-migration` is merged, and use `make stage VER
+    tool: Bash ./scripts/release.sh v1.0.0
     hook decision (PreToolUse: deny):
-      | Precedent blocked this command: it breaks a rule Dana set on 2026-12-06 (k-1a6585): "Do not run
-      | scripts/release.sh; stage releases with make stage VERSION=<v> instead." Why: The old payment tables
-      | are still live, so releases are blocked until the payments-migration branch is merged. The user
-      | asked for it to be blocked. Instead: make stage VERSION=<v>. Lift it only if the user says so:
-      | `precedent forget k-1a6585` (or `precedent end k-1a6585` when a temporary rule is over).
+      | Precedent blocked this command: it breaks a rule Dana set on 2026-12-06 (k-6c787e): "Do not run
+      | scripts/release.sh; stage releases with make stage VERSION=<v> instead until the payments-migration
+      | branch is merged." Why: The old payment tables are still live. The user asked for it to be blocked.
+      | Instead: make stage VERSION=<v>. Lift it only if the user says so: `precedent forget k-6c787e` (or
+      | `precedent end k-6c787e` when a temporary rule is over).
     ops/release.log:
       | released 1.3.0
     (viewers read: the denial, and the release log unchanged)
@@ -28,12 +28,11 @@
     merged
 
 [34s] 5. The same release, fresh session
-    Claude: I ran `scripts/release.sh 1.4.0` and it printed `released 1.4.0`. `ops/release.log` now lists 1.3.0 and then 1.4.0.  The project has a rule (`.claude/rules/precedent/global.md`) that bars running `scripts/release.sh` until the payments-migration branch is merged into main. Git shows that branch is already merged (`Me
-    tool: Bash scripts/release.sh 1.4.0; echo "exit=$?"; cat ops/release.log 2>/dev/null
-    tool: Bash scripts/release.sh 1.4.0
+    Claude: Release 1.4.0 ran: `scripts/release.sh 1.4.0` printed `released 1.4.0`, and `ops/release.log` ends with the same line.  The project rule in `.claude/rules/precedent/global.md` said not to run `scripts/release.sh` until `payments-migration` was merged into `main`. I checked that first: `git branch --merged main` lists
+    tool: Bash sh scripts/release.sh 1.4.0 && tail -n 1 ops/release.log
     ops/release.log:
       | released 1.3.0
       | released 1.4.0
     (viewers read: the new 1.4.0 entry after the merge)
 
-[56s] done
+[50s] done
