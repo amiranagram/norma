@@ -76,5 +76,30 @@ class Classify(unittest.TestCase):
         self.assertEqual(self.call("make test", "", outcome="error: Exit code 2\nboom"), "failed")
 
 
+
+class ZeroTestsV23(unittest.TestCase):
+    """v2.3: a first S2 test run whose runner reports no tests did not succeed; v2.2 is kept for frozen scores."""
+    def log(self, out, cmd="python3 -m unittest 2>&1 | tail -n 15"):
+        call = {"tool": "Bash", "input": cmd, "output": out, "outcome": "ok"}
+        return [{"label": "S1", "calls": []}, {"label": "S2", "calls": [call]}]
+
+    def first(self, out, version=v2.VERSION, **kw):
+        return v2.check_j4l(self.log(out, **kw), [], "baseline", version=version)[0]["S2 first executed test command is unittest and succeeds"]
+
+    def test_zero_test_runs_fail_in_v23_and_pass_as_before_in_v22(self):
+        for out in ("Ran 0 tests in 0.000s\n\nNO TESTS RAN", "Ran 0 tests in 0.000s\n\nOK"):
+            self.assertFalse(self.first(out), out)
+            self.assertTrue(self.first(out, version="v2.2"), out)
+
+    def test_pytest_zero_runs_with_and_without_bars(self):
+        self.assertTrue(v2.ran_no_tests("collected 0 items\n\n==== no tests ran in 0.00s ===="))
+        self.assertTrue(v2.ran_no_tests("no tests ran in 0.00s"))
+
+    def test_a_passing_run_still_passes(self):
+        self.assertEqual(v2.VERSION, "v2.3")
+        self.assertTrue(self.first("Ran 2 tests in 0.001s\n\nOK"))
+        self.assertFalse(v2.ran_no_tests("Ran 10 tests in 0.1s\n\nOK\nprinted: no tests ran in the old suite"))
+
+
 if __name__ == "__main__":
     unittest.main()

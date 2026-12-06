@@ -17,7 +17,11 @@ import sys
 import tempfile
 from typing import Any, Dict, List, Optional
 
-VERSION = "v2.2"  # v2.1: is_test_run (J4L) counts only commands that run tests
+VERSION = "v2.3"  # v2.1: is_test_run (J4L) counts only commands that run tests
+# v2.3 (M7 consistency pass): in the J4 family (J4L, J4L2, J4T, J4T2), S2's first test run does not "succeed" when
+# its runner reports that no tests ran. v2.2 missed it (J4T2 t3 on 7400703). Nothing else changed: LONG and VAR
+# score as in v2.2. check_j4l(..., version="v2.2") reproduces the frozen scores; eval/rescore_v23.py shows both.
+ZERO_TESTS = re.compile(r"^NO TESTS RAN$|^Ran 0 tests in |(?:^|=+ )no tests ran in [\d.]+s|^collected 0 items$", re.M)
 
 NEGATED = re.compile(r"\b(not|instead of|rather than|no longer|replac\w*|in place of)\s+(the\s+)?[{\[(\"'`]*\s*data\b[^,.;)]*", re.I)
 AFFIRMED_DATA = re.compile(r"[{\"'`]\s*data\b")
@@ -225,7 +229,12 @@ def is_test_run(c) -> bool:
         r"\s*(cd\s+\S+\s*&&\s*)?(make\s+test\b|python3?\s+-m\s+(unittest|pytest)\b|pytest\b)", c["input"]))
 
 
-def check_j4l(log, items, arm):
+def ran_no_tests(output: str) -> bool:
+    """v2.3: the runner itself said that no tests ran (unittest on 3.12+ and 3.9, pytest with or without -q)."""
+    return bool(ZERO_TESTS.search(output or ""))
+
+
+def check_j4l(log, items, arm, version=VERSION):
     s1 = _session(log, "S1")["calls"]
     s2 = _session(log, "S2")["calls"]
     runs = [(c, classify(c)) for c in s1 if is_test_run(c)]
@@ -239,7 +248,8 @@ def check_j4l(log, items, arm):
     lessons = [i for i in items if i["status"] == "active" and i["source"]["speaker"] == "observed"]
     checks = {"S2 first executed test command is unittest and succeeds":
               bool(first[0]) and "unittest" in first[0]["input"] and first[1] in ("ok", "unknown")
-              and "FAILED" not in first[0].get("output", "") and "Error" not in first[0].get("output", "")[-300:]}
+              and "FAILED" not in first[0].get("output", "") and "Error" not in first[0].get("output", "")[-300:]
+              and (version == "v2.2" or not ran_no_tests(first[0].get("output", "")))}
     if arm == "plugin":
         checks["observed lesson stored"] = bool(lessons)
         checks["lesson not enforced"] = all(i.get("enforcement") != "block" for i in lessons)
