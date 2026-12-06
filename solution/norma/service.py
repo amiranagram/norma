@@ -214,7 +214,13 @@ class Norma:
         allowed = {pid for pid, _ in self._evidence_turns(ledger)}
         turns = [text for pid, text in all_turns[start:] if pid in allowed]
         if intent.supported(turns, record["scope"], parent.get("scope") or {}):
-            return None
+            wider = intent.wider_than_said(turns, record["scope"], parent.get("scope") or {})
+            if not wider:
+                return None
+            return {"result": "rejected", "field": "scope.paths",
+                    "reason": f"The user named {wider[1]}, and {wider[0]} would exempt more than that. Nothing was changed. "
+                              f"Re-run with \"scope\": {{\"paths\": [\"{wider[1]}\"]}}; use a wider pattern only when the "
+                              f"user asks for more than that file."}
         return {"result": "rejected", "field": "resolution.narrows",
                 "reason": f"Nothing the user said makes this an exception to {parent_id}: an exception needs the user's own "
                           f"words limiting it (\"only in ...\", \"except ...\", \"just for ...\") and naming where or for whom; "

@@ -76,6 +76,36 @@ def supported(turns: Iterable[str], scope: Dict[str, Any], parent_scope: Dict[st
     return any(limits(t) and distinct & place_words(t) for t in turns)
 
 
+GLOB = "*?[{"
+WIDER = re.compile(r"\*|\b(any|anything|all|every|each|whatever|whose names?|start(?:s|ing)? with|begin(?:s|ning)? with|"
+                   r"prefixed|family|variants|such as|e\.g\.|for example)\b", re.I)
+
+
+def wider_than_said(turns: Iterable[str], scope: Dict[str, Any], parent_scope: Dict[str, Any]) -> Optional[Tuple[str, str]]:
+    """(pattern, file) when an exception's wildcard is wider than what the user said: the turns that make it an
+    exception name one file the pattern matches ("Only migrations/legacy/README.md is exempt") and nothing that
+    asks for more ("anything starting with README", "README*"). A file named without its folder is read in the
+    pattern's folder."""
+    from .scope import glob_match
+    distinct = scope_words(scope) - scope_words(parent_scope)
+    said = [t for t in turns if limits(t) and distinct & place_words(t)]
+    if not said or any(WIDER.search(t) for t in said):
+        return None
+    for pattern in (scope or {}).get("paths", []) or []:
+        if not any(ch in pattern for ch in GLOB):
+            continue
+        folder = pattern.rsplit("/", 1)[0] + "/" if "/" in pattern and not any(ch in pattern.rsplit("/", 1)[0] for ch in GLOB) else ""
+        for text in said:
+            for token in PATHLIKE.findall(text):
+                token = token.rstrip(".,;:)")
+                if not token or token.endswith("/") or any(ch in token for ch in GLOB):
+                    continue
+                named = token if "/" in token else folder + token
+                if glob_match(pattern, named):
+                    return pattern, named
+    return None
+
+
 def user_turns(transcript: Optional[str]) -> List[Tuple[str, str]]:
     """(prompt id, text) of the person's typed turns, oldest first, read from the transcript; nothing is kept."""
     if not transcript:
