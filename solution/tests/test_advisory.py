@@ -15,9 +15,14 @@ def app(root, sid="s1", read_only=False):
     return Norma(root, guard=SecretGuard(root, environ={}), session_id=sid, read_only=read_only)
 
 
+def toolu(tid):
+    """A tool use id shaped like Claude Code's (the live M9 run: a toolu_ id is token-like to the secret guard)."""
+    return None if tid is None else "toolu_01" + (tid + "BdGCsk58pbMSp1UsGuwFD5")[:22]
+
+
 def fail(a, command, error="Exit code 1\nboom", tid=None):
     return hooks.post_tool_use_failure(a, {"tool_name": "Bash", "tool_input": {"command": command}, "error": error,
-                                           "prompt_id": "p1", "tool_use_id": tid})
+                                           "prompt_id": "p1", "tool_use_id": toolu(tid)})
 
 
 def ok(a, command, stdout="fine", tid="ok1"):
@@ -79,7 +84,7 @@ class Advisory(unittest.TestCase):
         for _ in range(3):
             fail(self.s1, CMD, WHY, tid="t1")
         hooks.post_tool_use(self.s1, {"tool_name": "Bash", "tool_input": {"command": CMD + '; echo "exit=$?"'},
-                                      "tool_response": {"stdout": "boom\nexit=1"}, "tool_use_id": "t1"})
+                                      "tool_response": {"stdout": "boom\nexit=1"}, "tool_use_id": toolu("t1")})
         self.assertEqual(advisories(self.s1), [])
 
     def test_what_does_not_qualify(self):
@@ -107,7 +112,7 @@ class Advisory(unittest.TestCase):
         for n, sess in enumerate((self.s1, self.s2)):
             hooks.post_tool_use(sess, {"tool_name": "Bash", "tool_input": {"command": f'cd {self.root}/packages/billing && npm test 2>&1; echo "EXIT CODE: $?"'},
                                        "tool_response": {"stdout": "Error: ENOENT: no such file or directory\nEXIT CODE: 1",
-                                                         "hiddenRunFailure": True}, "tool_use_id": f"m{n}"})
+                                                         "hiddenRunFailure": "tests"}, "tool_use_id": toolu(f"m{n}")})
         adv = advisories(self.s2)
         self.assertEqual([(a["evidence"]["procedure"], a["evidence"]["exits"]) for a in adv], [(CMD, [1, 1])])
 

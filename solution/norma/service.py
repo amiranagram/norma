@@ -822,7 +822,8 @@ class Norma:
         if safe != sig["cmd"]:
             return None  # a command holding a secret is journaled without it, and never advised
         now = self.now()
-        event = (event_id or f"{self.session_id}:{sig['cmd']}:{int(time.time())}")[:120]
+        # A short hash of the run's id: Claude Code's tool use ids look like tokens, and nothing token-like is stored.
+        event = hashlib.sha256((event_id or f"{self.session_id}:{sig['cmd']}:{int(time.time())}").encode()).hexdigest()[:12]
         with self._lock():
             tally = read_json(self._tally_path(), {}) if self._tally_path().exists() else {}
             procs = tally.setdefault("procedures", {})
