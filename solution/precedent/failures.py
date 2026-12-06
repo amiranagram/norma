@@ -159,11 +159,17 @@ def signature(command: str, root: Path) -> Optional[Dict[str, Any]]:
                 continue
             words = _words(token)
             found.update("test" if w in ("tests", "spec") else w for w in words if w in GOAL_WORDS and w != "run")
-            if not token.startswith("-") and os.path.basename(token) in TOOL_GOALS:
-                found.add(TOOL_GOALS[os.path.basename(token)])
             area.update(w for w in words if w in dirs)
             if ("/" in token or re.search(r"\.(sh|js|mjs|ts|py)$", token)) and os.path.basename(token) not in RUNNER_ONLY:
                 found.update(w for w in _words(re.sub(r"\.\w+$", "", os.path.basename(token))) if w not in dirs)
+        # Only the program that runs names the task: argv[0], or the module after `-m`, or the tool after a
+        # runner (`npx jest`); `pip install flake8` or `which pytest` do not run it (M6.1 e2e noise).
+        prog = [os.path.basename(argv[0])]
+        if "-m" in argv[:-1]:
+            prog.append(argv[argv.index("-m") + 1])
+        if os.path.basename(argv[0]) in ("npx", "pnpx", "bunx", "uvx") and len(argv) > 1:
+            prog.append(os.path.basename(argv[1]))
+        found.update(TOOL_GOALS[name] for name in prog if name in TOOL_GOALS)
         if found:
             goal |= found
             last_goal = n

@@ -398,6 +398,11 @@ def apply_record(record: Dict[str, Any], items: List[Dict[str, Any]], today: str
         else:
             old = find_item(items, sid)
             retire(old, "superseded", today, by=item_id)
+            # A revision that states no end keeps the old rule's end (M6.1 variation: the revised rule
+            # outlived the merge that ended the original). The caller says so, so it can be corrected.
+            if old.get("conditions") and not record["conditions"] and not item.get("conditions"):
+                item["conditions"] = [dict(c) for c in old["conditions"]]
+                result["kept_conditions"] = sid
             item["revisions"][-1]["change"] += f"; supersedes {sid}"
             # Its exceptions still hold: they now narrow the rule that replaced it.
             for child in items:

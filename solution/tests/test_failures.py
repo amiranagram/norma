@@ -61,6 +61,9 @@ class Signatures(unittest.TestCase):
         self.assertEqual(failures.signature("npx eslint .", root)["goal"], ["lint"])
         self.assertEqual(failures.signature("python3 -m mypy src", root)["goal"], ["typecheck"])
         self.assertIsNone(failures.signature("python3 -c 'import unittest'", root))
+        # Only the program run names the task: installing or inspecting a tool is not running it (M6.1 e2e).
+        self.assertEqual(failures.signature("python3 -m pip install -q flake8", root)["goal"], ["install"])  # not lint
+        self.assertIsNone(failures.signature("which pytest", root))
 
 
 class Steps(unittest.TestCase):

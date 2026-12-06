@@ -39,6 +39,10 @@ class Cues(unittest.TestCase):
             ("We switched from flake8 to ruff check", "decision"),
             ("Change of plan from Dana: the wrapper key is \"result\", not \"data\".", "decision"),
             ("Lena changed it: partners now read the key records", "decision"),
+            # M6.1 variation: an object between the verb and "from"; an exception stated as such
+            ("We moved linting from flake8 to ruff check last week.", "decision"),
+            ("One exception to Lena's rule: endpoints under services/api/internal/ return bare payloads", "decision"),
+            ("Health checks are the exception: they stay unwrapped", "decision"),
         ]:
             with self.subTest(text=text):
                 self.assertEqual(cues.detect(text), label)
@@ -48,7 +52,8 @@ class Cues(unittest.TestCase):
                      "Why does the build fail?", "/precedent:status", "loop until the queue is empty",
                      "Run the database migrations.", "Can we deploy this with the new flag?",
                      "Keep retrying until it must stop", "the parser decided to skip the line",
-                     "Move the helper from utils.py to core.py", "What changed in the last commit?"]:
+                     "Move the helper from utils.py to core.py", "What changed in the last commit?",
+                     "Why does this raise an exception?", "We moved the meeting to Friday"]:
             with self.subTest(text=text):
                 self.assertIsNone(cues.detect(text))
 

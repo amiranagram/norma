@@ -275,6 +275,11 @@ class Precedent:
         if result.get("superseded"):
             out["superseded"] = result["superseded"]
             out["message"] += " Replaced " + ", ".join(result["superseded"]) + "."
+        if result.get("kept_conditions"):
+            from .projector import until
+            ends = " or ".join(until(c) for c in item["conditions"])
+            out["message"] += (f" It keeps the end of {result['kept_conditions']}: it applies until {ends}. If the user said "
+                               f"it lasts beyond that, run `precedent end {item['id']}` and record it again with the right conditions.")
         return out
 
     def where(self, item: Dict[str, Any]) -> str:

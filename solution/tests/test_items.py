@@ -138,6 +138,24 @@ class Consolidation(unittest.TestCase):
         self.assertEqual(by[exc]["narrows"], new)
         self.assertIn(f"now narrows {new}", by[exc]["revisions"][-1]["change"])
 
+    def test_a_revision_without_conditions_keeps_the_end_conditions_of_what_it_supersedes(self):
+        # M6.1 variation: "Lena changed it: ... records instead of items" was recorded with no condition,
+        # so the revised rule outlived the merge that ended the original.
+        cond = [{"type": "branch_merged", "branch": "partner-api"}]
+        _, items = apply_record(rec(statement="Every API endpoint wraps its payload as {\"items\": ...}.", conditions=cond),
+                                [], TODAY, NOW, None)
+        old = items[0]["id"]
+        result, items = apply_record(rec(statement="Every API endpoint wraps its payload as {\"records\": ...}.",
+                                         resolution={"supersedes": [old]}), items, TODAY, NOW, None)
+        new = [i for i in items if i["id"] == result["item"]][0]
+        self.assertEqual(new["conditions"], cond)
+        self.assertEqual(result["kept_conditions"], old)
+        # Stating a condition (or none on a rule that had none) is respected as given.
+        result, items2 = apply_record(rec(statement="Every API endpoint wraps its payload as {\"rows\": ...}.",
+                                          conditions=[{"type": "until_date", "date": "2026-12-31"}],
+                                          resolution={"supersedes": [result["item"]]}), items, TODAY, NOW, None)
+        self.assertEqual([i for i in items2 if i["id"] == result["item"]][0]["conditions"][0]["type"], "until_date")
+
     def test_unrelated_in_other_scope_is_added(self):
         _, items = apply_record(rec(statement="Wrap failures in ApiError", scope={"paths": ["src/api/**"]}), [], TODAY, NOW, None)
         result, _ = apply_record(rec(statement="Name hook files use-<name>.js", scope={"paths": ["src/hooks/**"]}), items, TODAY, NOW, None)

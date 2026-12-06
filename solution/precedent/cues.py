@@ -23,7 +23,8 @@ DECISION = re.compile(
     # a decision attributed to a named person: "Dana decided ..." (M6 evaluation, LONG L1)
     r"|(?-i:\b[A-Z][a-z]+) (decided|agreed|chose|ruled)\b"
     # a switch or a change of mind (M6.1: "We moved from black to ruff format", "Lena changed it: ...")
-    r"|\bwe (moved|switched|migrated|changed|went) (over )?from\b|\bchange of plan\b"
+    r"|\bwe (moved|switched|migrated|changed|went) (over |our |the )?(\w+ ){0,2}from\b|\bchange of plan\b"
+    r"|\b(one |an |the only )?exception to\b|\b(is|are) the exception\b"
     r"|(?-i:\b[A-Z][a-z]+) changed (it|her mind|his mind|their mind|the rule)\b"
     r"|let'?s (always|never|stick with|standardi[sz]e)"
     r"|(always|never) (use|run|edit|touch|commit|push|call|import|write|put|add|modify|change|delete)"
