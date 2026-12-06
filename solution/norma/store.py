@@ -83,11 +83,14 @@ def _clean_stale_temp(*dirs: Path) -> None:
 
 @contextlib.contextmanager
 def locked(paths: Paths, guard: SecretGuard) -> Iterator[None]:
-    ensure_local(paths, guard)
+    """The store lock. Taking it deletes leftover temp files, so every write Norma stages (temp file, then
+    rename) must happen while it is held: the first-use .gitignore is written here, after the flock."""
+    paths.local.mkdir(parents=True, exist_ok=True)
     with open(paths.lock, "a") as fh:
         fcntl.flock(fh.fileno(), fcntl.LOCK_EX)
         try:
             _clean_stale_temp(paths.dir, paths.local, paths.rules, paths.sessions)
+            ensure_local(paths, guard)
             yield
         finally:
             fcntl.flock(fh.fileno(), fcntl.LOCK_UN)

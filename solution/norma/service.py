@@ -1053,17 +1053,24 @@ class Norma:
                 self._save_ledger(ledger)
 
     def prune_sessions(self) -> None:
-        if not self.paths.sessions.is_dir():
+        """Drop ledgers of sessions idle past the TTL and upgrade old-format ones, under the lock like every other
+        write (taking the lock deletes leftover temp files, so an unlocked write could lose its own)."""
+        if self.read_only or not self.paths.sessions.is_dir():
             return
         cutoff = time.time() - SESSION_TTL_DAYS * 86400
-        for p in self.paths.sessions.glob("*.json"):
-            if p.stat().st_mtime < cutoff:
-                remove(p)
-                continue
-            # Upgrade: ledgers from 889fcd1..cda1c87 hold per-turn word hashes and their salt; drop them.
-            data = read_json(p, {})
-            if isinstance(data, dict) and any(k in data for k in LEGACY_LEDGER_KEYS):
-                write_json(p, {k: v for k, v in data.items() if k not in LEGACY_LEDGER_KEYS}, self.guard)
+        with self._lock():
+            for p in self.paths.sessions.glob("*.json"):
+                try:
+                    old = p.stat().st_mtime < cutoff
+                except OSError:
+                    continue
+                if old:
+                    remove(p)
+                    continue
+                # Upgrade: ledgers from 889fcd1..cda1c87 hold per-turn word hashes and their salt; drop them.
+                data = read_json(p, {})
+                if isinstance(data, dict) and any(k in data for k in LEGACY_LEDGER_KEYS):
+                    write_json(p, {k: v for k, v in data.items() if k not in LEGACY_LEDGER_KEYS}, self.guard)
 
     # ---- defence in depth --------------------------------------------------------------------
     def sweep(self) -> int:
