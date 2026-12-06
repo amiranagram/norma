@@ -26,7 +26,29 @@ With an older Claude Code, use `/plugin marketplace add amiranagram/norma`, then
 | Stop a rule being broken twice | A rule you stated (or a lesson you confirmed) can carry a guard: commands it forbids (`scripts/stamp.sh`, matched however it is run: `sh`, `./`, after a `cd`, inside `bash -c`) or files it protects (edits, redirections, `tee`, `sed -i`, `cp`, `mv`, `rm`). The first breach runs, and Claude gets the rule and the alternative with the result. The second distinct breach, even in another session, is denied before it runs (a `PreToolUse` deny with the rule, the reason, who set it and the permitted alternative), and the rule is revised to blocking. Say "block this from now on" and it blocks from the first attempt. Exceptions you state ("dry runs are fine") are let through, and retiring the rule lifts the block at once. Repeated hook events, the same command again in one request and first-write context delivery never count as attempts. Lessons Norma observed stay advisory: they never block unless you confirm them. Bash detection is best effort; edit tools are matched exactly. |
 | Never keep a secret | Every byte Norma writes is checked first against the values in your `.env*` files, secret-named environment variables and known token formats. A match is refused before anything reaches disk, and the error names the field, never the value. At each session start, a sweep removes anything that has since become a known secret from every copy Norma controls. |
 
-Useful commands, which Claude runs for you as well: `norma status`, `norma undo [id]`, `norma forget <id>`, `norma end <id>`, `norma confirm <id>`, `norma enforce <id>`, `norma reconcile [--force]`, `norma repair`.
+Useful commands, which Claude runs for you as well: `norma status`, `norma undo [id]`, `norma forget <id>`, `norma end <id>`, `norma confirm <id>`, `norma enforce <id>`, `norma enable-check <id>`, `norma disable-check <id>`, `norma reconcile [--force]`, `norma repair`.
+
+## Check a commit outside Claude
+
+A rule that protects files can also be checked against commits you make yourself, from any terminal, with Claude closed. Example: you tell Claude "Freeze changes under migrations/legacy/ until the migration branch merges. The README is an exception." Claude records the rule (with `"guard": {"paths": ["migrations/legacy/**"]}` and the branch condition) and the README exception.
+
+1. **Enable it, explicitly.** Ask Claude to check it on commits, or run `norma enable-check <id>` yourself (`norma status` shows the id). Only a rule you stated that protects files or directories qualifies; reminders, observed lessons and command restrictions are refused. `norma disable-check <id>` turns it off.
+2. **Stage or commit the policy.** The check reads `.norma/knowledge.json` from the index, never from the working tree, so enabling has no effect until you run `git add .norma/knowledge.json` (and an unstaged edit to it cannot change a verdict).
+3. **Check what you staged**, from the repository root or any subdirectory:
+
+```
+~/.claude/plugins/marketplaces/norma/solution/bin/norma check --staged
+```
+
+That is where Claude Code keeps the installed plugin; from a clone of this repository, use `<clone>/solution/bin/norma check --staged`. To type `norma` alone, link it once: `ln -s ~/.claude/plugins/marketplaces/norma/solution/bin/norma ~/.local/bin/norma` (with `~/.local/bin` on your `PATH`).
+
+The staged paths are compared with `HEAD` (with nothing, on a first commit): additions, modifications, deletions, and renames into or out of a protected area. An exception's paths pass. The rule's end condition is evaluated on the spot, so once the migration branch is merged the same commit passes even if Claude has not run since. Exit status: `0` nothing breaks an enabled rule (also when no policy is staged or no rule is enabled, which it says), `1` a violation, explained with the staged path, the rule, its reason and its end condition, and `2` the check could not run (not a git repository, or a staged policy that is unreadable or invalid). It writes nothing: not the index, the working tree or Norma's state.
+
+To run it on every commit, make it the repository's pre-commit hook:
+
+```
+printf '#!/bin/sh\nexec ~/.claude/plugins/marketplaces/norma/solution/bin/norma check --staged\n' > .git/hooks/pre-commit && chmod +x .git/hooks/pre-commit
+```
 
 ## What gets written where
 
