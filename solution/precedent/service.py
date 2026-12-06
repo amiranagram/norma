@@ -67,6 +67,9 @@ def strings_in(value: Any) -> List[str]:
     return []
 
 
+ORPHAN_REASON = "ended: the rule it was an exception to ({rid}) is no longer in force"
+
+
 class Precedent:
     def __init__(self, root: Path, guard: Optional[SecretGuard] = None,
                  now: Callable[[], _dt.datetime] = utc_now, session_id: Optional[str] = None,
@@ -287,6 +290,10 @@ class Precedent:
                 item = domain.find_item(data["items"], rid)
                 if item and item["status"] == "retired":
                     domain.restore(item, today)
+                    for child in data["items"]:
+                        if child.get("narrows") == rid and child["status"] == "retired" and \
+                                child.get("status_reason") == ORPHAN_REASON.format(rid=rid):
+                            domain.restore(child, today)
                     # Exceptions moved onto the undone rule go back to the rule it had superseded.
                     for child in data["items"]:
                         if entry.get("added") and child.get("narrows") == entry["added"] and child.get("status") == "active":
@@ -365,7 +372,7 @@ class Precedent:
             if item is None or item["status"] not in ("active", "needs-review"):
                 return {"result": "rejected", "reason": f"{item_id} is not an active item"}
             self._md_pending = []
-            self._retire_with_undo(item, "forgotten at the user's request", today)
+            self._retire_with_undo(item, "forgotten at the user's request", today, data["items"])
             save_knowledge(self.paths, data, self.guard)
             self._apply_md_pending()
             projector.reconcile(self.paths, data["items"], self.guard)
@@ -387,13 +394,33 @@ class Precedent:
                       "following": lines[idx + 1] if idx + 1 < len(lines) else None}
                 new_text = instructions.replace_line(text, raw, None)
         children = [c for c in items or [] if c.get("narrows") == item["id"] and c["status"] in ("active", "needs-review")
-                    and reason.startswith("ended")]
+                    and (reason.startswith("ended") or reason.startswith("forgotten"))]
         self._append_undo({"date": today, "added": None, "retired": [item["id"]] + [c["id"] for c in children], "md": md})
         domain.retire(item, reason, today)
         for c in children:
-            domain.retire(c, f"ended: the rule it was an exception to ({item['id']}) ended", today)
+            how = "was forgotten" if reason.startswith("forgotten") else "ended"
+            domain.retire(c, f"ended: the rule it was an exception to ({item['id']}) {how}", today)
         if md:
             self._md_pending.append((md["file"], new_text))
+
+    def retire_orphans(self) -> List[str]:
+        """Retire exceptions whose rule is no longer in force (stores from before the cascade). Undoing the
+        retirement of their rule restores them."""
+        if self.read_only:
+            return []
+        today = self.now().date().isoformat()
+        with self._lock():
+            try:
+                data = load_knowledge(self.paths)
+            except StoreCorrupt:
+                return []
+            gone = [i for i in data["items"] if i["status"] in ("active", "needs-review") and domain.orphaned(i, data["items"])]
+            for i in gone:
+                domain.retire(i, ORPHAN_REASON.format(rid=i["narrows"]), today)
+            if gone:
+                save_knowledge(self.paths, data, self.guard)
+                projector.reconcile(self.paths, data["items"], self.guard)
+        return [i["id"] for i in gone]
 
     def _apply_md_pending(self) -> None:
         for rel, new_text in getattr(self, "_md_pending", []):

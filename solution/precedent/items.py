@@ -272,8 +272,19 @@ def new_item_id(statement: str, now_iso: str, taken: set) -> str:
     raise RuntimeError("could not allocate an item id")
 
 
+def orphaned(item: Dict[str, Any], items: List[Dict[str, Any]]) -> bool:
+    """An exception whose rule is no longer in force (forgotten, ended, superseded without re-pointing):
+    it has nothing left to be an exception to. Stores written before exceptions were retired with their
+    rule can hold one; it is treated as inactive everywhere until session start retires it."""
+    parent_id = item.get("narrows")
+    if not parent_id or not str(parent_id).startswith("k-"):
+        return False
+    parent = find_item(items, parent_id)
+    return parent is not None and parent.get("status") not in ("active", "needs-review")
+
+
 def active(items: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-    return [i for i in items if i.get("status") == "active"]
+    return [i for i in items if i.get("status") == "active" and not orphaned(i, items)]
 
 
 def find_item(items: List[Dict[str, Any]], item_id: str) -> Optional[Dict[str, Any]]:

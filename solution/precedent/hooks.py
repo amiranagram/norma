@@ -118,6 +118,7 @@ def session_start(app: Precedent, data: Dict[str, Any]) -> Optional[Dict[str, An
         purged = app.sweep()
         if purged:
             notices.append(f"Precedent removed {purged} stored item(s) that matched a secret value.")
+        app.retire_orphans()  # exceptions left behind by a rule forgotten before the cascade existed
         events = app.check_lifecycle()
         if events:  # the person sees every change; Claude's fresh context already reflects ended and moved rules
             # (agreed design, restored in M6.1: only sessions that had a rule in context are corrected about it)

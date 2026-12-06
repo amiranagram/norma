@@ -190,13 +190,15 @@ def enforceable(item: Dict[str, Any]) -> bool:
 
 def violations(items: List[Dict[str, Any]], act: Dict[str, Any], root: Path) -> List[Dict[str, Any]]:
     """Enforceable items the action breaks, after subtracting their exceptions."""
+    from .items import orphaned
     out = []
     for item in items:
-        if not enforceable(item):
+        if not enforceable(item) or orphaned(item, items):
             continue
         found = hits(item["guard"], act, root)
         if not found:
             continue
+        # Only exceptions of this rule, which is in force here, so none of them is an orphan.
         exceptions = [e for e in items if e.get("status") == "active" and e.get("narrows") == item["id"]]
         if exceptions and all(any(covered(h, e, root) for e in exceptions) for h in found):
             continue
