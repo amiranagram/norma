@@ -135,6 +135,17 @@ class BranchMerge(unittest.TestCase):
         self.assertIn("merged into main", events[0]["reason"])
         self.assertEqual(item(self.a, self.r["item"])["status"], "retired")
 
+    def test_an_exception_ends_with_its_rule(self):
+        # M6.1 variation (V7): after the merge, the exception "src/legacy/ is exempt" stayed active alone and
+        # kept being delivered, still naming the ended rule's wrapper.
+        x = rec(self.a, statement="src/legacy/ files may still be edited", scope={"paths": ["src/legacy/**"]},
+                resolution={"narrows": self.r["item"]})
+        git(self.root, "merge", "-q", "--no-ff", "-m", "merge", "billing-rewrite")
+        self.a.check_lifecycle()
+        child = item(self.a, x["item"])
+        self.assertEqual(child["status"], "retired")
+        self.assertIn(self.r["item"], child["status_reason"])
+
     def test_merge_then_branch_deletion_still_ends_it(self):
         self.a.check_lifecycle()
         git(self.root, "merge", "-q", "--no-ff", "-m", "merge", "billing-rewrite")
@@ -241,6 +252,18 @@ class StatedEnd(unittest.TestCase):
                 conditions=[{"type": "stated", "description": "the migration is over"}])
         self.assertEqual(a.end(r["item"])["result"], "ended")
         self.assertEqual(item(a, r["item"])["status"], "retired")
+
+    def test_ending_a_rule_ends_its_exceptions_and_undo_restores_both(self):
+        a = app_for(repo())
+        r = rec(a, statement="Do not deploy on Fridays during the migration", scope={"paths": ["deploy/**"]},
+                conditions=[{"type": "stated", "description": "the migration is over"}])
+        x = rec(a, statement="Hotfixes in deploy/hotfix/ may deploy on Fridays", scope={"paths": ["deploy/hotfix/**"]},
+                resolution={"narrows": r["item"]})
+        a.end(r["item"])
+        self.assertEqual(item(a, x["item"])["status"], "retired")
+        self.assertEqual(a.undo()["result"], "undone")
+        self.assertEqual(item(a, r["item"])["status"], "active")
+        self.assertEqual(item(a, x["item"])["status"], "active")
 
 
 class Hooks(unittest.TestCase):

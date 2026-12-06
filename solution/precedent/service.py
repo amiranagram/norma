@@ -278,8 +278,9 @@ class Precedent:
         if result.get("kept_conditions"):
             from .projector import until
             ends = " or ".join(until(c) for c in item["conditions"])
-            out["message"] += (f" It keeps the end of {result['kept_conditions']}: it applies until {ends}. If the user said "
-                               f"it lasts beyond that, run `precedent end {item['id']}` and record it again with the right conditions.")
+            # Stated only as a fact: an M6.1 variation trial read an offered remedy as an instruction and
+            # ended the revision unprompted.
+            out["message"] += f" Like {result['kept_conditions']}, it applies until {ends}."
         return out
 
     def where(self, item: Dict[str, Any]) -> str:
@@ -313,8 +314,10 @@ class Precedent:
             projector.reconcile(self.paths, data["items"], self.guard)
         return {"result": "retired", "item": item_id}
 
-    def _retire_with_undo(self, item: Dict[str, Any], reason: str, today: str) -> None:
-        """Retire an item (recording undo data first); a CLAUDE.md line it lives in is removed after saving."""
+    def _retire_with_undo(self, item: Dict[str, Any], reason: str, today: str,
+                          items: Optional[List[Dict[str, Any]]] = None) -> None:
+        """Retire an item (recording undo data first); a CLAUDE.md line it lives in is removed after saving.
+        When it ends, its active exceptions end with it (M6.1: one outlived its rule), in the same undo entry."""
         md, new_text = None, None
         if item.get("projection"):
             rel = item["projection"]["file"]
@@ -326,8 +329,12 @@ class Precedent:
                 md = {"file": rel, "before": raw, "after": None, "anchor": lines[idx - 1] if idx > 0 else None,
                       "following": lines[idx + 1] if idx + 1 < len(lines) else None}
                 new_text = instructions.replace_line(text, raw, None)
-        self._append_undo({"date": today, "added": None, "retired": [item["id"]], "md": md})
+        children = [c for c in items or [] if c.get("narrows") == item["id"] and c["status"] in ("active", "needs-review")
+                    and reason.startswith("ended")]
+        self._append_undo({"date": today, "added": None, "retired": [item["id"]] + [c["id"] for c in children], "md": md})
         domain.retire(item, reason, today)
+        for c in children:
+            domain.retire(c, f"ended: the rule it was an exception to ({item['id']}) ended", today)
         if md:
             self._md_pending.append((md["file"], new_text))
 
@@ -373,7 +380,7 @@ class Precedent:
                 if ev is None:
                     continue
                 if ev["event"] == "ended":
-                    self._retire_with_undo(item, "ended: " + ev["reason"], today)
+                    self._retire_with_undo(item, "ended: " + ev["reason"], today, data["items"])
                 elif ev["event"] == "review" and item["status"] == "active":
                     item["status"] = "needs-review"
                     item["status_reason"] = ev["reason"]
@@ -414,6 +421,7 @@ class Precedent:
             if item is None or item["status"] not in allowed:
                 return None
             self._md_pending = []
+            self._items = data["items"]
             apply(item, today)
             save_knowledge(self.paths, data, self.guard)
             self._apply_md_pending()
@@ -443,7 +451,7 @@ class Precedent:
     def end(self, item_id: str) -> Dict[str, Any]:
         """The user said the item's condition is met."""
         done = self._set_status(item_id, ("active", "needs-review"),
-                                lambda item, today: self._retire_with_undo(item, "ended: the user said it no longer applies", today))
+                                lambda item, today: self._retire_with_undo(item, "ended: the user said it no longer applies", today, self._items))
         return {"result": "ended", "item": item_id} if done else {"result": "rejected", "reason": f"{item_id} is not an active item"}
 
     def reconcile(self, force: bool = False) -> Dict[str, List[str]]:
