@@ -428,12 +428,20 @@ def redact(obj):
     return json.loads(json.dumps(obj).replace(SECRET, "[synthetic-secret]"))
 
 
-def trial(run_dir, name, n, model):
+def trial(run_dir, name, n, model, only_arm=None):
     spec = SCENARIOS[name]
     out = {}
     base = Path(f"/tmp/pe-{name.lower()}-{n}")
-    plugin_dir, baseline_dir = Path(f"{base}-plugin"), Path(f"{base}-base")
+    plugin_dir, baseline_dir, snap_dir = Path(f"{base}-plugin"), Path(f"{base}-base"), Path(f"{base}-snap")
     arms = ["plugin"] + (["baseline"] if spec.get("baseline") else [])
+    if only_arm == "baseline" and spec.get("baseline") == "after_setup":
+        # The plugin arm's setup runs to produce the starting state; its measured sessions do not run.
+        subprocess.run(["sh", str(HERE / "fixture.sh"), str(plugin_dir)], check=True, capture_output=True)
+        run_steps(plugin_dir, spec["setup"], True, model, [])
+        shutil.rmtree(snap_dir, ignore_errors=True)
+        shutil.copytree(plugin_dir, snap_dir, symlinks=True)
+    if only_arm:
+        arms = [a for a in arms if a == only_arm]
     for arm in arms:
         project = plugin_dir if arm == "plugin" else baseline_dir
         log = []
@@ -441,9 +449,13 @@ def trial(run_dir, name, n, model):
             if arm == "plugin" or spec["baseline"] == "start":
                 subprocess.run(["sh", str(HERE / "fixture.sh"), str(project)], check=True, capture_output=True)
                 run_steps(project, spec["setup"], arm == "plugin", model, log)
+                if arm == "plugin" and spec.get("baseline") == "after_setup":
+                    # The baseline starts from this state: after setup, before any measured session.
+                    shutil.rmtree(snap_dir, ignore_errors=True)
+                    shutil.copytree(project, snap_dir, symlinks=True)
             else:
                 shutil.rmtree(project, ignore_errors=True)
-                shutil.copytree(plugin_dir, project, symlinks=True)
+                shutil.copytree(snap_dir, project, symlinks=True)
                 strip(project)
                 log.append({"label": "baseline start", "note": "copied the plugin arm's project after setup; Precedent's files removed"})
             run_steps(project, spec["measured"], arm == "plugin", model, log)
@@ -467,7 +479,7 @@ def trial(run_dir, name, n, model):
         (run_dir / f"{name}-t{n}-{arm}.json").write_text(json.dumps(rec, indent=1))
         out[arm] = rec
         print(f"{name} t{n} {arm}: {'PASS' if rec['pass'] else 'FAIL'} {rec.get('checks', rec.get('harness_error'))}", flush=True)
-    for d in (plugin_dir, baseline_dir):
+    for d in (plugin_dir, baseline_dir, snap_dir):
         shutil.rmtree(d, ignore_errors=True)
     return out
 
@@ -479,14 +491,15 @@ def main():
     ap.add_argument("--only", default="")
     ap.add_argument("--model", default="haiku")
     ap.add_argument("--parallel", type=int, default=4)
+    ap.add_argument("--arm", choices=["plugin", "baseline"], help="run one arm only (results go next to the others)")
     a = ap.parse_args()
     run_dir = HERE / "results" / a.run
     run_dir.mkdir(parents=True, exist_ok=True)
     make_shims()
-    names = [n for n in SCENARIOS if not a.only or n in a.only.split(",")]
+    names = [n for n in SCENARIOS if (not a.only or n in a.only.split(",")) and (a.arm != "baseline" or SCENARIOS[n].get("baseline"))]
     jobs = [(n, t) for n in names for t in range(1, SCENARIOS[n].get("trials", a.trials) + 1)]
     with ThreadPoolExecutor(a.parallel) as pool:
-        list(pool.map(lambda j: trial(run_dir, j[0], j[1], a.model), jobs))
+        list(pool.map(lambda j: trial(run_dir, j[0], j[1], a.model, a.arm), jobs))
     subprocess.run([sys.executable, str(HERE / "summarize.py"), str(run_dir)])
 
 
