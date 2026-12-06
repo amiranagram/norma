@@ -30,13 +30,16 @@ class Cues(unittest.TestCase):
             ("No, that's wrong: tests go next to the source file", "correction"),
             ("Remember that staging deploys need a VPN", "remember"),
             ("Never edit files in generated/", "decision"),
+            ("We run database migrations with scripts/migrate.sh, never by applying SQL by hand", "decision"),
+            ("we deploy the worker through make deploy", "decision"),
         ]:
             with self.subTest(text=text):
                 self.assertEqual(cues.detect(text), label)
 
     def test_ignores_ordinary_requests(self):
         for text in ["Add a lint script to package.json", "Rename foo to bar in utils.ts",
-                     "Why does the build fail?", "/precedent:status", "loop until the queue is empty"]:
+                     "Why does the build fail?", "/precedent:status", "loop until the queue is empty",
+                     "Run the database migrations.", "Can we deploy this with the new flag?"]:
             with self.subTest(text=text):
                 self.assertIsNone(cues.detect(text))
 
@@ -261,3 +264,31 @@ class AreaPlacement(unittest.TestCase):
         self.assertIn("billing hooks", self.prompt("Add a hook useOverdueInvoices to the billing package"))
         out = hooks.pre_tool_use(self.a, {"tool_name": "Write", "tool_input": {"file_path": str(self.a.root / "packages/billing/src/hooks/useX.js")}})
         self.assertIsNone(out)
+
+
+class OwnCallTest(unittest.TestCase):
+    """M6 evaluation: Claude chained `cd <root> &&` or other commands onto `precedent record`."""
+
+    def test_cd_to_project_root_is_ours(self):
+        root = Path(tempfile.mkdtemp())
+        self.assertTrue(hooks.own_call(f"cd {root} && precedent record <<'EOF'\n{{}}\nEOF", root))
+        self.assertTrue(hooks.own_call(f"cd '{root}' && precedent status", root))
+        self.assertTrue(hooks.own_call("cd . && precedent status", root, str(root)))
+
+    def test_cd_elsewhere_or_extra_commands_are_not(self):
+        root = Path(tempfile.mkdtemp())
+        self.assertIsNone(hooks.own_call("cd /tmp && precedent status", root))
+        self.assertIsNone(hooks.own_call(f"cd {root}/x && precedent status", root))
+        self.assertIsNone(hooks.own_call(f"cd $(echo {root}) && precedent status", root))
+        self.assertIsNone(hooks.own_call("precedent record <<'EOF'\n{}\nEOF\ngrep -n x f", root))
+
+    def test_mixed_call_is_denied_with_guidance(self):
+        root = Path(tempfile.mkdtemp())
+        out = hooks.pre_tool_use(Precedent(root), {"tool_name": "Bash", "cwd": str(root), "tool_input": {
+            "command": "precedent record <<'EOF'\n{\"kind\": \"decision\"}\nEOF\ngrep -n connect services/api/db.py"}})
+        h = out["hookSpecificOutput"]
+        self.assertEqual(h["permissionDecision"], "deny")
+        self.assertIn("a Bash call of its own", h["permissionDecisionReason"])
+        out = hooks.pre_tool_use(Precedent(root), {"tool_name": "Bash", "cwd": str(root), "tool_input": {
+            "command": "git log -1 && echo precedent record"}})
+        self.assertIsNone(out)  # "precedent" as an argument is not a call

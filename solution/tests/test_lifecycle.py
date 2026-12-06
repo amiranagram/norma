@@ -75,6 +75,22 @@ class DateExpiry(unittest.TestCase):
         self.assertNotIn("code freeze", rule_text(self.a))
         self.assertEqual(self.a.check_lifecycle(), [])  # once
 
+    def test_session_start_tells_claude_a_rule_ended(self):
+        # M6 evaluation (LONG, L8): code written under an ended rule kept its pattern because Claude was not told.
+        from unittest import mock
+        from precedent import hooks
+        r = rec(self.a, statement="Do not edit CHANGELOG.md during the code freeze",
+                conditions=[{"type": "until_date", "date": "2026-12-07"}])
+        self.clock.value = DAY + dt.timedelta(days=2)
+        with mock.patch.dict("os.environ", {}, clear=False):
+            out = hooks.session_start(self.a, {"source": "startup"})
+        ctx = out["hookSpecificOutput"]["additionalContext"]
+        self.assertIn(f"rule {r['item']}", ctx)
+        self.assertIn("no longer applies", ctx)
+        self.assertIn(r["item"], out["systemMessage"])
+        again = hooks.session_start(self.a, {"source": "startup"})["hookSpecificOutput"]["additionalContext"]
+        self.assertNotIn(r["item"], again)  # told once
+
     def test_a_date_already_past_is_rejected_at_record_time(self):
         r = rec(self.a, statement="Do not edit CHANGELOG.md", conditions=[{"type": "until_date", "date": "2026-12-01"}])
         self.assertEqual(r["result"], "rejected")
@@ -257,18 +273,21 @@ class Hooks(unittest.TestCase):
         self.merge()
         b = self.session("B")  # B starts later and is the one that retires the rule
         out_b = hooks.session_start(b, {"session_id": "B", "source": "startup"})
-        self.assertNotIn("no longer applies", self.ctx(out_b))  # B never had it in context
+        # B is told once too: code written under the rule may still follow it (M6 evaluation, LONG L8).
+        self.assertIn("no longer applies", self.ctx(out_b))
         self.assertIn(self.r["item"], out_b.get("systemMessage", ""))  # the person is told
         first = self.ctx(hooks.user_prompt_submit(a, {"prompt": "try again", "prompt_id": "p2"}))
         self.assertIn(self.r["item"], first)
         self.assertIn("no longer applies", first)
         self.assertEqual(self.ctx(hooks.user_prompt_submit(a, {"prompt": "and again", "prompt_id": "p3"})), "")
 
-    def test_session_that_never_saw_the_rule_gets_nothing(self):
+    def test_only_the_session_where_it_ends_is_told_and_only_once(self):
         self.merge()
         c = self.session("C")
-        self.assertNotIn("no longer applies", self.ctx(hooks.session_start(c, {"session_id": "C", "source": "startup"})))
+        self.assertIn("no longer applies", self.ctx(hooks.session_start(c, {"session_id": "C", "source": "startup"})))
         self.assertEqual(self.ctx(hooks.user_prompt_submit(c, {"prompt": "edit invoice.js", "prompt_id": "p1"})), "")
+        d = self.session("D")
+        self.assertNotIn("no longer applies", self.ctx(hooks.session_start(d, {"session_id": "D", "source": "startup"})))
 
     def test_session_that_retires_it_itself_is_corrected_once(self):
         a = self.session("A")
