@@ -118,6 +118,10 @@ class Norma:
             record["conditions"] = lifecycle.prepare_conditions(repo, record["conditions"], today)
         except ValueError as e:
             return {"result": "rejected", "field": "conditions", "reason": str(e)}
+        name = None if record["conditions"] else lifecycle.merged_branch_named(repo, re.sub(r"(?i)^.*?\buntil\b", "", record["statement"]) if re.search(r"(?i)\buntil\b", record["statement"]) else "")
+        if name:
+            return {"result": "rejected", "field": "conditions", "reason": f"the statement waits for branch {name} to merge, "
+                    f"but the record has no end condition: add \"conditions\": [{{\"type\": \"branch_merged\", \"branch\": \"{name}\"}}]"}
         try:
             with self._lock():
                 data = load_knowledge(self.paths)

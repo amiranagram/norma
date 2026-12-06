@@ -156,11 +156,32 @@ def watch_list(repo: Repo, item: Dict[str, Any]) -> List[Dict[str, Any]]:
     return out
 
 
+BRANCH_WORD = re.compile(r"[`'\"]?([A-Za-z0-9._/-]+)[`'\"]?\s+branch\b|\bbranch\s+[`'\"]?([A-Za-z0-9._/-]+)", re.I)
+NOT_A_BRANCH = {"the", "a", "an", "this", "that", "our", "your", "their", "its", "his", "her", "feature", "is", "gets",
+                "has", "was", "be", "been", "merged", "merges", "lands"}
+
+
+def merged_branch_named(repo: Repo, text: str) -> Optional[str]:
+    """An existing branch that text says something waits for to merge ("until the migration branch merges")."""
+    if not re.search(r"\bmerg", text or "", re.I) or not repo.has_git():
+        return None
+    for m in BRANCH_WORD.finditer(text):
+        name = m.group(1) or m.group(2)
+        if name and name.lower() not in NOT_A_BRANCH and repo.branch_tip(name):
+            return name
+    return None
+
+
 def prepare_conditions(repo: Repo, conditions: List[Dict[str, Any]], today: str) -> List[Dict[str, Any]]:
     """Check conditions against the project when they are recorded. Raises ValueError with a reason."""
     out = []
     for c in conditions:
         c = dict(c)
+        if c["type"] == "stated":
+            name = merged_branch_named(repo, c.get("description") or "")
+            if name:
+                raise ValueError(f"a branch named {name} exists, so Norma can tell when it is merged: use "
+                                 f"{{\"type\": \"branch_merged\", \"branch\": \"{name}\"}} instead of a stated condition")
         if c["type"] == "until_date":
             try:
                 _dt.date.fromisoformat(c["date"])
