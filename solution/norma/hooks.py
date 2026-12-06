@@ -127,6 +127,8 @@ def session_start(app: Norma, data: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         if data.get("source") == "resume":
             context_notices.append(correction_notice(app.corrections()))
         report = app.reconcile()
+        for msg in report.get("md_conflicts", []):
+            notices.append("Norma: " + msg + ".")
         for name in report["conflicts"]:
             notices.append(f"Norma: .claude/rules/norma/{name} was edited by hand; it is kept as is. "
                            "Run `norma reconcile --force` to regenerate it from the store.")

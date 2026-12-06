@@ -136,13 +136,15 @@ class Norma:
                                                 failed=lesson["failed"], worked=lesson["worked"])
                     edit = self._plan_md_edit(result, item)
                     # Undo data first (secret-checked), then the store, then the person's file.
-                    self._append_undo({"date": today, "added": item["id"],
-                                       "retired": [r for r in result["superseded"] if r.startswith("k-")],
-                                       "md": {k: edit[k] for k in ("file", "before", "after")} if edit else None})
+                    op = self._append_undo(dict({"date": today, "added": item["id"],
+                                                 "retired": [r for r in result["superseded"] if r.startswith("k-")],
+                                                 "md": {k: edit[k] for k in ("file", "before", "after")} if edit else None},
+                                                **({"md_check": True} if edit else {})))
                     data["items"] = new_items
                     save_knowledge(self.paths, data, self.guard)
                     if edit:
                         persist(self.root / edit["file"], edit["new_text"], self.guard, check=edit["after"])
+                        self._append_undo({"md_settled": op, "state": "done", "date": today})
                         result["md_file"] = edit["file"]
                     projector.reconcile(self.paths, data["items"], self.guard)
                 if result["action"] in ("added", "duplicate") and record["cue"]:
@@ -253,7 +255,7 @@ class Norma:
 
     def _append_undo(self, entry: Dict[str, Any]) -> int:
         entries = self._undo_entries()
-        if "undo_of" not in entry:
+        if "undo_of" not in entry and "md_settled" not in entry:
             entry = dict(entry, op=1 + max([e.get("op", 0) for e in entries] or [0]))
             if self.session_id:  # a plain `norma undo` reverts this session's own last change
                 entry["session"] = str(self.session_id)[:80]
@@ -269,6 +271,7 @@ class Norma:
         """
         today = self.now().date().isoformat()
         with self._lock():
+            self.settle_md_edits()  # an interrupted CLAUDE.md edit is finished first, so it can be reverted
             entries = self._undo_entries()
             done = {e["undo_of"] for e in entries if "undo_of" in e}
             live = [e for e in entries if "op" in e and e["op"] not in done]
@@ -429,13 +432,14 @@ class Norma:
                 new_text = instructions.replace_line(text, raw, None)
         children = [c for c in items or [] if c.get("narrows") == item["id"] and c["status"] in ("active", "needs-review")
                     and (reason.startswith("ended") or reason.startswith("forgotten"))]
-        self._append_undo({"date": today, "added": None, "retired": [item["id"]] + [c["id"] for c in children], "md": md})
+        op = self._append_undo(dict({"date": today, "added": None, "retired": [item["id"]] + [c["id"] for c in children],
+                                     "md": md}, **({"md_check": True} if md else {})))
         domain.retire(item, reason, today)
         for c in children:
             how = "was forgotten" if reason.startswith("forgotten") else "ended"
             domain.retire(c, f"ended: the rule it was an exception to ({item['id']}) {how}", today)
         if md:
-            self._md_pending.append((md["file"], new_text))
+            self._md_pending.append((md["file"], new_text, op))
 
     def retire_orphans(self) -> List[str]:
         """Retire exceptions whose rule is no longer in force (stores from before the cascade). Undoing the
@@ -457,9 +461,69 @@ class Norma:
         return [i["id"] for i in gone]
 
     def _apply_md_pending(self) -> None:
-        for rel, new_text in getattr(self, "_md_pending", []):
+        for rel, new_text, op in getattr(self, "_md_pending", []):
             persist(self.root / rel, new_text, self.guard, check="")
+            if op:
+                self._append_undo({"md_settled": op, "state": "done", "date": self.now().date().isoformat()})
         self._md_pending = []
+
+    # ---- CLAUDE.md edits an interrupted change left undone (M7) --------------------------------
+    def settle_md_edits(self) -> List[str]:
+        """Under the lock: finish each flagged CLAUDE.md edit that has no settled mark. Completed when the line is
+        still as the change left it, recognised when the edit already landed, and kept when a person changed the
+        line meanwhile (returned once, as a conflict). Each entry is settled once, so a second run changes nothing."""
+        if self.read_only:
+            return []
+        try:
+            items = load_knowledge(self.paths)["items"]
+        except StoreCorrupt:
+            return []
+        entries = self._undo_entries()
+        done = {e["undo_of"] for e in entries if "undo_of" in e}
+        settled = {e["md_settled"] for e in entries if "md_settled" in e}
+        today = self.now().date().isoformat()
+        conflicts = []
+        for e in entries:
+            md, op = e.get("md"), e.get("op")
+            if not e.get("md_check") or not md or op is None or op in settled or op in done:
+                continue
+            state, new_text = self._md_settlement(e, md, items)
+            if new_text is not None:
+                try:
+                    persist(self.root / md["file"], new_text, self.guard, check=md["after"] or "")
+                except SecretRejected:
+                    state = "withheld"
+            if state in ("conflict", "withheld"):
+                conflicts.append(f"{md['file']}: an interrupted change ({e.get('added') or e['retired'][0]}) could not "
+                                 f"be finished because the line was changed since; it is kept as it is"
+                                 if state == "conflict" else f"{md['file']}: an interrupted change was withheld (possible secret)")
+            self._append_undo({"md_settled": op, "state": state, "date": today})
+        return conflicts
+
+    def _md_settlement(self, entry: Dict[str, Any], md: Dict[str, Any], items: List[Dict[str, Any]]):
+        try:
+            text = (self.root / md["file"]).read_text(encoding="utf-8")
+        except OSError:
+            return "conflict", None
+        lines = text.split("\n")
+        if md["after"] is not None:  # a replacement: the new line takes the old one's place
+            item = domain.find_item(items, entry.get("added") or "")
+            if item is None or item["status"] != "active":
+                return "obsolete", None
+            if md["after"] in lines:
+                return "landed", None
+            if lines.count(md["before"]) == 1:
+                return "finished", instructions.replace_line(text, md["before"], md["after"])
+            return "conflict", None
+        rid = (entry.get("retired") or [None])[0]  # a removal (forget, end): the retired rule's line goes
+        item = domain.find_item(items, rid or "")
+        if item is None or item["status"] != "retired":
+            return "obsolete", None
+        if lines.count(md["before"]) == 1:
+            return "finished", instructions.replace_line(text, md["before"], None)
+        if md["before"] not in lines and instructions.managed_line_for(text, rid) is None:
+            return "landed", None
+        return "conflict", None
 
     # ---- lifecycle: conditions and stale references -------------------------------------------
     def has_conditions(self) -> bool:
@@ -574,7 +638,10 @@ class Norma:
 
     def reconcile(self, force: bool = False) -> Dict[str, List[str]]:
         with self._lock():
-            return projector.reconcile(self.paths, load_knowledge(self.paths)["items"], self.guard, force=force)
+            md_conflicts = self.settle_md_edits()
+            report = projector.reconcile(self.paths, load_knowledge(self.paths)["items"], self.guard, force=force)
+            report["md_conflicts"] = md_conflicts
+            return report
 
     def repair(self) -> str:
         with self._lock():
