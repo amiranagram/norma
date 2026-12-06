@@ -37,6 +37,8 @@ Useful commands, which Claude runs for you as well: `precedent status`, `precede
 
 Nothing else is written. Prompts, transcripts, command output and secret values are never stored.
 
+**Privacy.** Precedent stores the project rules it selects: the statement, reason, who said it and when, and where it applies. It does not store what you type. To decide whether a rule is a new exception or a replacement, it can read the relevant turns of the current session's transcript (from the turn that raised the decision onward) at that moment, and keeps nothing from them. Turns where you said "don't remember this" or "no file writes" are skipped. Earlier development builds kept salted per-word fingerprints of prompts in session ledgers; this version no longer stores them, and it removes any left over at the next session start or ordinary prompt.
+
 ## Network
 
 None. Precedent makes no network requests and no model calls of its own: the Claude session you are already running does the understanding. Its only external program is local `git`, used read-only (`rev-parse`, `ls-files`, `diff`, `merge-base`, `symbolic-ref`). It never fetches, pulls, pushes or commits. The manifest declares an empty `network.hosts` list.

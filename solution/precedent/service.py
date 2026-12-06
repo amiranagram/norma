@@ -67,6 +67,7 @@ def strings_in(value: Any) -> List[str]:
     return []
 
 
+LEGACY_LEDGER_KEYS = ("salt", "turn", "turns")  # per-turn word hashes, no longer kept
 ORPHAN_REASON = "ended: the rule it was an exception to ({rid}) is no longer in force"
 
 
@@ -162,7 +163,10 @@ class Precedent:
             return
         with self._lock():
             ledger = self._ledger()
-            if ledger.get("transcript") != str(transcript_path):
+            stale = any(k in ledger for k in LEGACY_LEDGER_KEYS)
+            for k in LEGACY_LEDGER_KEYS:
+                ledger.pop(k, None)
+            if stale or ledger.get("transcript") != str(transcript_path):
                 ledger["transcript"] = str(transcript_path)
                 self._save_ledger(ledger)
 
@@ -959,6 +963,11 @@ class Precedent:
         for p in self.paths.sessions.glob("*.json"):
             if p.stat().st_mtime < cutoff:
                 remove(p)
+                continue
+            # Upgrade: ledgers from 889fcd1..cda1c87 hold per-turn word hashes and their salt; drop them.
+            data = read_json(p, {})
+            if isinstance(data, dict) and any(k in data for k in LEGACY_LEDGER_KEYS):
+                write_json(p, {k: v for k, v in data.items() if k not in LEGACY_LEDGER_KEYS}, self.guard)
 
     # ---- defence in depth --------------------------------------------------------------------
     def sweep(self) -> int:
