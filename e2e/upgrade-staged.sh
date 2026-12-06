@@ -26,11 +26,10 @@ in_claude() { printf '$ claude -p "Run the Bash command `command -v norma` ..."\
 terminal() { env -i HOME="$HOME" PATH="$(dirname "$CLAUDE_BIN"):/usr/bin:/bin" CLAUDE_CONFIG_DIR="$U/config" \
   GIT_AUTHOR_NAME=dev GIT_AUTHOR_EMAIL=dev@example.invalid GIT_COMMITTER_NAME=dev GIT_COMMITTER_EMAIL=dev@example.invalid \
   sh -c "cd '$C' && $1"; }
-README_RESOLVE='NORMA="$(claude plugin list --json | python3 -c '"'"'import json, sys
-p = [p for p in json.load(sys.stdin) if p.get("id", "").split("@")[0] == "norma" and p.get("enabled")]
-print((p[0].get("readFromFolder") or p[0]["installPath"]) + "/bin/norma" if p else "")'"'"')"'
-check() { printf '$ "$NORMA" check --staged; echo "exit $?"\n'
-  terminal "cd \"\$(git rev-parse --show-toplevel)\"; $README_RESOLVE; \"\$NORMA\" check --staged; echo \"exit \$?\"" 2>&1 | sed 's/^/  /'; }
+# The README's "run the check once" block, exactly as documented.
+README_BLOCK="$(awk '/^## Check a commit outside Claude/,/^## What gets written where/' "$REPO/README.md" | awk '/^```$/{n++; next} n==1')"
+check() { printf '$ "$NORMA" check --staged; echo "exit $?"   (README block)\n'
+  terminal "$README_BLOCK" 2>&1 | sed 's/^/  /'; }
 
 step "Upstream at 7400703 (the published release), served at https://127.0.0.1:18443/norma.git"
 git init --bare -q "$U/srv/norma.git" && git -C "$REPO" push -q "$U/srv/norma.git" 7400703:refs/heads/master

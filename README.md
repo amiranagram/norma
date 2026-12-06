@@ -36,17 +36,23 @@ A rule that protects files can also be checked against commits you make yourself
 
 1. **Enable it, explicitly.** Ask Claude to check it on commits, or run `norma enable-check <id>` yourself (`norma status` shows the id). Only a rule you stated that protects files or directories qualifies; reminders, observed lessons and command restrictions are refused. `norma disable-check <id>` turns it off.
 2. **Stage or commit the policy.** The check reads `.norma/knowledge.json` from the index, never from the working tree, so enabling has no effect until you run `git add .norma/knowledge.json`, and an unstaged edit to it cannot change a verdict. The staged policy is the authority: a commit that changes a rule together with the files it affects (lifting a freeze, adding an exception) is judged by the rule as staged in that commit, and the check notes that the commit changes the policy, so a reviewer sees it.
-3. **Run the check once by hand.** Use the Norma that Claude Code runs for this project: `claude plugin list --json` names it (`installPath`, or `readFromFolder` for a plugin installed from a local folder). Run this from the repository root, because a project-scope plugin is listed as enabled only there:
+3. **Run the check once by hand.** Use the Norma that Claude Code runs for this project: `claude plugin list --json` names it (`installPath`, or `readFromFolder` for a plugin installed from a local folder). Its `enabled` describes the directory you run it in and is repeated on every entry, other projects' installs included, so the lookup runs from the repository root and keeps only the `norma@norma` install for all your projects or for this one:
 
 ```
 cd "$(git rev-parse --show-toplevel)"
-NORMA="$(claude plugin list --json | python3 -c 'import json, sys
-p = [p for p in json.load(sys.stdin) if p.get("id", "").split("@")[0] == "norma" and p.get("enabled")]
-print((p[0].get("readFromFolder") or p[0]["installPath"]) + "/bin/norma" if p else "")')"
-"$NORMA" check --staged; echo "exit $?"
+NORMA="$(claude plugin list --json | python3 -c 'import json, os, sys
+here = os.path.realpath(".")  # norma@norma installs for all your projects (no projectPath) or for this one
+found = {p.get("readFromFolder") or p.get("installPath") for p in json.load(sys.stdin)
+         if p.get("id") == "norma@norma" and p.get("enabled")
+         and os.path.realpath(p.get("projectPath") or here) == here}
+if len(found) != 1 or None in found:
+    sys.exit(print("norma: " + ("more than one norma@norma install applies to " + here + ": " + ", ".join(map(str, found))
+                                if found else "no enabled norma@norma install applies to " + here)
+                   + " (see claude plugin list)", file=sys.stderr) or 2)
+print(found.pop() + "/bin/norma")')" && "$NORMA" check --staged; echo "exit $?"
 ```
 
-It should print a `norma:` line and `exit 0` (nothing breaks an enabled rule; also when no policy is staged or no rule is enabled, which it says) or `exit 1` (a violation, explained with the staged path, the rule, its reason and its end condition). `exit 2` means the check could not run: not a git repository, or a staged policy that is unreadable or invalid. If `$NORMA` is empty, Norma is not enabled for this project. From a clone of this repository, `<clone>/solution/bin/norma check --staged` works too.
+It should print a `norma:` line and `exit 0` (nothing breaks an enabled rule; also when no policy is staged or no rule is enabled, which it says) or `exit 1` (a violation, explained with the staged path, the rule, its reason and its end condition). `exit 2` means the check could not run: not a git repository, or a staged policy that is unreadable or invalid. If no install applies, or two installs of different versions do (say, one for all projects and an older one for this project), the lookup names them and stops with `exit 2` without running anything. From a clone of this repository, `<clone>/solution/bin/norma check --staged` works too.
 
 4. **Then, if you like, run it on every commit.** This makes it the pre-commit hook; a hook you already have is kept as `pre-commit.before-norma` and still runs first. The hook looks Norma up at each commit, so it follows plugin updates:
 
@@ -62,10 +68,17 @@ if [ ! -e "$HOOK" ]; then
 # Norma's staged check (README: "Check a commit outside Claude"). A hook that was here before runs first.
 if [ -x "$0.before-norma" ]; then "$0.before-norma" "$@" || exit $?; fi
 cd "$(git rev-parse --show-toplevel)" || exit 2
-NORMA="$(claude plugin list --json 2>/dev/null | python3 -c 'import json, sys
-p = [p for p in json.load(sys.stdin) if p.get("id", "").split("@")[0] == "norma" and p.get("enabled")]
-print((p[0].get("readFromFolder") or p[0]["installPath"]) + "/bin/norma" if p else "")')"
-if [ ! -x "$NORMA" ]; then echo "norma: no Norma plugin is enabled for this project; commit not checked (git commit --no-verify skips it)" >&2; exit 2; fi
+NORMA="$(claude plugin list --json 2>/dev/null | python3 -c 'import json, os, sys
+here = os.path.realpath(".")  # norma@norma installs for all your projects (no projectPath) or for this one
+found = {p.get("readFromFolder") or p.get("installPath") for p in json.load(sys.stdin)
+         if p.get("id") == "norma@norma" and p.get("enabled")
+         and os.path.realpath(p.get("projectPath") or here) == here}
+if len(found) != 1 or None in found:
+    sys.exit(print("norma: " + ("more than one norma@norma install applies to " + here + ": " + ", ".join(map(str, found))
+                                if found else "no enabled norma@norma install applies to " + here)
+                   + " (see claude plugin list)", file=sys.stderr) or 2)
+print(found.pop() + "/bin/norma")')"
+[ -n "$NORMA" ] || { echo "norma: commit not checked (git commit --no-verify skips this check)" >&2; exit 2; }
 exec "$NORMA" check --staged
 HOOK_EOF
   chmod +x "$HOOK"
