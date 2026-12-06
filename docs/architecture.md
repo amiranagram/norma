@@ -179,6 +179,13 @@ As built in M3 (`solution/precedent/lifecycle.py`):
   - an action that is already blocked never counts again.
 - **Escalation is a Revision on the item** (committed: `enforcement: block`, with provenance "escalated after 2 attempts"). The raw counters stay local. Explicit user requests escalate at once (`precedent enforce`).
 - **Block message:** the rule, the rationale, who and when, the alternative, and how to lift it (`precedent forget|end`).
+- **As built (M5):**
+  - `enforce.py` normalises an Action: `sh script`, `./script`, absolute paths and `cd` prefixes become the project-relative script; `bash -c '…'` is unwrapped; writes come from edit tools, redirections, `tee`, `cp`/`mv`/`rm`/`touch`, `sed -i`, `dd of=` and `git checkout|restore --`. Command delivery uses the same normalisation.
+  - Enforceable = active + guard + (speaker is not `observed`, or the user confirmed it with `precedent confirm`/`enforce`). `guard.block` is refused for observed lessons.
+  - `.precedent/local/attempts.json` keeps, per item, a count, hashed attempt keys (item, normalised action, prompt id) and hashed `tool_use_id`s with the decision given, so a duplicate hook event gets the same answer without counting. Read-only prompts (see Hold) enforce without counting.
+  - Order in `PreToolUse`: Precedent's own CLI → first-write gate (context, not counted) → guards → command delivery. A reminder is `additionalContext` on an allowed call (it reaches Claude with the result); a block is `permissionDecision: deny`. An exception that permits the command is delivered as context, never held.
+  - An unscoped rule whose guard protects paths is projected into a rule file for those paths, not `global.md`.
+- **Hold:** a prompt that says not to remember something, or asks for no file writes, makes every hook for that prompt read-only. Later hooks find the prompt by `prompt_id` in the transcript, waiting briefly when the transcript lags. Nothing is written: no cue, failure journal, lock, ledger or attempt, and `precedent record` is denied. A request to leave code untouched is not a hold.
 
 ## 10. Secret protection (ADR-0004)
 
