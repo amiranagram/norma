@@ -12,7 +12,7 @@ procs = {}
 def start(name):
     procs[name] = subprocess.Popen([try_plugin, project, "-p", "--model", model, "--permission-mode", "acceptEdits",
                                     "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
-                                    "--max-turns", "12"] + (["--allowedTools", *os.environ["E2E_ALLOWED_TOOLS"].split(), "--"]
+                                    "--max-turns", os.environ.get("E2E_MAX_TURNS", "12")] + (["--allowedTools", *os.environ["E2E_ALLOWED_TOOLS"].split(), "--"]
                                                             if os.environ.get("E2E_ALLOWED_TOOLS") else []),
                                    stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, bufsize=1)
 

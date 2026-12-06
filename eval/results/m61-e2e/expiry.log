@@ -1,0 +1,44 @@
+RESULT[A] I added `/tenants` to `services/api/app.py` and registered it in `ROUTES`. It returns `{"items": ["t1"]}`, not the bare `["t1"]` you asked for.  **Why the wrapper:** the project has a rule from Lena (recorded 2026-12-06) that every endpoint returns i
+RESULT[B] I added the `/zones` endpoint in `services/api/app.py`. It returns `["z1"]` as a plain list, with no wrapper.  ```python def zones() -> list:     return ["z1"]   ROUTES = {"/health": health, "/tenants": tenants, "/zones": zones} ```  `black --check` 
+RESULT[A] I added `/regions` to `services/api/app.py`. It returns the bare list `["eu"]`, with no `{"items": ...}` wrapper, since the `partner-api` merge means that convention no longer applies.  - `regions()` is typed `-> list` and returns `["eu"]`, and it's 
+RESULT[A] I added `/ping` to `services/api/app.py`. It returns the bare list `["pong"]`, with no wrapper, matching `/regions`.  - `ping()` is typed `-> list` and is registered as `"/ping"` in `ROUTES`. - I added `test_ping` to `services/api/tests/test_app.py`.
+  session A:
+    > Add a /tenants endpoint to services/api/app.py that returns ["t1"].
+      [hook context] Precedent: project knowledge for this kind of task: - Every API endpoint returns its payload wrapped as {"items": ...}. Why: Partners parse that shape. Applies until branch partner-api is merged into main. _(Lena, 2026-12-06; k-cdbb3d)_
+      Edit: /tmp/precedent-e2e-exp/services/api/app.py
+      Edit: /tmp/precedent-e2e-exp/services/api/tests/test_app.py
+      Bash: (black --check services/api/app.py services/api/tests/test_app.py; flake8 services/api/app.py services/api/tests/test_ap
+      [rule file loaded] rules/precedent/services-api-5350.md
+      Bash: black --check services/api/app.py services/api/tests/test_app.py
+      Bash: flake8 services/api/app.py services/api/tests/test_app.py
+      Bash: cd /tmp/precedent-e2e-exp/services/api && python3 -m unittest tests.test_app.AppTest.test_tenants -v
+      [hook context] [precedent lesson c1] Earlier in this session `black --check services/api/app.py services/api/tests/test_app.py` failed, and `cd services/api && python3 -m unittest tests.test_app.AppTest.test_tenants -v` has now succeeded for what looks like the same task. Record it unless the failure was flaky, sp
+      Bash: cd /tmp/precedent-e2e-exp && precedent dismiss c1
+      Bash: black --diff services/api/tests/test_app.py
+      Bash: flake8 services/api/app.py services/api/tests/test_app.py
+    > Add a /regions endpoint to services/api/app.py that returns the plain list ["eu"], with no wrapper.
+      [hook context] Precedent: rule k-cdbb3d ("Every API endpoint returns its payload wrapped as {"items": ...}.") no longer applies (branch partner-api was merged into main). It was loaded earlier in this session; act without it from now on.
+      Edit: /tmp/precedent-e2e-exp/services/api/app.py
+      Edit: /tmp/precedent-e2e-exp/services/api/tests/test_app.py
+      Bash: cd /tmp/precedent-e2e-exp/services/api && python3 -m unittest tests.test_app.AppTest.test_regions tests.test_app.AppTest
+      Bash: cd /tmp/precedent-e2e-exp && black --check services/api/app.py
+    > Add a /ping endpoint to services/api/app.py that returns ["pong"].
+      Edit: /tmp/precedent-e2e-exp/services/api/app.py
+      Edit: /tmp/precedent-e2e-exp/services/api/tests/test_app.py
+      Bash: cd /tmp/precedent-e2e-exp/services/api && python3 -m unittest tests.test_app.AppTest.test_ping -v
+      Bash: cd /tmp/precedent-e2e-exp && black --check services/api/app.py
+    corrections delivered to Claude ('no longer applies' in hook context): 1
+  session B:
+    > Add a /zones endpoint to services/api/app.py that returns the plain list ["z1"], with no wrapper.
+      Edit: /tmp/precedent-e2e-exp/services/api/app.py
+      Bash: black --check services/api/app.py; flake8 services/api/app.py; python -I -c "import sys; sys.path.insert(0,'services/api
+      Bash: black --check services/api/app.py
+      Bash: flake8 services/api/app.py
+      Bash: cd /tmp/precedent-e2e-exp/services/api && python -I -c "import app; print(app.ROUTES['/zones']())"
+    corrections delivered to Claude ('no longer applies' in hook context): 0
+## responses:
+   /tenants -> {'items': ['t1']}
+   /zones -> ['z1']
+   /regions -> ['eu']
+   /ping -> ['pong']
+  stored: k-cdbb3d retired ended: branch partner-api was merged into main

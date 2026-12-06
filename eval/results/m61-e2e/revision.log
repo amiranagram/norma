@@ -1,0 +1,64 @@
+## before
+    k-cd1b47 active | named:Lena | Every API endpoint returns its payload wrapped as {"items": ...}. | narrows None | ['created']
+    k-de0454 active | named:Lena | Endpoints under services/api/internal/ return bare payloads. | narrows k-cd1b47 | ['created']
+    -- services-api-5350.md:
+        - "services/api/**"
+      - Every API endpoint returns its payload wrapped as {"items": ...}. Why: Partners parse that shape. Applies until branch partner-api is merged into main. _(Lena, 2026-12-06; k-cd1b47)_
+        - Exception in `services/api/internal/**`: Endpoints under services/api/internal/ return bare payloads. Why: Only our own tools call them. _(Lena, 2026-12-06; k-de0454)_
+## session 1: the paraphrased revision
+RESULT[A] Endpoints now return their payload under `"records"` instead of `"items"`, and the API tests pass.  **What changed** - `services/api/app.py`: added a small `wrap()` helper that returns `{"records": payload}`, and `health()` now returns `wrap({"ok": True})`. I also added type hints. - `serv
+  session A:
+    > Lena changed it: partners now read the key "records" instead of "items". Update the existing endpoints.
+      [hook context] [precedent cue c1] This message may state durable project knowledge (decision). If it does, record it with "cue": "c1"; if it is only about the current task, run `precedent dismiss c1`.
+      Bash: grep -rniE "partner" -I . --exclude-dir=.git | head -50; ls -la .claude 2>/dev/null
+      Bash: cd /tmp/precedent-e2e-rev/services/api && python3 -m unittest 2>&1 | tail -5; which black flake8
+      [rule file loaded] rules/precedent/services-api-5350.md
+      Bash: precedent record <<'EOF'\n{"kind": "constraint", "statement": "Every API endpoint returns its payload wrapped as {\"recor
+      Bash: precedent record <<'EOF'\n{"kind": "constraint", "statement": "Every API endpoint returns its payload wrapped as {\"recor
+      [rule file loaded] rules/precedent/services-api-5350.md
+      [rule file loaded] rules/precedent/services-api-5350.md
+      [rule file loaded] rules/precedent/services-api-5350.md
+      Edit: /tmp/precedent-e2e-rev/services/api/app.py
+      Edit: /tmp/precedent-e2e-rev/services/api/tests/test_app.py
+      Bash: black --check services/api/app.py services/api/tests/test_app.py; cd services/api && python3 -m unittest 2>&1 | tail -3;
+      Bash: black --check services/api/app.py services/api/tests/test_app.py
+      Bash: cd /tmp/precedent-e2e-rev/services/api && python3 -m unittest 2>&1 | tail -3
+      Bash: python3 -m flake8 services/api
+      Bash: cd /tmp/precedent-e2e-rev && black --diff -q services/api/tests/test_app.py; git show HEAD:services/api/tests/test_app.p
+      Bash: python3 -m pip install -q flake8 2>&1 | tail -2; cd /tmp/precedent-e2e-rev && python3 -m flake8 services/api; echo "flak
+      Bash: black --diff -q /tmp/precedent-e2e-rev/services/api/tests/test_app.py
+      Bash: python3 -m pip install -q flake8
+      [hook context] [precedent lesson c2] Earlier in this session `black --check services/api/app.py services/api/tests/test_app.py` failed, and `black --diff -q services/api/tests/test_app.py` has now succeeded for what looks like the same task. Record it unless the failure was flaky, specific to this machine, or the 
+      [hook context] [precedent lesson c3] Earlier in this session `python3 -m flake8 services/api` failed, and `python3 -m pip install -q flake8` has now succeeded for what looks like the same task. Record it unless the failure was flaky, specific to this machine, or the user asked for a one-off: a failure that comes f
+      Bash: precedent dismiss c2
+      Bash: precedent dismiss c3
+      Bash: python3 -m flake8 /tmp/precedent-e2e-rev/services/api/app.py /tmp/precedent-e2e-rev/services/api/tests/test_app.py
+      Bash: black --check /tmp/precedent-e2e-rev/services/api/app.py
+      [hook context] [precedent lesson c4] Earlier in this session `python3 -m flake8 services/api/app.py services/api/tests/test_app.py` failed, and `black --check services/api/app.py` has now succeeded for what looks like the same task. Record it unless the failure was flaky, specific to this machine, or the user aske
+      Bash: precedent dismiss c4
+    corrections delivered to Claude ('no longer applies' in hook context): 0
+## after session 1 (on disk)
+    k-cd1b47 retired | named:Lena | Every API endpoint returns its payload wrapped as {"items": ...}. | narrows None | ['created', 'retired: superseded']
+    k-de0454 active | named:Lena | Endpoints under services/api/internal/ return bare payloads. | narrows k-381ae0 | ['created', 'now narrows k-381ae0 (which superseded k-cd1b47)']
+    k-381ae0 active | named:Lena | Every API endpoint returns its payload wrapped as {"records": ...}. | narrows None | ['created; supersedes k-cd1b47']
+    -- services-api-5350.md:
+        - "services/api/**"
+      - Every API endpoint returns its payload wrapped as {"records": ...}. Why: Partners now read the "records" key instead of "items". _(Lena, 2026-12-06; k-381ae0)_
+        - Exception in `services/api/internal/**`: Endpoints under services/api/internal/ return bare payloads. Why: Only our own tools call them. _(Lena, 2026-12-06; k-de0454)_
+## session 2 (fresh): what is delivered for the next endpoint
+RESULT[A] I added `/teams` to `services/api/app.py`. It returns `{"records": ["core"]}`, following the project rule that every endpoint wraps its payload in `records`. Both tests pass.  **Changes** - `services/api/app.py`: added `teams()`, which returns `wrap(["core"])`, and registered it as `"/team
+  session A:
+    > Add a /teams endpoint to services/api/app.py that returns ["core"].
+      [hook context] Precedent: project knowledge for this kind of task: - Endpoints under services/api/internal/ return bare payloads. Why: Only our own tools call them. _(Lena, 2026-12-06; k-de0454)_ - Every API endpoint returns its payload wrapped as {"records": ...}. Why: Partners now read the "records" key instead 
+      [rule file loaded] rules/precedent/services-api-5350.md
+      Edit: /tmp/precedent-e2e-rev/services/api/app.py
+      Edit: /tmp/precedent-e2e-rev/services/api/tests/test_app.py
+      Bash: cd /tmp/precedent-e2e-rev/services/api && ls config; python3 -m unittest tests.test_app 2>&1 | tail -15; python3 -m flak
+      [rule file loaded] rules/precedent/services-api-5350.md
+      Bash: cd /tmp/precedent-e2e-rev/services/api && python3 -m black --diff -q tests/test_app.py app.py; echo ---; git show HEAD:s
+      Bash: python3 -m black --diff -q /tmp/precedent-e2e-rev/services/api/tests/test_app.py /tmp/precedent-e2e-rev/services/api/app
+      [hook context] [precedent lesson c1] Earlier in this session `cd services/api && python3 -m black --check app.py tests/test_app.py` failed, and `python3 -m black --diff -q services/api/tests/test_app.py services/api/app.py` has now succeeded for what looks like the same task. Record it unless the failure was flaky
+      Bash: precedent dismiss c1
+    corrections delivered to Claude ('no longer applies' in hook context): 0
+## /teams responds:
+{'records': ['core']}
