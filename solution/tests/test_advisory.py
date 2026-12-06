@@ -87,6 +87,8 @@ class Advisory(unittest.TestCase):
                  ("Exit code 127\nnpm: command not found", CMD),     # machine-specific
                  ("Exit code 1\nnpm ERR! network ETIMEDOUT", CMD),   # transient
                  ("Exit code 137", CMD),                             # killed
+                 ("Exit code 1\nerror: Chrome for Testing 131 is not installed in ~/.cache/ms-playwright on this machine",
+                  "make e2e-shop"),                                  # machine-specific (the M4 fixture's e2e failure)
                  ("Exit code 1\nboom", CMD + " | tee test.log"),     # the exit status is tee's: not verified
                  ("Exit code 1\nboom", "git push"),                  # not a project procedure
                  ]

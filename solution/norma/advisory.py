@@ -31,7 +31,8 @@ TRANSIENT = re.compile(
     r"No space left on device|Resource temporarily unavailable|Text file busy|database is locked|\.lock\b|"
     r"another (?:process|instance)|SSL|certificate", re.I)
 MACHINE = re.compile(r"command not found|: not found\b|Permission denied|Operation not permitted|EACCES|cannot execute|"
-                     r"Killed\b|Segmentation fault|out of memory|MemoryError", re.I)
+                     r"Killed\b|Segmentation fault|out of memory|MemoryError|on this machine|is not installed in |Executable doesn't exist|"
+                     r"browserType\.launch", re.I)
 # A cause label from a fixed list (never the text itself), and the next step it suggests.
 CAUSES = [
     ("import-unresolved", re.compile(r"ModuleNotFoundError|No module named|ImportError|Cannot find module|"
