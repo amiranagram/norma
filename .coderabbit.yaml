@@ -1,0 +1,86 @@
+tone_instructions: 'Be casual, friendly, and direct. Provide code examples. Distinguish "must fix" (blocking) from "consider" (suggestion). Keep feedback concise and conversational.'
+reviews:
+  auto_review:
+    enabled: true
+  request_changes_workflow: true
+  path_filters:
+    - '!.worklog/**'
+  path_instructions:
+    - path: '**/*'
+      instructions: |
+        ## ADR Compliance
+
+        Use @adrs/rules.yml to identify ADRs relevant to the changed files and behavior.
+        Load progressively: read @adrs/README.md, then one relevant category index,
+        then only matching ADRs.
+
+        MUST REQUEST CHANGES when a change clearly contradicts an Accepted ADR.
+        Quote the ADR ID and the conflicting decision. Treat code, tests, README.md
+        and plugin.json as the source of truth for current behavior; ask for an ADR
+        only when a change alters a recorded decision.
+
+    - path: 'plugins/norma/**'
+      instructions: |
+        ## Shipped Plugin
+
+        Everything here is installed on every user's machine.
+
+        MUST REQUEST CHANGES when a change:
+        - Imports a third-party package or uses syntax newer than Python 3.9 (TECH-001).
+        - Makes a network request or calls a model (TECH-001, TECH-002).
+        - Writes file content outside `store.persist` (TECH-004).
+        - Stores prompt text, tool output, error text or a secret value (TECH-004, TECH-006).
+        - Lets a hook raise, print on failure, or exit non-zero (TECH-004).
+        - Adds file, git or process access to `items`, `scope`, `cues` or `intent`.
+        - Runs a git command that writes, or passes a store value to git unvalidated (TECH-008).
+        - Lets an observed lesson or an unconfirmed item block an action (TECH-005).
+        - Changes shipped behavior without bumping `version` in `.claude-plugin/plugin.json` (PROCESS-002).
+        - Adds tests, docs or tooling under `plugins/norma/` (PROCESS-002).
+
+    - path: 'tests/**'
+      instructions: |
+        ## Tests
+
+        Use stdlib `unittest` with temporary directories; no network and no real
+        user configuration. Cover success, failure and edge paths of the behavior
+        changed. Consider asking for a test when a shipped change has none.
+
+    - path: 'adrs/**/*.md'
+      instructions: |
+        ## ADR Lifecycle and Structure
+
+        Follow @adrs/process/PROCESS-001-decision-records.md and @adrs/TEMPLATE.md.
+
+        MUST REQUEST CHANGES when:
+        - An Accepted ADR's decision is rewritten instead of being superseded.
+        - A new ADR lacks Date, Status, Context, Decision, Consequences, or Enforcement.
+        - Current behavior, commands, or inventories are copied into an ADR instead
+          of linking to their authoritative source.
+        - Adding, moving, or superseding an ADR leaves its category index,
+          @adrs/rules.yml, or @adrs/ENFORCEMENT.md inconsistent.
+
+    - path: 'adrs/rules.yml'
+      instructions: |
+        Verify every current ADR is represented exactly once and that its ID, status,
+        path, scope, triggers, and enforcement mode agree with the ADR, its category
+        index, and @adrs/ENFORCEMENT.md. MUST REQUEST CHANGES for missing, stale,
+        duplicate, or contradictory entries.
+
+    - path: 'adrs/ENFORCEMENT.md'
+      instructions: |
+        Verify every referenced authority exists and materially enforces the linked
+        ADR, and that Review, Tested, and Automated classifications agree with
+        @adrs/rules.yml. MUST REQUEST CHANGES if an enforcement boundary is removed,
+        weakened, stale, or misclassified without a superseding decision.
+
+chat:
+  auto_reply: true
+
+knowledge_base:
+  opt_out: false
+  learnings:
+    scope: auto
+  issues:
+    scope: auto
+  pull_requests:
+    scope: auto

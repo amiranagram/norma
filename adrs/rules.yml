@@ -1,0 +1,141 @@
+rules:
+  - id: TECH-001
+    title: Python Standard Library Runtime
+    status: Accepted
+    path: adrs/architecture/TECH-001-python-standard-library-runtime.md
+    scope: runtime, dependencies, python version, network
+    triggers:
+      - dependency
+      - import
+      - python version
+      - network
+      - install
+    enforcement: review
+
+  - id: TECH-002
+    title: Working Session Is the Extractor
+    status: Accepted
+    path: adrs/architecture/TECH-002-working-session-is-the-extractor.md
+    scope: record protocol, cues, norma record, model calls
+    triggers:
+      - protocol
+      - cue
+      - norma record
+      - extraction
+      - model call
+    enforcement: tested
+
+  - id: TECH-003
+    title: Canonical Store and Generated Projections
+    status: Accepted
+    path: adrs/architecture/TECH-003-canonical-store-and-generated-projections.md
+    scope: knowledge store, rule files, CLAUDE.md edits, injection, local state
+    triggers:
+      - knowledge.json
+      - projection
+      - rule file
+      - CLAUDE.md
+      - reconcile
+      - injection
+    enforcement: tested
+
+  - id: TECH-004
+    title: Secret-Checked Write Path and Fail-Open Hooks
+    status: Accepted
+    path: adrs/architecture/TECH-004-secret-checked-write-path-and-fail-open-hooks.md
+    scope: file writes, secret detection, locking, hook error handling
+    triggers:
+      - write
+      - persist
+      - secret
+      - lock
+      - hook error
+    enforcement: tested
+
+  - id: TECH-005
+    title: Progressive Deterministic Enforcement
+    status: Accepted
+    path: adrs/architecture/TECH-005-progressive-deterministic-enforcement.md
+    scope: guards, actions, violations, escalation, blocking
+    triggers:
+      - guard
+      - enforce
+      - block
+      - violation
+      - PreToolUse
+    enforcement: tested
+
+  - id: TECH-006
+    title: Lessons From Verified Recoveries
+    status: Accepted
+    path: adrs/architecture/TECH-006-lessons-from-verified-recoveries.md
+    scope: failure journal, recoveries, lessons, advisories
+    triggers:
+      - failure
+      - recovery
+      - lesson
+      - advisory
+      - exit code
+    enforcement: tested
+
+  - id: TECH-007
+    title: Exceptions Need the User's Words
+    status: Accepted
+    path: adrs/architecture/TECH-007-exceptions-need-the-users-words.md
+    scope: exceptions, narrows, supersession, transcript evidence
+    triggers:
+      - exception
+      - narrows
+      - supersede
+      - transcript
+    enforcement: tested
+
+  - id: TECH-008
+    title: Observable End Conditions and Watched Targets
+    status: Accepted
+    path: adrs/architecture/TECH-008-observable-end-conditions-and-watched-targets.md
+    scope: conditions, expiry, watched targets, renames, needs-review, git
+    triggers:
+      - condition
+      - expiry
+      - branch merged
+      - rename
+      - needs-review
+      - git
+    enforcement: tested
+
+  - id: TECH-009
+    title: Read-Only Staged Commit Check
+    status: Accepted
+    path: adrs/architecture/TECH-009-read-only-staged-commit-check.md
+    scope: norma check --staged, enable-check, pre-commit
+    triggers:
+      - staged check
+      - pre-commit
+      - enable-check
+      - commit
+    enforcement: tested
+
+  - id: PROCESS-001
+    title: Decision Records
+    status: Accepted
+    path: adrs/process/PROCESS-001-decision-records.md
+    scope: ADR workflow, documentation sources of truth
+    triggers:
+      - adr
+      - documentation
+      - decision
+    enforcement: review
+
+  - id: PROCESS-002
+    title: Tests and Release
+    status: Accepted
+    path: adrs/process/PROCESS-002-tests-and-release.md
+    scope: tests, plugin validation, versioning, what ships
+    triggers:
+      - test
+      - release
+      - version
+      - plugin.json
+      - validate
+    enforcement: review

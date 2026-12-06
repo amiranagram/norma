@@ -114,7 +114,7 @@ None. Norma makes no network requests and no model calls of its own: the Claude 
 
 ## How it works
 
-Hooks (`SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `PostToolUseFailure`, `InstructionsLoaded` and `Stop`) call the `norma` command in `plugins/norma/bin`. Every hook fails open, so Norma can never block your work by crashing. Design notes are in `docs/architecture.md` and decisions in `docs/adr/`.
+Hooks (`SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `PostToolUseFailure`, `InstructionsLoaded` and `Stop`) call the `norma` command in `plugins/norma/bin`. Every hook fails open, so Norma can never block your work by crashing. Design decisions are recorded in [`adrs/`](adrs/README.md).
 
 ## Development
 
