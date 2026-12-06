@@ -10,7 +10,7 @@ Norma was called Precedent during development. The git history and the work log 
 /plugin install norma --marketplace amiranagram/norma
 ```
 
-With an older Claude Code, use `/plugin marketplace add amiranagram/norma`, then `/plugin install norma@norma`. To try it from a clone: `claude --plugin-dir ./solution`.
+With an older Claude Code, use `/plugin marketplace add amiranagram/norma`, then `/plugin install norma@norma`. To try it from a clone: `claude --plugin-dir ./plugins/norma`.
 
 To update: `claude plugin marketplace update norma`, then `claude plugin update norma@norma`, and start a new Claude session. Claude Code installs a new version only when the plugin's version number changes.
 
@@ -60,7 +60,7 @@ if len(found) != 1 or None in found:
 print(found.pop() + "/bin/norma")')" && "$NORMA" check --staged; echo "exit $?"
 ```
 
-It should print a `norma:` line and `exit 0` (nothing breaks an enabled rule; also when no policy is staged or no rule is enabled, which it says) or `exit 1` (a violation, explained with the staged path, the rule, its reason and its end condition). `exit 2` means the check could not run: not a git repository, or a staged policy that is unreadable or invalid. If no install applies, or two installs of different versions do (say, one for all projects and an older one for this project), the lookup names them and stops with `exit 2` without running anything. From a clone of this repository, `<clone>/solution/bin/norma check --staged` works too.
+It should print a `norma:` line and `exit 0` (nothing breaks an enabled rule; also when no policy is staged or no rule is enabled, which it says) or `exit 1` (a violation, explained with the staged path, the rule, its reason and its end condition). `exit 2` means the check could not run: not a git repository, or a staged policy that is unreadable or invalid. If no install applies, or two installs of different versions do (say, one for all projects and an older one for this project), the lookup names them and stops with `exit 2` without running anything. From a clone of this repository, `<clone>/plugins/norma/bin/norma check --staged` works too.
 
 4. **Then, if you like, run it on every commit.** This makes it the pre-commit hook; a hook you already have is kept as `pre-commit.before-norma` and still runs first. The hook looks Norma up at each commit, so it follows plugin updates:
 
@@ -114,12 +114,12 @@ None. Norma makes no network requests and no model calls of its own: the Claude 
 
 ## How it works
 
-Hooks (`SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `PostToolUseFailure`, `InstructionsLoaded` and `Stop`) call the `norma` command in `solution/bin`. Every hook fails open, so Norma can never block your work by crashing. Design notes are in `docs/architecture.md` and decisions in `docs/adr/`.
+Hooks (`SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `PostToolUseFailure`, `InstructionsLoaded` and `Stop`) call the `norma` command in `plugins/norma/bin`. Every hook fails open, so Norma can never block your work by crashing. Design notes are in `docs/architecture.md` and decisions in `docs/adr/`.
 
 ## Development
 
 ```
-cd solution && python3 -m unittest discover -s tests
+PYTHONPATH=plugins/norma python3 -m unittest discover -s tests
 ```
 
 ## License

@@ -1,12 +1,13 @@
 {
   "name": "norma",
+  "description": "Norma, a Claude Code plugin that gives Claude a project memory it can trust.",
   "owner": {
     "name": "Amir Rami"
   },
   "plugins": [
     {
       "name": "norma",
-      "source": "./solution",
+      "source": "./plugins/norma",
       "description": "Norma: learns project decisions and conventions while you work, brings each back only where it applies, keeps CLAUDE.md clean and retires rules that stop being true."
     }
   ]

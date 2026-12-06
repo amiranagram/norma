@@ -10,7 +10,7 @@ from norma import cues, hooks
 from norma.secrets import SecretGuard
 from norma.service import Norma
 
-BIN = str(Path(__file__).resolve().parent.parent / "bin" / "norma")
+BIN = str(Path(__file__).resolve().parents[1] / "plugins" / "norma" / "bin" / "norma")
 REC = {"kind": "decision", "statement": "Use pnpm for package scripts, never npm", "rationale": "CI only has pnpm"}
 
 

@@ -16,7 +16,7 @@ from norma.service import Norma
 
 from test_lifecycle import DAY, Clock
 
-BIN = str(Path(__file__).resolve().parent.parent / "bin" / "norma")
+BIN = str(Path(__file__).resolve().parents[1] / "plugins" / "norma" / "bin" / "norma")
 TODAY = DAY.date().isoformat()
 
 

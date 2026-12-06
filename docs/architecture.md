@@ -28,7 +28,7 @@ Status: **approved** (2026-12-05), with amendments B1–B5 (§0). Vocabulary: [g
  Claude Code session
  ├─ native loading ── .claude/rules/norma/*.md   (Projections: global + path-scoped)
  │                    CLAUDE.md lines (surgical supersession only)
- ├─ hooks ──────────► python3 solution/bin/norma hook <event>   (one dispatcher)
+ ├─ hooks ──────────► python3 plugins/norma/bin/norma hook <event>   (one dispatcher)
  │                      SessionStart · UserPromptSubmit · PreToolUse · PostToolUse
  │                      PostToolUseFailure · InstructionsLoaded · Stop
  └─ the working agent ► norma record|end|enforce|forget|undo|status   (the same CLI, on PATH via bin/)
@@ -63,25 +63,30 @@ The MVP makes no extra model calls (ADR-0002).
 ## 3. Plugin layout
 
 ```
-solution/
-  .claude-plugin/plugin.json      name "norma"
-  hooks/hooks.json                exec-form: python3 ${CLAUDE_PLUGIN_ROOT}/bin/norma hook <event>
-  bin/norma                   CLI + hook dispatcher (python3 shebang; on Claude's Bash PATH)
-  norma/                      package
-    domain/      items.py scope.py lifecycle.py merge.py guard.py delivery.py learning.py   (pure)
-    secrets.py   SecretGuard (deep module: check(text, context) -> Verdict)
-    store.py     load / transaction / persist; the ONLY writer; every byte passes SecretGuard
-    project.py   ProjectInspector: paths, globs, git (merged branches, renames), package scripts
-    projector.py renders Projections; reconciles rule files; surgical CLAUDE.md edits with undo
-    hooks.py     Claude Code adapter: event JSON in → decision/additionalContext out
-    cli.py       record / end / enforce / forget / undo / status / why
-  commands/      /norma:status, /norma:why, /norma:forget  (thin: they run the CLI)
-  tests/
+.claude-plugin/marketplace.json   the marketplace: one plugin, source ./plugins/norma
+plugins/norma/                    the plugin (everything here ships)
+  .claude-plugin/plugin.json      name "norma", version
+  hooks/hooks.json, hooks/run.sh  every hook runs: sh run.sh <event> -> bin/norma hook <event>
+  bin/norma                       CLI + hook dispatcher (python3; on Claude's Bash PATH)
+  norma/                          package (stdlib only)
+    items.py scope.py cues.py intent.py   pure domain: validation, consolidation, matching, cues
+    lifecycle.py   conditions and watched targets (git read-only, optional)
+    enforce.py     guards: normalised actions against enforceable items
+    failures.py advisory.py   failure journal, verified recoveries, advisories
+    instructions.py   CLAUDE.md lines: candidates and surgical edits
+    projector.py   renders .claude/rules/norma/*.md and reconciles them
+    secrets.py     SecretGuard
+    store.py       the only writer; every byte passes SecretGuard
+    service.py     use cases behind the CLI and hooks
+    hooks.py       Claude Code adapter: event JSON in, decision JSON out
+    staged.py      `norma check --staged`, read-only
+    cli.py         command line
+tests/                            unittest suite (not shipped)
 ```
 
-**Seams** follow the codebase-design rule that one adapter is only a hypothetical seam. Ports are plain module interfaces, not class hierarchies. The real second adapters are the test fakes for `ProjectInspector` and `Clock`.
+**Seams** follow the codebase-design rule that one adapter is only a hypothetical seam. Ports are plain module interfaces, not class hierarchies. The real second adapters are the test fakes for `lifecycle.Repo` and the clock.
 
-**Domain independence:** `domain/` knows nothing about Claude Code. `hooks.py` is the only module that knows hook JSON shapes.
+**Domain independence:** the pure modules (`items`, `scope`, `cues`, `intent`) know nothing about Claude Code. `hooks.py` is the only module that knows hook JSON shapes.
 
 ## 4. Hook and event strategy
 
@@ -151,7 +156,7 @@ solution/
 
 ## 8. Lifecycle evaluation
 
-As built in M3 (`solution/norma/lifecycle.py`):
+Implemented in `plugins/norma/norma/lifecycle.py`:
 
 - **When:** at `SessionStart` (conditions and targets), at every `UserPromptSubmit` (conditions only, and only if an active item has any), and after Bash commands that run git or move or delete files (conditions and targets). Each event changes the store once, so it is explained to Claude once. The notice says the rule no longer applies, even if it was loaded earlier in the session.
 - **Corrections (who is told):** each session's ledger records which item revisions are in its context: rule files it loaded, `CLAUDE.md` lines, injections and first-write deliveries. Whichever session or command ends, revises or flags an item, every session that had it in context gets one correction on its next prompt (or after its next git command). A session that never saw the item is told nothing; the person sees the change as a system message where it happened. Undo refuses to restore an item whose end condition still holds.

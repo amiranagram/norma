@@ -1,0 +1,9 @@
+**Their words:** next we need to reorganize files. including renaming the plugin folder to something more appropriate, what did we agree earlier? and make sure all references are updated. remember to keep everything greenfield
+
+(Answer to my question about whether judging is over, since the challenge rules require `solution/`: "Rename to plugins/norma".)
+
+**What I did:** I reminded them that we had agreed on `plugins/norma/` for after the hand-in, and pointed out that `docs/discovery.md` lists "the plugin lives in `solution/`" as an official rule; they chose to rename now. I moved `solution/` to `plugins/norma/` and the tests out of the plugin to a top-level `tests/` with `git mv`. I fixed the test paths (two `BIN` paths; the README test's paths, plus dropping its "installed copy" skip, which is no longer possible). I updated `marketplace.json` (and added the marketplace description the validator asked for), the project line in `CLAUDE.md` (not the work-log block), `check`, `try-plugin`, both LICENSE files, the README (clone, CLI path, test command `PYTHONPATH=plugins/norma python3 -m unittest discover -s tests`) and `docs/architecture.md`. In that file I rewrote §3's layout, which still described a structure that was never built, to match the real modules, and fixed the stale `ProjectInspector` and "As built in M3" references. I left the three `solution/` mentions in `docs/discovery.md`, because they describe the challenge starter kit and quote its rule. Unit tests OK, plugin and marketplace validate, `./check` All good. Not committed.
+
+**Files changed:** solution/ → plugins/norma/, solution/tests/ → tests/, tests/test_hooks_and_cli.py, tests/test_staged.py, tests/test_staged_readme.py, .claude-plugin/marketplace.json, CLAUDE.md, check, try-plugin, LICENSE, plugins/norma/LICENSE, README.md, docs/architecture.md
+
+**Where it stands:** done, not committed; waiting for them to review and say whether to commit.

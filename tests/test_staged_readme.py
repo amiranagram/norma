@@ -12,14 +12,14 @@ from pathlib import Path
 
 from test_staged import git, project, write
 
-README = Path(__file__).resolve().parents[2] / "README.md"
-SOLUTION = Path(__file__).resolve().parents[1]
+README = Path(__file__).resolve().parents[1] / "README.md"
+PLUGIN = Path(__file__).resolve().parents[1] / "plugins" / "norma"
 
 FAKE_CLAUDE = r'''#!/usr/bin/env python3
 # What Claude Code 2.1.337 prints (probed in an isolated config): "enabled" is whether norma@norma is enabled by the
 # settings in force in the current directory, repeated on every entry, including other projects' installs.
 import json, os, sys
-top, mode, sol = os.environ["FAKE_TOP"], os.environ.get("FAKE_MODE", "cache"), os.environ["FAKE_SOLUTION"]
+top, mode, sol = os.environ["FAKE_TOP"], os.environ.get("FAKE_MODE", "cache"), os.environ["FAKE_PLUGIN"]
 if sys.argv[1:4] != ["plugin", "list", "--json"]:
     sys.exit(1)
 user = mode in ("user", "ambiguous")
@@ -41,8 +41,6 @@ print(json.dumps(entries))
 
 
 def blocks():
-    if not README.is_file():
-        raise unittest.SkipTest("README.md is not next to solution/ (installed copy)")
     text = README.read_text()
     section = text[text.index("## Check a commit outside Claude"):text.index("## What gets written where")]
     found = re.findall(r"```\n(.*?)```", section, re.S)
@@ -58,7 +56,7 @@ class ReadmeInstructions(unittest.TestCase):
         (self.bin / "claude").write_text(FAKE_CLAUDE)
         (self.bin / "claude").chmod(0o755)
         self.env = dict(os.environ, PATH=f"{self.bin}:{os.environ['PATH']}", FAKE_TOP=str(self.root),
-                        FAKE_SOLUTION=str(SOLUTION), GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@example.invalid",
+                        FAKE_PLUGIN=str(PLUGIN), GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@example.invalid",
                         GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@example.invalid")
         for k in ("NORMA_PROJECT_DIR", "CLAUDE_PROJECT_DIR"):
             self.env.pop(k, None)
