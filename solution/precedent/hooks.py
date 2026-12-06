@@ -247,6 +247,7 @@ def user_prompt_submit(app: Precedent, data: Dict[str, Any]) -> Optional[Dict[st
         if due:
             parts.append(_knowledge_block("Precedent: project knowledge for this kind of task:", due))
         return _ctx("UserPromptSubmit", "\n\n".join(parts))
+    app.note_turn(prompt)  # hashed evidence only: whether it limited something, and where (intent.py)
     app.check_lifecycle(targets=False)  # conditions only: cheap, and nothing to do without any
     corrected = correction_notice(app.corrections())
     if corrected:

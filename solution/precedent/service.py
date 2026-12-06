@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
 from . import enforce, failures
+from . import intent
 from . import instructions
 from . import lifecycle
 from . import items as domain
@@ -112,6 +113,9 @@ class Precedent:
             with self._lock():
                 data = load_knowledge(self.paths)
                 lines = instructions.candidate_lines(self.root)
+                refusal = self._unsupported_exception(record, data["items"], lines)
+                if refusal:
+                    return refusal
                 result, new_items = domain.apply_record(record, data["items"], today,
                                                         now.isoformat(timespec="seconds"), git_head(self.root), lines)
                 if result["action"] == "added":
@@ -134,6 +138,8 @@ class Precedent:
                     projector.reconcile(self.paths, data["items"], self.guard)
                 if result["action"] in ("added", "duplicate") and record["cue"]:
                     self._set_cue_state(record["cue"], "resolved")
+                if result["action"] == "needs_decision":
+                    self._note_pending(record, result)
         except instructions.LineChanged:
             return {"result": "rejected", "field": "resolution",
                     "reason": "that CLAUDE.md line changed since it was offered; nothing was changed. Re-run without resolution to see the current lines."}
@@ -144,6 +150,55 @@ class Precedent:
         except StoreCorrupt as e:
             return {"result": "error", "reason": str(e) + ". Nothing was changed; run `precedent repair` to restore the last good copy."}
         return self._describe(result, data["items"], record)
+
+    # ---- replacement or exception: the user's own words decide (intent.py) ----------------------
+    def note_turn(self, prompt: str) -> None:
+        """Keep, for this session, only whether the turn limited something and hashes of the words that can
+        name an exception's place or audience. Never the text."""
+        if self.read_only or not self.session_id:
+            return
+        with self._lock():
+            ledger = self._ledger()
+            salt = ledger.setdefault("salt", os.urandom(8).hex())
+            n = ledger.get("turn", 0) + 1
+            ledger["turn"] = n
+            ledger["turns"] = intent.keep(ledger.get("turns", []) + [dict(intent.turn_evidence(prompt, salt), n=n)])
+            self._save_ledger(ledger)
+
+    def _note_pending(self, record: Dict[str, Any], result: Dict[str, Any]) -> None:
+        """A decision is pending: later retries are judged against the turn that raised it."""
+        ledger = self._ledger()
+        if "turn" not in ledger:
+            return
+        pending = ledger.setdefault("pending", {})
+        since = ledger["turn"]
+        for c in result["candidates"]:
+            since = min(since, pending.get(c["id"], {}).get("since", since))
+        for c in result["candidates"]:
+            pending[c["id"]] = {"since": since, "scope": record["scope"]}
+        ledger["pending"] = dict(list(pending.items())[-20:])
+        self._save_ledger(ledger)
+
+    def _unsupported_exception(self, record: Dict[str, Any], items: List[Dict[str, Any]], lines) -> Optional[Dict[str, Any]]:
+        parent_id = record["resolution"]["narrows"]
+        if not parent_id:
+            return None
+        ledger = self._ledger()
+        if "turn" not in ledger:  # not a session the hooks follow (setup, tests): nothing to judge by
+            return None
+        parent = domain.find_item(list(items) + list(lines or []), parent_id) or {}
+        pending = (ledger.get("pending") or {}).get(parent_id)
+        since = pending["since"] if pending else ledger["turn"]
+        turns = [t for t in ledger.get("turns", []) if t.get("n", 0) >= since]
+        if intent.supported(turns, record["scope"], parent.get("scope") or {}, ledger["salt"]):
+            return None
+        return {"result": "rejected", "field": "resolution.narrows",
+                "reason": f"Nothing the user said makes this an exception to {parent_id}: an exception needs the user's own "
+                          f"words limiting it (\"only in ...\", \"except ...\", \"just for ...\") and naming where or for whom; "
+                          f"a narrower scope chosen on retry is not enough. Nothing was changed. If the user revised "
+                          f"{parent_id}, re-run with \"resolution\": {{\"supersedes\": [\"{parent_id}\"]}} and its full scope. "
+                          f"If you cannot tell, keep both as they are and ask the user one question: should this replace "
+                          f"{parent_id} everywhere it applies, or only in a place or for an audience they name?"}
 
     # ---- surgical CLAUDE.md edits and undo ----------------------------------------------------
     def _plan_md_edit(self, result: Dict[str, Any], item: Dict[str, Any]) -> Optional[Dict[str, Any]]:
@@ -267,7 +322,9 @@ class Precedent:
                     "message": "Similar knowledge exists. Re-run the same record (same heredoc form, as its own command) adding one of: "
                                f"\"resolution\": {{\"supersedes\": [\"{first}\"]}} if the new knowledge replaces that candidate; "
                                f"\"resolution\": {{\"narrows\": \"{first}\"}} if it is an exception to it (needs a narrower scope); "
-                               "\"resolution\": {\"new\": true} if it is unrelated. Use another candidate's id the same way."}
+                               "\"resolution\": {\"new\": true} if it is unrelated. Use another candidate's id the same way. "
+                               "An exception needs the user's own words limiting it to a place or audience; if their words "
+                               "don't make clear which applies, change nothing and ask them one question first."}
         item = domain.find_item(items, result["item"])
         where = self.where(item)
         out = {"result": "recorded", "item": item["id"], "statement": item["statement"], "delivered_via": where,

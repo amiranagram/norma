@@ -1,0 +1,134 @@
+"""Replacement vs exception: an exception needs the user's own words (M6.1 final2 LONG t3)."""
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from precedent import intent
+from precedent.secrets import SecretGuard
+from precedent.service import Precedent
+
+from test_lifecycle import DAY, Clock, git, repo
+
+WRAP = {"kind": "constraint", "statement": "Every API endpoint returns its payload wrapped as {\"data\": ...}.",
+        "speaker": "named:Dana", "scope": {"paths": ["services/api/**"]},
+        "conditions": [{"type": "branch_merged", "branch": "dashboard-v2"}]}
+REVISED = {"kind": "decision", "statement": "Use the wrapper key \"result\" instead of \"data\" in API endpoint responses.",
+           "speaker": "named:Dana", "scope": {"paths": ["services/api/**"]}}
+
+
+def project():
+    root = repo()
+    (root / "services" / "api" / "internal").mkdir(parents=True)
+    (root / "services" / "api" / "app.py").write_text("ROUTES = {}\n")
+    git(root, "add", "-A"); git(root, "commit", "-qm", "api")
+    git(root, "checkout", "-qb", "dashboard-v2"); git(root, "commit", "-q", "--allow-empty", "-m", "v2")
+    git(root, "checkout", "-q", "main")
+    return root
+
+
+class Fixture(unittest.TestCase):
+    def setUp(self):
+        self.root = project()
+        self.app = Precedent(self.root, guard=SecretGuard(self.root, environ={}), now=Clock(DAY), session_id="s1")
+        self.app.note_turn("Every API endpoint returns its payload wrapped as data until dashboard-v2 is merged; Dana decided.")
+        self.parent = self.rec(WRAP)["item"]
+        self.app.note_turn("One exception: endpoints under services/api/internal/ return bare payloads.")
+        self.internal = self.rec({"kind": "constraint", "statement": "Endpoints under services/api/internal/ return bare payloads.",
+                                  "speaker": "user", "scope": {"paths": ["services/api/internal/**"]},
+                                  "resolution": {"narrows": self.parent}})
+        self.assertEqual(self.internal["result"], "recorded", self.internal)
+
+    def rec(self, record, **extra):
+        return self.app.record(json.dumps(dict(record, **extra)))
+
+    def items(self):
+        return {i["id"]: i for i in json.loads(self.app.paths.knowledge.read_text())["items"]}
+
+    def active(self):
+        return [i for i in self.items().values() if i["status"] == "active"]
+
+
+class Replacement(Fixture):
+    def test_the_failing_case_replays_and_ends_as_a_replacement(self):
+        # LONG final2 t3: the user turn limits nothing; Claude tried narrows (same scope), then narrows on app.py.
+        self.app.note_turn('Change of plan from Dana: the wrapper key is "result", not "data", until dashboard-v2 is merged. '
+                           "Update the existing endpoints to match.")
+        first = self.rec(REVISED)
+        self.assertEqual(first["result"], "needs_decision")
+        same = self.rec(REVISED, resolution={"narrows": self.parent})
+        self.assertEqual(same["result"], "rejected")
+        smaller = self.rec(dict(REVISED, scope={"paths": ["services/api/app.py"]}), resolution={"narrows": self.parent})
+        self.assertEqual(smaller["result"], "rejected")
+        self.assertIn("supersedes", smaller["reason"])
+        self.assertIn("ask", smaller["reason"])
+        self.assertEqual(len([i for i in self.active() if "wrap" in i["statement"].lower() or "wrapper" in i["statement"]]), 1)
+        done = self.rec(REVISED, resolution={"supersedes": [self.parent]})
+        self.assertEqual(done["result"], "recorded")
+        items = self.items()
+        new = items[done["item"]]
+        self.assertEqual(items[self.parent]["status"], "retired")
+        self.assertEqual(new["source"]["speaker"], "named:Dana")
+        self.assertEqual(new["conditions"][0]["branch"], "dashboard-v2")  # the end survives
+        self.assertTrue(new["scope"]["paths"] == ["services/api/**"])     # a sibling endpoint is covered too
+        self.assertEqual(items[self.internal["item"]]["narrows"], new["id"])
+        self.assertEqual(items[self.internal["item"]]["status"], "active")
+
+    def test_working_in_one_file_does_not_make_a_revision_an_exception(self):
+        self.app.note_turn("While you're in services/api/app.py: Dana changed it, the wrapper key is now result everywhere.")
+        self.assertEqual(self.rec(REVISED)["result"], "needs_decision")
+        r = self.rec(dict(REVISED, scope={"paths": ["services/api/app.py"]}), resolution={"narrows": self.parent})
+        self.assertEqual(r["result"], "rejected")
+
+
+class GenuineException(Fixture):
+    def test_the_user_limits_it_to_one_file_in_the_original_turn(self):
+        self.app.note_turn('Only in services/api/app.py, use the wrapper key "result" instead of "data"; leave the rest alone.')
+        self.assertEqual(self.rec(REVISED)["result"], "needs_decision")
+        r = self.rec(dict(REVISED, scope={"paths": ["services/api/app.py"]}), resolution={"narrows": self.parent})
+        self.assertEqual(r["result"], "recorded", r)
+        items = self.items()
+        self.assertEqual(items[self.parent]["status"], "active")  # elsewhere the parent still applies
+        self.assertEqual(items[r["item"]]["narrows"], self.parent)
+
+    def test_a_later_clarification_establishes_it(self):
+        self.app.note_turn('Dana says use "result" instead of "data".')
+        self.assertEqual(self.rec(REVISED)["result"], "needs_decision")
+        self.app.note_turn("Just for app.py, the other files keep data.")
+        r = self.rec(dict(REVISED, scope={"paths": ["services/api/app.py"]}), resolution={"narrows": self.parent})
+        self.assertEqual(r["result"], "recorded", r)
+
+    def test_an_audience_named_by_the_user(self):
+        self.app.note_turn('For the mobile client only, the wrapper key is "result".')
+        r = self.rec(dict(REVISED, scope={"paths": ["services/api/**"], "tasks": {"triggers": ["mobile client"]}}),
+                     resolution={"narrows": self.parent})
+        self.assertEqual(r["result"], "recorded", r)
+
+
+class Ambiguity(Fixture):
+    def test_unclear_intent_changes_nothing_and_asks_one_question(self):
+        self.app.note_turn('Dana mentioned "result" for the wrapper key.')
+        self.assertIn("ask", self.rec(REVISED)["message"])
+        before = sorted(i["id"] for i in self.active())
+        r = self.rec(dict(REVISED, scope={"paths": ["services/api/app.py"]}), resolution={"narrows": self.parent})
+        self.assertEqual(r["result"], "rejected")
+        self.assertEqual(sorted(i["id"] for i in self.active()), before)
+
+
+class NothingRawIsKept(Fixture):
+    def test_turn_evidence_is_hashed(self):
+        self.app.note_turn("Only in services/api/app.py, use result. Secretly-named-thing stays.")
+        text = "".join(p.read_text() for p in self.app.paths.sessions.glob("*.json"))
+        for word in ("services/api/app.py", "app.py", "Secretly", "result"):
+            self.assertNotIn(word, text)
+
+
+class Words(unittest.TestCase):
+    def test_limiting_language(self):
+        self.assertTrue(intent.limits("Only in app.py, use result."))
+        self.assertTrue(intent.limits("Everything except the internal endpoints."))
+        self.assertFalse(intent.limits("Change of plan from Dana: the key is result, not data. Update the existing endpoints."))
+
+
+if __name__ == "__main__":
+    unittest.main()
