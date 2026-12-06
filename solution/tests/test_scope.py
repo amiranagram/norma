@@ -1,6 +1,6 @@
 import unittest
 
-from precedent.scope import glob_match, matches_any
+from norma.scope import glob_match, matches_any
 
 
 class Globs(unittest.TestCase):
@@ -35,7 +35,7 @@ if __name__ == "__main__":
     unittest.main()
 
 
-from precedent.scope import command_matches, task_matches
+from norma.scope import command_matches, task_matches
 
 RELEASE = {"triggers": ["release", "ship", "cut a version", "publish"], "exclude": ["release notes", "changelog", "shipping cost"]}
 
@@ -72,7 +72,7 @@ class Commands(unittest.TestCase):
         self.assertFalse(command_matches([], "npm version"))
 
 
-from precedent.scope import area_mentioned, area_words
+from norma.scope import area_mentioned, area_words
 
 
 class Areas(unittest.TestCase):
@@ -95,7 +95,7 @@ class Areas(unittest.TestCase):
         self.assertTrue(area_mentioned(["src/**"], "anything"))  # no distinctive area: no extra condition
 
 
-from precedent.scope import topic_words
+from norma.scope import topic_words
 
 
 class Topics(unittest.TestCase):

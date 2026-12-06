@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from precedent.secrets import SecretGuard
+from norma.secrets import SecretGuard
 
 
 def guard_for(env_files=None, environ=None):

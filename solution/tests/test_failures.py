@@ -3,9 +3,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from precedent import failures, hooks
-from precedent.secrets import SecretGuard
-from precedent.service import Precedent
+from norma import failures, hooks
+from norma.secrets import SecretGuard
+from norma.service import Norma
 
 SECRET = "bsk_4Rt9wXq2Lm7Z"
 
@@ -19,7 +19,7 @@ def project():
 
 
 def app(root, sid="s1"):
-    return Precedent(root, guard=SecretGuard(root, environ={}), session_id=sid)
+    return Norma(root, guard=SecretGuard(root, environ={}), session_id=sid)
 
 
 def fail(a, command, error="Exit code 1\nboom"):
@@ -35,7 +35,7 @@ def ok(a, command, stdout="fine"):
 
 def plugin_bytes(root):
     out = ""
-    for p in list((root / ".precedent").rglob("*")) + list((root / ".claude").rglob("*")):
+    for p in list((root / ".norma").rglob("*")) + list((root / ".claude").rglob("*")):
         if p.is_file():
             out += p.read_text(errors="replace")
     return out
@@ -113,7 +113,7 @@ class Steps(unittest.TestCase):
         fail(a, "cd packages/billing && npm test")
         out = hooks.post_tool_use(a, {"tool_name": "Bash", "tool_input": {"command": 'node --test packages/billing/test/*.test.js 2>&1; echo "EXIT: $?"'},
                                       "tool_response": {"stdout": "# pass 1\nEXIT: 0\n"}})
-        self.assertIn("[precedent lesson", out["hookSpecificOutput"]["additionalContext"])
+        self.assertIn("[norma lesson", out["hookSpecificOutput"]["additionalContext"])
 
     def test_a_marker_lookalike_cannot_complete_a_recovery(self):
         a = app(project())
@@ -127,7 +127,7 @@ class Steps(unittest.TestCase):
                                           "tool_response": {"stdout": stdout}})
             self.assertIsNone(out, command)
         self.assertEqual([c for c in a._ledger().get("cues", []) if c["label"] == "lesson"], [])
-        self.assertIn("[precedent lesson", ok(a, "node --test packages/billing/test/*.test.js"))
+        self.assertIn("[norma lesson", ok(a, "node --test packages/billing/test/*.test.js"))
 
 
 class Recovery(unittest.TestCase):
@@ -140,7 +140,7 @@ class Recovery(unittest.TestCase):
         self.assertEqual(ok(self.a, "make build-shop"), "")  # unrelated task
         self.assertEqual(ok(self.a, "git status"), "")
         text = ok(self.a, "make test-billing")
-        self.assertIn("[precedent lesson c1]", text)
+        self.assertIn("[norma lesson c1]", text)
         self.assertIn("cd packages/billing && npm test", text)
         self.assertIn("make test-billing", text)
         self.assertEqual(ok(self.a, "make test-billing"), "")  # only once
@@ -154,7 +154,7 @@ class Recovery(unittest.TestCase):
                                            "prompt_id": "p1"})
         self.assertIsNone(out)
         text = ok(self.a, f'cd {self.root}/packages/billing && python3 -m unittest 2>&1; echo "exit=$?"', stdout="OK\nexit=0")
-        self.assertIn("[precedent lesson c1]", text)
+        self.assertIn("[norma lesson c1]", text)
         self.assertIn("cd packages/billing && python3 -m unittest", text)
 
     def test_recorded_lesson_keeps_the_pair_as_evidence(self):
@@ -196,7 +196,7 @@ class Recovery(unittest.TestCase):
         fail(self.a, f"BILLING_SANDBOX_KEY={SECRET} npm test --prefix packages/billing")
         self.assertNotIn(SECRET, plugin_bytes(self.root))
         text = ok(self.a, "make test-billing")
-        self.assertIn("[precedent lesson", text)
+        self.assertIn("[norma lesson", text)
         self.assertNotIn(SECRET, text)
 
     def test_masked_failure_then_retry_is_transient(self):
@@ -210,10 +210,10 @@ class Recovery(unittest.TestCase):
     def test_unverifiable_success_is_not_a_recovery(self):
         fail(self.a, "cd packages/billing && npm test")
         self.assertEqual(ok(self.a, "node --test packages/billing/test/*.test.js | tail -5"), "")
-        self.assertIn("[precedent lesson", ok(self.a, "node --test packages/billing/test/*.test.js"))
+        self.assertIn("[norma lesson", ok(self.a, "node --test packages/billing/test/*.test.js"))
 
     def test_own_commands_and_interrupts_are_ignored(self):
-        fail(self.a, "precedent status")
+        fail(self.a, "norma status")
         hooks.post_tool_use_failure(self.a, {"tool_name": "Bash", "tool_input": {"command": "make test-billing"},
                                              "error": "Interrupted", "is_interrupt": True})
         self.assertEqual(self.a._ledger().get("failures", []), [])

@@ -3,10 +3,10 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from precedent import projector
-from precedent.items import apply_record, validate_record
-from precedent.secrets import SecretGuard
-from precedent.store import (Paths, SecretRejected, StoreCorrupt, load_knowledge, locked, persist, repair,
+from norma import projector
+from norma.items import apply_record, validate_record
+from norma.secrets import SecretGuard
+from norma.store import (Paths, SecretRejected, StoreCorrupt, load_knowledge, locked, persist, repair,
                              save_knowledge)
 
 TODAY, NOW = "2026-12-06", "2026-12-06T10:00:00Z"
@@ -31,11 +31,11 @@ def items_with(*records):
 class Persistence(unittest.TestCase):
     def test_rejected_content_leaves_no_trace_on_disk(self):
         root, paths, guard = project("DB_PASS=tulip-garden\n")
-        target = root / ".precedent" / "local" / "x.json"
+        target = root / ".norma" / "local" / "x.json"
         with self.assertRaises(SecretRejected) as cm:
             persist(target, "value tulip-garden", guard)
         self.assertNotIn("tulip", str(cm.exception))
-        self.assertFalse((root / ".precedent").exists())  # not even the directory was created
+        self.assertFalse((root / ".norma").exists())  # not even the directory was created
 
     def test_atomic_write_and_backup(self):
         root, paths, guard = project()

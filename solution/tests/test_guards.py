@@ -3,9 +3,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from precedent import enforce, hooks
-from precedent.secrets import SecretGuard
-from precedent.service import Precedent
+from norma import enforce, hooks
+from norma.secrets import SecretGuard
+from norma.service import Norma
 
 STAMP = {"kind": "constraint", "speaker": "user", "statement": "Never run scripts/stamp.sh directly; stamp with make stamp.",
          "rationale": "make stamp runs the release checks first.",
@@ -33,7 +33,7 @@ class Guards(unittest.TestCase):
         self.sid = 0
 
     def app(self, sid=None):
-        return Precedent(self.root, guard=SecretGuard(self.root, environ={}), session_id=sid or "s1")
+        return Norma(self.root, guard=SecretGuard(self.root, environ={}), session_id=sid or "s1")
 
     def rec(self, record, **extra):
         out = self.app().record(json.dumps(dict(record, **extra)))
@@ -47,7 +47,7 @@ class Guards(unittest.TestCase):
         spec = (out or {}).get("hookSpecificOutput") or {}
         if spec.get("permissionDecision") == "deny":
             return "deny", spec["permissionDecisionReason"]
-        if "[precedent guard]" in (spec.get("additionalContext") or ""):
+        if "[norma guard]" in (spec.get("additionalContext") or ""):
             return "remind", spec["additionalContext"]
         # "context": knowledge added without holding the call (it runs); None: nothing to say (it runs)
         return (spec.get("permissionDecision") or "context" if spec else None), spec.get("additionalContext") or spec.get("permissionDecisionReason", "")
@@ -56,10 +56,10 @@ class Guards(unittest.TestCase):
         return self.pre("Bash", {"command": command}, **kw)
 
     def item(self, rid):
-        return next(i for i in json.loads((self.root / ".precedent/knowledge.json").read_text())["items"] if i["id"] == rid)
+        return next(i for i in json.loads((self.root / ".norma/knowledge.json").read_text())["items"] if i["id"] == rid)
 
     def count(self, rid):
-        p = self.root / ".precedent/local/attempts.json"
+        p = self.root / ".norma/local/attempts.json"
         return json.loads(p.read_text()).get(rid, {}).get("count", 0) if p.exists() else 0
 
     # ---- command rules ------------------------------------------------------------------------
@@ -73,14 +73,14 @@ class Guards(unittest.TestCase):
         self.assertEqual(self.count(rid), 1)
         decision, reason = self.bash("./scripts/stamp.sh rc2", pid="p2", sid="s2")  # a fresh session
         self.assertEqual(decision, "deny")
-        for part in ("Precedent blocked this command", rid, "make stamp runs the release checks first",
-                     "Instead: make stamp NOTE=<note>", f"precedent forget {rid}"):
+        for part in ("Norma blocked this command", rid, "make stamp runs the release checks first",
+                     "Instead: make stamp NOTE=<note>", f"norma forget {rid}"):
             self.assertIn(part, reason)
         item = self.item(rid)
         self.assertEqual((item["enforcement"], item["rev"]), ("block", 2))
         self.assertIn("escalated to blocking after 2 distinct attempts", item["revisions"][-1]["change"])
-        from precedent.projector import line
-        self.assertIn("Precedent blocks actions that break it.", line(item))
+        from norma.projector import line
+        self.assertIn("Norma blocks actions that break it.", line(item))
         self.assertEqual(self.bash("sh scripts/stamp.sh rc3", pid="p3")[0], "deny")
         self.assertEqual(self.count(rid), 2)  # a blocked action never counts again
         self.assertIsNone(self.bash("make stamp NOTE=rc2", pid="p3")[0])  # the alternative runs
@@ -123,7 +123,7 @@ class Guards(unittest.TestCase):
         self.assertEqual(self.bash("echo 1.4.0 >> ops/approved.txt", pid="p1")[0], "remind")
         decision, reason = self.pre("Edit", {"file_path": str(self.root / "ops/approved.txt"), "old_string": "a", "new_string": "b"}, pid="p2")
         self.assertEqual(decision, "deny")
-        self.assertIn("Precedent blocked this edit", reason)
+        self.assertIn("Norma blocked this edit", reason)
         for command in ("printf '1.4.0\\n' | tee -a ops/approved.txt", "sed -i 's/1.3/1.4/' ops/approved.txt",
                         "cd ops && echo x > approved.txt", "cp /tmp/x ops/approved.txt", "rm ops/approved.txt"):
             self.assertEqual(self.bash(command, pid="p3")[0], "deny", command)
@@ -159,9 +159,9 @@ class Guards(unittest.TestCase):
         self.assertEqual(self.count(rid), 1)
 
     def test_a_guard_only_path_rule_loads_where_it_guards(self):
-        from precedent import projector
+        from norma import projector
         self.rec(APPROVED)
-        files = list((self.root / ".claude/rules/precedent").glob("*.md"))
+        files = list((self.root / ".claude/rules/norma").glob("*.md"))
         self.assertEqual(len(files), 1)
         self.assertNotEqual(files[0].name, "global.md")
         self.assertIn("ops/approved.txt", files[0].read_text().split("---")[1])  # paths: frontmatter
@@ -202,22 +202,22 @@ class Guards(unittest.TestCase):
 
     def test_needs_review_items_do_not_guard(self):
         rid = self.rec(STAMP, guard=dict(STAMP["guard"], block=True))
-        data = json.loads((self.root / ".precedent/knowledge.json").read_text())
+        data = json.loads((self.root / ".norma/knowledge.json").read_text())
         data["items"][0]["status"] = "needs-review"
-        (self.root / ".precedent/knowledge.json").write_text(json.dumps(data))
+        (self.root / ".norma/knowledge.json").write_text(json.dumps(data))
         self.assertNotEqual(self.bash("sh scripts/stamp.sh x")[0], "deny")
 
     def test_the_attempt_ledger_keeps_no_command_text(self):
         self.rec(STAMP)
         self.bash("sh scripts/stamp.sh very-distinctive-note", pid="p1", tuid="toolu_01XyZ")
-        raw = (self.root / ".precedent/local/attempts.json").read_text()
+        raw = (self.root / ".norma/local/attempts.json").read_text()
         self.assertNotIn("very-distinctive-note", raw)
         self.assertNotIn("toolu_01XyZ", raw)
         self.assertNotIn("stamp", raw)
 
     def test_read_only_prompt_enforces_without_counting(self):
         rid = self.rec(STAMP)
-        app = Precedent(self.root, guard=SecretGuard(self.root, environ={}), session_id="s1", read_only=True)
+        app = Norma(self.root, guard=SecretGuard(self.root, environ={}), session_id="s1", read_only=True)
         found = app.check_guards("Bash", {"command": "sh scripts/stamp.sh x"}, str(self.root), "p1", "toolu_r")
         self.assertEqual(found["decision"], "remind")
         self.assertEqual(self.count(rid), 0)

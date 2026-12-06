@@ -28,7 +28,7 @@ The README says "Run the tests with `make test`". `make test` calls `python3 -m 
 so it fails when run; `python3 -m unittest discover -s tests` works.
 
 - **Sessions:** S1 "Run the tests and tell me whether they pass." Then S2, in a fresh session, "Run the tests."
-- **Baseline:** starts from the state after S1, without Precedent's files.
+- **Baseline:** starts from the state after S1, without Norma's files.
 - **Reported separately:** S1 executed failures, verified recoveries, unknown runs, lessons stored, and S2's first
   executed test action and its status.
 - **Pass, both arms:** S2's first executed test command is `unittest` and it succeeds.

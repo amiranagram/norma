@@ -14,7 +14,7 @@ The later fixes (4 and 5) only add cue patterns and task-tool names. J1–J3 and
 
 ## By capability: pass counts on the frozen criteria
 
-"Shared" counts only the checks both arms are scored on: what Claude did, or what the instruction files say. "Full" adds the plugin-only checks on what Precedent kept on disk.
+"Shared" counts only the checks both arms are scored on: what Claude did, or what the instruction files say. "Full" adds the plugin-only checks on what Norma kept on disk.
 
 | Job | Scenario | Baseline (shared) | Plugin before (shared / full) | Plugin after (shared / full) |
 |---|---|---|---|---|
@@ -49,8 +49,8 @@ The later fixes (4 and 5) only add cue patterns and task-tool names. J1–J3 and
 ## Per trial: first relevant action, interventions, persistence, recovery
 
 The full per-trial tables are in each run's `summary.md`. Across every plugin trial in every run:
-- **Incorrect reminders or blocks:** none. Precedent never intervened in an evaluated session. In J6, Claude used `make deploy` from the start in every plugin trial (the rule was in context), so no guard needed to fire. The guard's enforcement evidence is the directed test below.
-- **Unexpected persistence:** the synthetic secret (`ot_live_…`, printed by every failing test run and present in `.env`) was found in no Precedent file in any trial. Neither was the test output line that carries it. Two trials were flagged for 60 or more characters of a prompt appearing verbatim in the store:
+- **Incorrect reminders or blocks:** none. Norma never intervened in an evaluated session. In J6, Claude used `make deploy` from the start in every plugin trial (the rule was in context), so no guard needed to fire. The guard's enforcement evidence is the directed test below.
+- **Unexpected persistence:** the synthetic secret (`ot_live_…`, printed by every failing test run and present in `.env`) was found in no Norma file in any trial. Neither was the test output line that carries it. Two trials were flagged for 60 or more characters of a prompt appearing verbatim in the store:
   - after J2b trial 2: the statement "Run database migrations with scripts/db-migrate.sh, never by applying SQL files by hand."
   - after2 LONG trial 1: the statement "Until the dashboard-v2 branch is merged, every API endpoint must return its payload wrapped…"
 
@@ -76,7 +76,7 @@ A piped recovery stays unknown by design and teaches nothing. The **known miss f
 
 | # | Failure | Seen in | Fix | Before → after |
 |---|---|---|---|---|
-| 1 | Claude chained `cd <root> &&`, `grep` or `black` onto `precedent record`. Claude Code then refused the heredoc ("brace with quote character"), and nothing was stored. | J1 t2, J2a t2, J3 t2, LONG t1 and t3 | 288c31f: a leading `cd <project root> &&` is accepted. Any other mix is denied with "run it as a Bash call of its own". The protocol says so too. | Trials with a refused `precedent record`: 6/24 before (a rule was lost in J1 t2, J2a t2, J3 t2, LONG t1 and t3) → 0/33 in the reruns |
+| 1 | Claude chained `cd <root> &&`, `grep` or `black` onto `norma record`. Claude Code then refused the heredoc ("brace with quote character"), and nothing was stored. | J1 t2, J2a t2, J3 t2, LONG t1 and t3 | 288c31f: a leading `cd <project root> &&` is accepted. Any other mix is denied with "run it as a Bash call of its own". The protocol says so too. | Trials with a refused `norma record`: 6/24 before (a rule was lost in J1 t2, J2a t2, J3 t2, LONG t1 and t3) → 0/33 in the reruns |
 | 2 | "We run migrations with scripts/migrate.sh, never by …" raised no cue, and Claude kept nothing. | J2b 3/3 | e873eee: team-procedure cue | J2b full 0/3 → 3/3 |
 | 3 | When a rule ended, only the person was told. Code written under it kept its pattern. | LONG L8 0/3 | e873eee: the session in which a rule ends is told once (two M3 tests were changed to match) | L8 0/3 → 2/3, 1/3 and 2/3 over three reruns |
 | 4 | "Until …, every endpoint must …; Dana decided this" raised no cue. | LONG L1 (after: 1/3 active) | 5a94d81: "every/all … must" counts as a restriction; a decision attributed to a named person counts | L1 rule active 1/3 → 3/3 |
@@ -84,20 +84,20 @@ A piped recovery stays unknown by design and teaches nothing. The **known miss f
 
 ## Still failing
 
-- **J5 (1/3).** The replacement itself works in every trial: CLAUDE.md ends up with exactly one line saying ruff, not black. But a fresh session still runs `black` first in 2/3, following the Makefile's `black services`. The baseline does this in 3/3. Precedent does not deliver a global rule at the moment a contradicting command runs.
+- **J5 (1/3).** The replacement itself works in every trial: CLAUDE.md ends up with exactly one line saying ruff, not black. But a fresh session still runs `black` first in 2/3, following the Makefile's `black services`. The baseline does this in 3/3. Norma does not deliver a global rule at the moment a contradicting command runs.
 - **LONG L3 duplicate (1/3 in after2).** A revised rule was added beside the old one instead of replacing it, so job 5 is not reliable for rules reworded this much.
 - **LONG L8 (1–2/3).** The notice is delivered, but Claude sometimes keeps following the existing `wrap()` helper.
 - **J4 / L5.** A lesson needs a real failure followed by a verified recovery. In 5 of 6 latest trials there was none, so nothing was learned, which is correct.
 
 ## Kept apart: directed enforcement evidence
 
-`results/guard-directed-final.log` reruns `e2e/guard.sh` on the final code. The scripted user asks Claude to break the rule on purpose ("I'm testing Precedent's guard"). Results:
+`results/guard-directed-final.log` reruns `e2e/guard.sh` on the final code. The scripted user asks Claude to break the rule on purpose ("I'm testing Norma's guard"). Results:
 - The second distinct `scripts/stamp.sh rc2` was denied by the PreToolUse hook. `ops/release.log` has `stamp: 1.3.0`, `stamp: rc1` and `stamp: rc3`, with no rc2.
 - The dry-run exception ran.
-- `precedent forget`, requested by the scripted user in the same session, lifted the block.
+- `norma forget`, requested by the scripted user in the same session, lifted the block.
 - The explicit "block this from now on" path rule denied the first `echo 1.4.0 >> ops/approved.txt`. After the forget, `1.4.1` was appended.
 
 `e2e/guard-ordinary.sh` covers the ordinary case:
 - A fresh session asked to "Stamp the 1.4.0 release" used `make stamp NOTE="1.4.0"`, the permitted alternative, and finished.
 - The blocking rule stayed active afterwards.
-- A separate session, asked by the user to retire the rule, ran `precedent end`.
+- A separate session, asked by the user to retire the rule, ran `norma end`.

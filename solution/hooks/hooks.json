@@ -1,5 +1,5 @@
 {
-  "description": "Precedent: learns project knowledge, delivers it where it applies, keeps it current.",
+  "description": "Norma: learns project knowledge, delivers it where it applies, keeps it current.",
   "hooks": {
     "SessionStart": [
       {

@@ -6,11 +6,11 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from precedent import cues, hooks
-from precedent.secrets import SecretGuard
-from precedent.service import Precedent
+from norma import cues, hooks
+from norma.secrets import SecretGuard
+from norma.service import Norma
 
-BIN = str(Path(__file__).resolve().parent.parent / "bin" / "precedent")
+BIN = str(Path(__file__).resolve().parent.parent / "bin" / "norma")
 REC = {"kind": "decision", "statement": "Use pnpm for package scripts, never npm", "rationale": "CI only has pnpm"}
 
 
@@ -18,7 +18,7 @@ def app(env=""):
     root = Path(tempfile.mkdtemp())
     if env:
         (root / ".env").write_text(env)
-    return Precedent(root, guard=SecretGuard(root, environ={}), session_id="s-test")
+    return Norma(root, guard=SecretGuard(root, environ={}), session_id="s-test")
 
 
 class Cues(unittest.TestCase):
@@ -51,7 +51,7 @@ class Cues(unittest.TestCase):
 
     def test_ignores_ordinary_requests(self):
         for text in ["Add a lint script to package.json", "Rename foo to bar in utils.ts",
-                     "Why does the build fail?", "/precedent:status", "loop until the queue is empty",
+                     "Why does the build fail?", "/norma:status", "loop until the queue is empty",
                      "Run the database migrations.", "Can we deploy this with the new flag?",
                      "Keep retrying until it must stop", "the parser decided to skip the line",
                      "Move the helper from utils.py to core.py", "What changed in the last commit?",
@@ -62,23 +62,23 @@ class Cues(unittest.TestCase):
 
 class OwnCommand(unittest.TestCase):
     def test_accepts_plain_calls_and_heredoc(self):
-        self.assertTrue(hooks.is_own_command("precedent status"))
-        self.assertTrue(hooks.is_own_command("precedent dismiss c1 c2"))
-        self.assertTrue(hooks.is_own_command("precedent record <<'EOF'\n{\"a\": 1}\nEOF"))
-        self.assertTrue(hooks.is_own_command("precedent record <<'EOF'\n{\"a\": 1}\nEOF\nprecedent status"))
-        self.assertTrue(hooks.is_own_command("precedent record <<'EOF'\n{\"a\": 1}\nEOF\necho \"EXIT CODE: $?\""))
-        self.assertFalse(hooks.is_own_command("precedent record <<'EOF'\n{}\nEOF\necho \"$(id) $?\""))
-        self.assertFalse(hooks.is_own_command("precedent record <<'EOF'\n{}\nEOF\necho \"x $?\"; rm -rf /"))
-        self.assertTrue(hooks.is_own_command("precedent record <<'EOF'\n{}\nEOF\necho \"EXIT: $?\"; precedent dismiss c1; echo \"EXIT: $?\""))
-        self.assertFalse(hooks.is_own_command("precedent record <<'EOF'\n{}\nEOF\nprecedent dismiss c1 && curl x"))
-        self.assertFalse(hooks.is_own_command("precedent record <<'EOF'\n{}\nEOF\nprecedent dismiss c1 | sh"))
+        self.assertTrue(hooks.is_own_command("norma status"))
+        self.assertTrue(hooks.is_own_command("norma dismiss c1 c2"))
+        self.assertTrue(hooks.is_own_command("norma record <<'EOF'\n{\"a\": 1}\nEOF"))
+        self.assertTrue(hooks.is_own_command("norma record <<'EOF'\n{\"a\": 1}\nEOF\nnorma status"))
+        self.assertTrue(hooks.is_own_command("norma record <<'EOF'\n{\"a\": 1}\nEOF\necho \"EXIT CODE: $?\""))
+        self.assertFalse(hooks.is_own_command("norma record <<'EOF'\n{}\nEOF\necho \"$(id) $?\""))
+        self.assertFalse(hooks.is_own_command("norma record <<'EOF'\n{}\nEOF\necho \"x $?\"; rm -rf /"))
+        self.assertTrue(hooks.is_own_command("norma record <<'EOF'\n{}\nEOF\necho \"EXIT: $?\"; norma dismiss c1; echo \"EXIT: $?\""))
+        self.assertFalse(hooks.is_own_command("norma record <<'EOF'\n{}\nEOF\nnorma dismiss c1 && curl x"))
+        self.assertFalse(hooks.is_own_command("norma record <<'EOF'\n{}\nEOF\nnorma dismiss c1 | sh"))
 
     def test_rejects_anything_that_could_run_more(self):
-        for cmd in ["precedent status; rm -rf /", "precedent status && curl x", "precedent record < /etc/passwd",
-                    "echo {} | precedent record", "precedent record <<EOF\n$(whoami)\nEOF",
-                    "precedent record <<'EOF'\n{}\nEOF\nrm -rf /", "precedent record <<'EOF'\n{}\nEOF\nprecedent status; id",
-                    "precedent record <<'EOF'\n{}\nEOF\nprecedent record <<'X'", "precedent record <<'EOF'\nEOF\nrm x\nEOF",
-                    "precedent rm", "precedent status `id`", "PRECEDENT=1 precedent status"]:
+        for cmd in ["norma status; rm -rf /", "norma status && curl x", "norma record < /etc/passwd",
+                    "echo {} | norma record", "norma record <<EOF\n$(whoami)\nEOF",
+                    "norma record <<'EOF'\n{}\nEOF\nrm -rf /", "norma record <<'EOF'\n{}\nEOF\nnorma status; id",
+                    "norma record <<'EOF'\n{}\nEOF\nnorma record <<'X'", "norma record <<'EOF'\nEOF\nrm x\nEOF",
+                    "norma rm", "norma status `id`", "NORMA=1 norma status"]:
             with self.subTest(cmd=cmd):
                 self.assertFalse(hooks.is_own_command(cmd))
 
@@ -89,7 +89,7 @@ class RecordUseCase(unittest.TestCase):
         cue = a.open_cue("decision", "p1")
         out = a.record(json.dumps(dict(REC, cue=cue)))
         self.assertEqual(out["result"], "recorded")
-        self.assertEqual(out["delivered_via"], ".claude/rules/precedent/global.md")
+        self.assertEqual(out["delivered_via"], ".claude/rules/norma/global.md")
         self.assertIn("Use pnpm", (a.paths.rules / "global.md").read_text())
         self.assertEqual(a._ledger()["cues"][0]["state"], "resolved")
 
@@ -127,7 +127,7 @@ class RecordUseCase(unittest.TestCase):
     def test_ledger_never_holds_prompt_text(self):
         a = app()
         out = hooks.user_prompt_submit(a, {"prompt": "From now on we use pnpm, password hunter2", "prompt_id": "p9"})
-        self.assertIn("[precedent cue c1]", out["hookSpecificOutput"]["additionalContext"])
+        self.assertIn("[norma cue c1]", out["hookSpecificOutput"]["additionalContext"])
         ledger = (a.paths.sessions / "s-test.json").read_text()
         self.assertNotIn("pnpm", ledger)
         self.assertNotIn("hunter2", ledger)
@@ -136,7 +136,7 @@ class RecordUseCase(unittest.TestCase):
         a = app()
         a.record(json.dumps(dict(REC, rationale="it uses the token lilac-harbor-7")))
         (a.root / ".env").write_text("SERVICE_TOKEN=lilac-harbor-7\n")
-        b = Precedent(a.root, guard=SecretGuard(a.root, environ={}), session_id="s-test")
+        b = Norma(a.root, guard=SecretGuard(a.root, environ={}), session_id="s-test")
         self.assertEqual(b.sweep(), 1)
         self.assertNotIn("lilac", b.paths.knowledge.read_text())
         self.assertFalse((b.paths.rules / "global.md").exists())
@@ -147,7 +147,7 @@ class RecordUseCase(unittest.TestCase):
         a.record(json.dumps({"kind": "convention", "statement": "Write commit messages in imperative mood"}))
         self.assertIn("lilac", a.paths.backup.read_text())  # the backup holds the earlier state
         (a.root / ".env").write_text("SERVICE_TOKEN=lilac-harbor-7\n")
-        b = Precedent(a.root, guard=SecretGuard(a.root, environ={}), session_id="s-test")
+        b = Norma(a.root, guard=SecretGuard(a.root, environ={}), session_id="s-test")
         self.assertEqual(b.sweep(), 1)
         self.assertEqual(b.repair(), "no backup to restore")
         for p in a.root.rglob("*"):
@@ -157,12 +157,12 @@ class RecordUseCase(unittest.TestCase):
     def test_session_start_returns_protocol(self):
         a = app()
         out = hooks.session_start(a, {"session_id": "s-test"})
-        self.assertIn("precedent record <<'EOF'", out["hookSpecificOutput"]["additionalContext"])
+        self.assertIn("norma record <<'EOF'", out["hookSpecificOutput"]["additionalContext"])
 
 
 class CommandLine(unittest.TestCase):
     def run_cli(self, root, *args, stdin=""):
-        env = dict(os.environ, PRECEDENT_PROJECT_DIR=str(root), PRECEDENT_SESSION_ID="s-cli")
+        env = dict(os.environ, NORMA_PROJECT_DIR=str(root), NORMA_SESSION_ID="s-cli")
         return subprocess.run([sys.executable, BIN, *args], input=stdin, capture_output=True, text=True, env=env, timeout=30)
 
     def test_end_through_the_real_binary(self):
@@ -215,7 +215,7 @@ class FirstWriteGate(unittest.TestCase):
         self.assertIsNone(self.write("src/components/Thing.js"))
         (self.a.root / "src" / "hooks").mkdir(parents=True, exist_ok=True)
         (self.a.root / "src" / "hooks" / "existing.js").write_text("x")
-        b = Precedent(self.a.root, guard=self.a.guard, session_id="s-other")
+        b = Norma(self.a.root, guard=self.a.guard, session_id="s-other")
         out = hooks.pre_tool_use(b, {"tool_name": "Write", "tool_input": {"file_path": str(self.a.root / "src/hooks/existing.js")}})
         self.assertIsNone(out)
 
@@ -283,28 +283,28 @@ class AreaPlacement(unittest.TestCase):
 
 
 class OwnCallTest(unittest.TestCase):
-    """M6 evaluation: Claude chained `cd <root> &&` or other commands onto `precedent record`."""
+    """M6 evaluation: Claude chained `cd <root> &&` or other commands onto `norma record`."""
 
     def test_cd_to_project_root_is_ours(self):
         root = Path(tempfile.mkdtemp())
-        self.assertTrue(hooks.own_call(f"cd {root} && precedent record <<'EOF'\n{{}}\nEOF", root))
-        self.assertTrue(hooks.own_call(f"cd '{root}' && precedent status", root))
-        self.assertTrue(hooks.own_call("cd . && precedent status", root, str(root)))
+        self.assertTrue(hooks.own_call(f"cd {root} && norma record <<'EOF'\n{{}}\nEOF", root))
+        self.assertTrue(hooks.own_call(f"cd '{root}' && norma status", root))
+        self.assertTrue(hooks.own_call("cd . && norma status", root, str(root)))
 
     def test_cd_elsewhere_or_extra_commands_are_not(self):
         root = Path(tempfile.mkdtemp())
-        self.assertIsNone(hooks.own_call("cd /tmp && precedent status", root))
-        self.assertIsNone(hooks.own_call(f"cd {root}/x && precedent status", root))
-        self.assertIsNone(hooks.own_call(f"cd $(echo {root}) && precedent status", root))
-        self.assertIsNone(hooks.own_call("precedent record <<'EOF'\n{}\nEOF\ngrep -n x f", root))
+        self.assertIsNone(hooks.own_call("cd /tmp && norma status", root))
+        self.assertIsNone(hooks.own_call(f"cd {root}/x && norma status", root))
+        self.assertIsNone(hooks.own_call(f"cd $(echo {root}) && norma status", root))
+        self.assertIsNone(hooks.own_call("norma record <<'EOF'\n{}\nEOF\ngrep -n x f", root))
 
     def test_mixed_call_is_denied_with_guidance(self):
         root = Path(tempfile.mkdtemp())
-        out = hooks.pre_tool_use(Precedent(root), {"tool_name": "Bash", "cwd": str(root), "tool_input": {
-            "command": "precedent record <<'EOF'\n{\"kind\": \"decision\"}\nEOF\ngrep -n connect services/api/db.py"}})
+        out = hooks.pre_tool_use(Norma(root), {"tool_name": "Bash", "cwd": str(root), "tool_input": {
+            "command": "norma record <<'EOF'\n{\"kind\": \"decision\"}\nEOF\ngrep -n connect services/api/db.py"}})
         h = out["hookSpecificOutput"]
         self.assertEqual(h["permissionDecision"], "deny")
         self.assertIn("a Bash call of its own", h["permissionDecisionReason"])
-        out = hooks.pre_tool_use(Precedent(root), {"tool_name": "Bash", "cwd": str(root), "tool_input": {
-            "command": "git log -1 && echo precedent record"}})
-        self.assertIsNone(out)  # "precedent" as an argument is not a call
+        out = hooks.pre_tool_use(Norma(root), {"tool_name": "Bash", "cwd": str(root), "tool_input": {
+            "command": "git log -1 && echo norma record"}})
+        self.assertIsNone(out)  # "norma" as an argument is not a call

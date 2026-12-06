@@ -1,4 +1,4 @@
-"""Persistence boundary. `persist` is the only function in Precedent that writes file content.
+"""Persistence boundary. `persist` is the only function in Norma that writes file content.
 
 Every byte is checked by the SecretGuard *before* anything touches disk (no temp file, no
 backup, no directory entry is created for rejected content). Writes are atomic
@@ -32,18 +32,18 @@ class StoreCorrupt(Exception):
 class Paths:
     def __init__(self, root: Path):
         self.root = Path(root)
-        self.dir = self.root / ".precedent"
+        self.dir = self.root / ".norma"
         self.knowledge = self.dir / "knowledge.json"
         self.local = self.dir / "local"
         self.lock = self.local / "lock"
         self.backup = self.local / "knowledge.json.bak"
         self.sessions = self.local / "sessions"
         self.undo = self.local / "undo.jsonl"
-        self.rules = self.root / ".claude" / "rules" / "precedent"
+        self.rules = self.root / ".claude" / "rules" / "norma"
 
 
 def persist(path: Path, text: str, guard: SecretGuard, check: Optional[str] = None) -> None:
-    """Write `text` atomically. `check` narrows the secret check to the bytes Precedent introduces;
+    """Write `text` atomically. `check` narrows the secret check to the bytes Norma introduces;
     it is only used for surgical edits of a person's own file (CLAUDE.md), where the rest of the
     file is theirs, not ours."""
     findings = guard.findings(text if check is None else check)
@@ -70,7 +70,7 @@ def remove(path: Path) -> None:
 def ensure_local(paths: Paths, guard: SecretGuard) -> None:
     gitignore = paths.local / ".gitignore"
     if not gitignore.exists():
-        persist(gitignore, "# Precedent operational state: machine-local, never committed.\n*\n", guard)
+        persist(gitignore, "# Norma operational state: machine-local, never committed.\n*\n", guard)
 
 
 def _clean_stale_temp(*dirs: Path) -> None:
@@ -99,7 +99,7 @@ def _parse(text: str, source: Path) -> Dict[str, Any]:
     except ValueError as e:
         raise StoreCorrupt(f"{source} is not valid JSON ({e.msg} at line {e.lineno})") from None
     if not isinstance(data, dict) or not isinstance(data.get("items"), list):
-        raise StoreCorrupt(f"{source} does not hold a Precedent knowledge store")
+        raise StoreCorrupt(f"{source} does not hold a Norma knowledge store")
     for item in data["items"]:
         if not isinstance(item, dict) or not isinstance(item.get("id"), str) or "status" not in item:
             raise StoreCorrupt(f"{source} holds a malformed item")
@@ -135,7 +135,7 @@ def repair(paths: Paths, guard: SecretGuard) -> str:
     text = paths.backup.read_text(encoding="utf-8")
     _parse(text, paths.backup)
     persist(paths.knowledge, text, guard)
-    return "restored .precedent/knowledge.json from the last good copy"
+    return "restored .norma/knowledge.json from the last good copy"
 
 
 def read_json(path: Path, default: Any) -> Any:

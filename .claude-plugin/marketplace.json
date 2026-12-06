@@ -1,13 +1,13 @@
 {
-  "name": "precedent",
+  "name": "norma",
   "owner": {
     "name": "Amir Rami"
   },
   "plugins": [
     {
-      "name": "precedent",
+      "name": "norma",
       "source": "./solution",
-      "description": "Precedent: learns project decisions and conventions while you work, brings each back only where it applies, keeps CLAUDE.md clean and retires rules that stop being true."
+      "description": "Norma: learns project decisions and conventions while you work, brings each back only where it applies, keeps CLAUDE.md clean and retires rules that stop being true."
     }
   ]
 }

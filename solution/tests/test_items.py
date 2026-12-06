@@ -1,6 +1,6 @@
 import unittest
 
-from precedent.items import Invalid, apply_record, similarity, validate_record
+from norma.items import Invalid, apply_record, similarity, validate_record
 
 TODAY = "2026-12-06"
 NOW = "2026-12-06T10:00:00Z"

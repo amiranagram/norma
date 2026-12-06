@@ -1,6 +1,6 @@
 # Prints, from Claude Code session transcripts, every Bash/Write/Edit call in order with what
-# happened to it: DENIED by Precedent's PreToolUse hook (with the reason Claude received), held for
-# context delivery, or ran, plus any Precedent guard reminder attached to that call.
+# happened to it: DENIED by Norma's PreToolUse hook (with the reason Claude received), held for
+# context delivery, or ran, plus any Norma guard reminder attached to that call.
 #   python3 e2e/decisions.py <transcript.jsonl>...
 import json, sys
 
@@ -9,7 +9,7 @@ for path in sys.argv[1:]:
     reminders = {}
     for d in rows:
         a = d.get("attachment") or {}
-        if a.get("type") == "hook_additional_context" and "[precedent guard]" in json.dumps(a):
+        if a.get("type") == "hook_additional_context" and "[norma guard]" in json.dumps(a):
             text = a["content"] if isinstance(a.get("content"), str) else " | ".join(a.get("content") or [])
             reminders.setdefault(a.get("toolUseID"), []).append(text)
     calls, n = {}, 0
@@ -28,9 +28,9 @@ for path in sys.argv[1:]:
                     body = x.get("content")
                     body = body if isinstance(body, str) else " ".join(b.get("text", "") for b in body or [] if isinstance(b, dict))
                     body = body.replace("\n", " ")
-                    if x.get("is_error") and "Precedent blocked" in body:
+                    if x.get("is_error") and "Norma blocked" in body:
                         what = "DENIED by PreToolUse: " + body[:900]
-                    elif x.get("is_error") and "Precedent:" in body:
+                    elif x.get("is_error") and "Norma:" in body:
                         what = "held once by PreToolUse for context delivery: " + body[:200]
                     else:
                         what = "ERROR: " + body[:160] if x.get("is_error") else "ran"

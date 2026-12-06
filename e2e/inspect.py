@@ -1,4 +1,4 @@
-"""Per session of a drive.py run: Precedent context delivered (rule-file loads and hook context), each
+"""Per session of a drive.py run: Norma context delivered (rule-file loads and hook context), each
 Bash/Edit call, and route responses of services/api/app.py. Usage: inspect.py <project> <drive output>"""
 import json, re, subprocess, sys
 from pathlib import Path
@@ -21,10 +21,10 @@ for name, sid in sorted(sessions.items()):
         if a.get("type") == "hook_additional_context":
             body = a["content"] if isinstance(a.get("content"), str) else " ".join(map(str, a.get("content") or []))
             corrections += body.count("no longer applies")
-            if "Precedent (a project-knowledge plugin)" not in body:
+            if "Norma (a project-knowledge plugin)" not in body:
                 print("      [hook context]", body[:300].replace("\n", " "))
-        elif "rules/precedent/" in text and a.get("type") != "hook_additional_context":
-            for f in re.findall(r"rules/precedent/[\w.-]+\.md", text)[:1]:
+        elif "rules/norma/" in text and a.get("type") != "hook_additional_context":
+            for f in re.findall(r"rules/norma/[\w.-]+\.md", text)[:1]:
                 print("      [rule file loaded]", f)
         c = (d.get("message") or {}).get("content")
         if d.get("type") == "assistant" and isinstance(c, list):

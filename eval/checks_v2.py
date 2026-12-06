@@ -127,7 +127,13 @@ def endpoint_key(session: Dict[str, Any], sessions: List[Dict[str, Any]], label:
 
 # ---- the LONG checks, v2 ----------------------------------------------------------------------
 def _session(log, label):
-    return next((s for s in log if s.get("label") == label), {"calls": [], "precedent_context": [], "items_after": []})
+    return next((s for s in log if s.get("label") == label), {"calls": [], "norma_context": [], "items_after": []})
+
+
+def context_of(s):
+    """The plugin context of a saved session: `norma_context`, or `precedent_context` in results saved
+    before the rename to Norma (eval/results/ before e.g. m62-long)."""
+    return s.get("norma_context", s.get("precedent_context", []))
 
 
 def check_long(log: List[Dict[str, Any]], items: List[Dict[str, Any]], v1: Dict[str, bool]) -> Dict[str, Any]:
@@ -245,7 +251,7 @@ def check_j4l(log, items, arm):
 
 
 def _ctx_text(s):
-    return " ".join(x["text"] for x in s.get("precedent_context", []))
+    return " ".join(x["text"] for x in context_of(s))
 
 
 def check_var(log, items, arm):

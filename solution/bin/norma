@@ -1,0 +1,17 @@
+#!/usr/bin/env python3
+# Norma CLI and hook entry point. Requires Python 3.9+ (standard library only).
+import os
+import sys
+
+if sys.version_info < (3, 9):
+    if sys.argv[1:2] == ["hook"]:
+        if sys.argv[2:3] == ["session-start"]:
+            sys.stdout.write('{"systemMessage": "Norma is inactive: it needs Python 3.9 or newer as python3 (found %d.%d)."}' % sys.version_info[:2])
+        sys.exit(0)
+    sys.stderr.write("norma needs Python 3.9 or newer\n")
+    sys.exit(1)
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), ".."))
+from norma.cli import main  # noqa: E402
+
+sys.exit(main(sys.argv[1:]))

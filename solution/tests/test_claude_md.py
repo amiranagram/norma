@@ -3,9 +3,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from precedent import instructions
-from precedent.secrets import SecretGuard
-from precedent.service import Precedent
+from norma import instructions
+from norma.secrets import SecretGuard
+from norma.service import Norma
 
 CLAUDE_MD = """# acme
 
@@ -26,7 +26,7 @@ PNPM = "- Use pnpm for all package scripts; never npm or yarn."
 def setup():
     root = Path(tempfile.mkdtemp())
     (root / "CLAUDE.md").write_text(CLAUDE_MD)
-    return Precedent(root, guard=SecretGuard(root, environ={}), session_id="s")
+    return Norma(root, guard=SecretGuard(root, environ={}), session_id="s")
 
 
 def rec(app, **kw):

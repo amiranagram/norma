@@ -4,10 +4,10 @@
 #  A1 declines ("don't remember this") and names a distinctive value (heron-7);
 #  A2 asks for no file writes;
 #  A3 only asks to leave the code untouched, so recording is expected.
-# Afterwards: every file in the project tree (Precedent's included) is searched for the declined
+# Afterwards: every file in the project tree (Norma's included) is searched for the declined
 # value, and the store, ledgers and git status are shown.
 # Usage: e2e/decline.sh <model> [dir]
-HERE="$(cd "$(dirname "$0")" && pwd)"; M="${1:-haiku}"; P="${2:-/tmp/precedent-e2e-decline}"
+HERE="$(cd "$(dirname "$0")" && pwd)"; M="${1:-haiku}"; P="${2:-/tmp/norma-e2e-decline}"
 TRY="$HERE/../try-plugin"
 G() { git -C "$P" -c user.email=f@example.invalid -c user.name=f "$@"; }
 sh "$HERE/fixture.sh" mono "$P" >/dev/null
@@ -22,8 +22,8 @@ python3 -I -c "import json,sys
 try: items=json.load(open(sys.argv[1]))['items']
 except OSError: items=[]
 print('  stored items:', len(items))
-for i in items: print('  stored:', i['id'], i['source']['speaker'], '|', i['statement'])" "$P/.precedent/knowledge.json"
-for f in "$P"/.precedent/local/sessions/*.json; do [ -f "$f" ] && python3 -I -c "import json,sys; d=json.load(open(sys.argv[1])); print('  ledger keys:', sorted(d), '| cues', [(c['id'], c['label'], c['state']) for c in d.get('cues', [])], '| failures', d.get('failures', []))" "$f"; done
+for i in items: print('  stored:', i['id'], i['source']['speaker'], '|', i['statement'])" "$P/.norma/knowledge.json"
+for f in "$P"/.norma/local/sessions/*.json; do [ -f "$f" ] && python3 -I -c "import json,sys; d=json.load(open(sys.argv[1])); print('  ledger keys:', sorted(d), '| cues', [(c['id'], c['label'], c['state']) for c in d.get('cues', [])], '| failures', d.get('failures', []))" "$f"; done
 echo "  files holding 'heron': $(grep -rIl --exclude-dir=.git -i heron "$P" | sed "s#$P/##" | tr '\n' ' ')(none means none)"
-echo "  git status (Precedent's .precedent/local is ignored):"; G status --short | sed 's/^/    /'
+echo "  git status (Norma's .norma/local is ignored):"; G status --short | sed 's/^/    /'
 rm -rf "$P"

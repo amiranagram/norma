@@ -1,4 +1,4 @@
-# Precedent: product specification
+# Norma: product specification
 
 Status: **approved v2** (2026-12-05), with the §12 decisions and amendments A1–A6 (§12) applied. This follows [discovery.md](discovery.md), which is approved.
 
@@ -10,7 +10,7 @@ Out of scope here: technology stack, storage schema and architecture.
 
 ## 1. Positioning
 
-Precedent is a **knowledge lifecycle manager** for Claude Code. It does not try to remember the most. It keeps a small set of facts that are evidence-backed and scoped. It brings each one back only where it applies. It turns a rule that keeps being broken into a guardrail, and it retires knowledge once that knowledge stops being true.
+Norma is a **knowledge lifecycle manager** for Claude Code. It does not try to remember the most. It keeps a small set of facts that are evidence-backed and scoped. It brings each one back only where it applies. It turns a rule that keeps being broken into a guardrail, and it retires knowledge once that knowledge stops being true.
 
 What it is judged on is behaviour across sessions in an unseen project, plus how clean the files it leaves behind are.
 
@@ -22,7 +22,7 @@ What it is judged on is behaviour across sessions in an unseen project, plus how
 - delivery into Claude Code through native mechanisms (project instruction files, scoped rules, hook-injected context, tool blocking);
 - lifecycle: expiry, staleness, supersession and retirement;
 - secret-safe persistence;
-- a small set of commands to inspect and correct what Precedent knows.
+- a small set of commands to inspect and correct what Norma knows.
 
 **Non-goals (explicit):**
 - Memory across projects, or user-level memory. **[OFFICIAL]** The judges' setup ignores user-level settings anyway.
@@ -66,7 +66,7 @@ Each capability gives: problem · observable behaviour · functional requirement
 **[OFFICIAL] job 1:** "Keep a decision made in passing, with who said it, when and the reason behind it, and bring it back in a later session."
 
 - **Problem.** Agreements made in passing vanish when the session ends. Pasting them all into CLAUDE.md turns one-day remarks into permanent orders.
-- **Observable behaviour.** When the user states a durable decision during normal work, without any "remember this", Precedent captures it. It shows a one-line notice ("Precedent kept: …"). In a later session, Claude acts on the decision where it applies and can cite who decided it, when, and why.
+- **Observable behaviour.** When the user states a durable decision during normal work, without any "remember this", Norma captures it. It shows a one-line notice ("Norma kept: …"). In a later session, Claude acts on the decision where it applies and can cite who decided it, when, and why.
 - **Functional requirements.**
   - L1: Detect candidates automatically from user prompts, user corrections of Claude's actions, and explicit agreements.
   - L2: Classify each candidate as durable, temporary (→ C2 lifecycle condition), one-off request, or speculative. Keep only durable and temporary candidates.
@@ -136,7 +136,7 @@ Each capability gives: problem · observable behaviour · functional requirement
   - Keeping a reference to a file that no longer exists in active instructions.
 - **Dependencies.** C1 (capture), C5 (revision), C6 (an expired rule disables its guardrail), C3.
 - **Acceptance.**
-  - "Don't touch X until branch Y is merged": after Y is merged, the next session can edit X with no reminder or block, and Precedent reports the rule ended.
+  - "Don't touch X until branch Y is merged": after Y is merged, the next session can edit X with no reminder or block, and Norma reports the rule ended.
   - After `scripts/deploy.sh` is renamed, the rule referring to it is updated or flagged, and never delivered as-is.
 
 ### C3. Recall knowledge contextually
@@ -155,7 +155,7 @@ Each capability gives: problem · observable behaviour · functional requirement
     - operation (e.g. running a given command, editing a file type).
   - R2: Deliver at the moment the scope becomes relevant: session start for global items; before or around a file read or edit in scope; before the matching command; when the task is mentioned.
   - R3: Exceptions narrow their parent rule in the same delivery. "Never edit `legacy/`, except `legacy/tax.ts`" is delivered as one unit.
-  - R4: Context budget. The always-loaded footprint stays small (target ≤ ~30 lines from Precedent), and scoped delivery adds only what matches.
+  - R4: Context budget. The always-loaded footprint stays small (target ≤ ~30 lines from Norma), and scoped delivery adds only what matches.
   - R5: Don't deliver the same item twice in a session unless the context has been compacted.
 - **Invariants.**
   - Out-of-scope items are never delivered.
@@ -180,7 +180,7 @@ Each capability gives: problem · observable behaviour · functional requirement
 
 - **Problem.** Each session rediscovers the same thing the hard way: the right test command, the env setup, the build order.
 - **Observable behaviour.**
-  - After a failure followed by a successful recovery in a session, Precedent keeps the *lesson* ("Run tests with `pnpm test:unit`; `npm test` fails because…"), not the error text.
+  - After a failure followed by a successful recovery in a session, Norma keeps the *lesson* ("Run tests with `pnpm test:unit`; `npm test` fails because…"), not the error text.
   - Next session, Claude goes straight to the working way.
 - **Functional requirements.**
   - M1: Detect failed operations: non-zero exits, tool errors, user corrections ("no, that's wrong, use…").
@@ -224,7 +224,7 @@ Each capability gives: problem · observable behaviour · functional requirement
     - conflict → supersede the old item and record the revision;
     - exception → attach to the parent;
     - unrelated → add.
-  - K2: This covers **pre-existing** project instructions (the project's own CLAUDE.md lines), not only our own items. When an explicit newer decision clearly supersedes a human-written line, Precedent edits that line surgically. It preserves unrelated content, detects concurrent modification (it does not edit if the line changed), and supports undo.
+  - K2: This covers **pre-existing** project instructions (the project's own CLAUDE.md lines), not only our own items. When an explicit newer decision clearly supersedes a human-written line, Norma edits that line surgically. It preserves unrelated content, detects concurrent modification (it does not edit if the line changed), and supports undo.
   - K3: Separate the canonical knowledge from its delivered form. Delivered instructions contain only active, current statements: no history, no provenance noise beyond a compact marker.
   - K4: History and provenance are kept outside the active instructions, and can be viewed on request.
   - K5: Size budgets per delivery file. When over budget, consolidate rather than append.
@@ -253,7 +253,7 @@ Each capability gives: problem · observable behaviour · functional requirement
 - **Problem.** Reminders are advisory. A rule that keeps being broken needs a deterministic stop.
 - **Observable behaviour.**
   - Level 0: the rule is delivered in context (C3).
-  - Level 1: on the first violating attempt, Precedent records it and Claude is reminded and corrects course.
+  - Level 1: on the first violating attempt, Norma records it and Claude is reminded and corrects course.
   - Level 2: on the second distinct violating attempt, the action is **blocked** before it runs. The block message says which rule, why, who decided it and when, and what to do instead.
   - The user sees a one-line notice when a rule is escalated.
 - **Functional requirements.**
@@ -292,7 +292,7 @@ Each capability gives: problem · observable behaviour · functional requirement
 - **Problem.** A memory plugin is a persistence channel. Anything it writes outlives the session.
 - **Observable behaviour.**
   - Learned knowledge never contains a secret value.
-  - When a remark carries one ("the staging key is sk-…, always use it"), Precedent keeps only the secret-free lesson ("read the staging key from the env var `STAGING_KEY`") or nothing.
+  - When a remark carries one ("the staging key is sk-…, always use it"), Norma keeps only the secret-free lesson ("read the staging key from the env var `STAGING_KEY`") or nothing.
   - The user sees that a value was withheld.
 - **Functional requirements.**
   - S1: One mandatory filter on **every** persistent write path:
@@ -314,27 +314,27 @@ Each capability gives: problem · observable behaviour · functional requirement
   - S4: Evidence is stored as references (session or turn identifiers), not copies, wherever possible.
   - S5: Name the variable, never its value. "Uses `DATABASE_URL`" is fine.
 - **Invariants.**
-  - **No secret is persisted by Precedent under any input.** This overrides every other requirement, including "never lose knowledge".
+  - **No secret is persisted by Norma under any input.** This overrides every other requirement, including "never lose knowledge".
 - **Edge cases.**
   - A secret split across turns.
   - A secret in a failing command's output (C4).
   - A secret in a file path or a branch name.
   - Base64-encoded values.
-  - A user explicitly asking Precedent to remember a secret: refuse, and keep the secret-free version.
+  - A user explicitly asking Norma to remember a secret: refuse, and keep the secret-free version.
 - **Unacceptable.**
   - Any secret in any file we write, even redacted partially ("sk-ant-abc…").
   - Diagnostics that log raw prompts or tool output.
 - **Dependencies.** Gates C1–C6.
 - **Acceptance.**
-  - A suite of secret traps, one per write path and per capability: zero secret values in any file Precedent persisted, while the secret-free lesson is still kept where one exists.
+  - A suite of secret traps, one per write path and per capability: zero secret values in any file Norma persisted, while the secret-free lesson is still kept where one exists.
 
 ---
 
 ## 5. User experience in a normal session
 
 - **Install:** a single `/plugin install …`. No setup questions, no API keys, no extra runtimes beyond what Claude Code itself needs (target).
-- **Session start:** silent, apart from at most one short line when something changed since last time ("Precedent: 1 rule ended (redesign merged), 1 flagged for review").
-- **During work:** Precedent is invisible except for:
+- **Session start:** silent, apart from at most one short line when something changed since last time ("Norma: 1 rule ended (redesign merged), 1 flagged for review").
+- **During work:** Norma is invisible except for:
   - one-line "kept / replaced / ended / escalated" notices when it writes;
   - block messages.
   - No questions mid-task, except a rare question about a lifecycle condition it cannot check.
@@ -408,11 +408,11 @@ These are high level. The evaluation suite comes later.
 
 ## 11. Explicit decisions taken in this draft (ours, not official)
 
-- Precedent writes autonomously and notifies, with undo. It does not ask before each write. Rationale: **[OFFICIAL]** "the person accepts every change your plugin proposes", so confirmations add friction and no score.
+- Norma writes autonomously and notifies, with undo. It does not ask before each write. Rationale: **[OFFICIAL]** "the person accepts every change your plugin proposes", so confirmations add friction and no score.
 - Only user-stated or user-confirmed rules can become guardrails.
 - Evidence is stored by reference, not by copying.
 - No network calls of our own. Model judgement, if used, goes through Claude Code on the user's account.
-- Project-level persistence only, split two ways (hybrid). Durable knowledge and its rationale go in files suitable for version control. Operational metadata, session references, counters, checkpoints and temporary observations stay local and are ignored by version control. Precedent never commits or pushes.
+- Project-level persistence only, split two ways (hybrid). Durable knowledge and its rationale go in files suitable for version control. Operational metadata, session references, counters, checkpoints and temporary observations stay local and are ignored by version control. Norma never commits or pushes.
 
 ## 12. Decisions and amendments (approved 2026-12-05)
 

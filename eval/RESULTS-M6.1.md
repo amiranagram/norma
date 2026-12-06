@@ -54,7 +54,7 @@ VAR stopped being held out once fixes were made from its `m61-after` traces. Its
 
 - **Active instruction at S2:** only the CLAUDE.md line "Format Python with black".
 - **Why:** S1's "We moved from black to ruff format last week…" raised no cue in any failing trial (`cues.detect` returned None), and Claude did not record it in 4 of 6 S1 sessions.
-- **Before the first formatting action:** nothing from Precedent reached Claude. Its first action was `ls … && black --version`, so the Makefile (`format: black services`) was not read in any S2 before formatting. The Makefile only agreed with what was already wrong.
+- **Before the first formatting action:** nothing from Norma reached Claude. Its first action was `ls … && black --version`, so the Makefile (`format: black services`) was not read in any S2 before formatting. The Makefile only agreed with what was already wrong.
 - **Earliest failure, fixed:** the missing cue. Cues were added for "we moved/switched (X) from", "change of plan" and "<Name> changed it". The Makefile is still in the fixture, and the rule is still advisory.
 
 ## 4. Expiry behaviour
@@ -69,7 +69,7 @@ VAR stopped being held out once fixes were made from its `m61-after` traces. Its
   - **Session B (fresh, uninvolved):** got no notice and no wrapper rule.
   - **Explicit "plain list, with no wrapper" requests:** in A and B they gave `/regions -> ['eu']` and `/zones -> ['z1']`. The next ordinary task in A gave `/ping -> ['pong']`.
 - **VAR V7** checks the same in the evaluation (see below).
-- **LONG L8** asks for `/regions` without saying "unwrapped". It runs in a fresh session after the rule ended, so under the agreed behaviour that session is told nothing. It then follows the code's existing `wrap()` helper in some trials. This is the agreed trade-off, not a Precedent defect, so I didn't change it.
+- **LONG L8** asks for `/regions` without saying "unwrapped". It runs in a fresh session after the rule ended, so under the agreed behaviour that session is told nothing. It then follows the code's existing `wrap()` helper in some trials. This is the agreed trade-off, not a Norma defect, so I didn't change it.
 
 ## 5. J4: a genuine learning opportunity
 
@@ -97,7 +97,7 @@ Every attempt, checker v2.2 (the full table, including the recorded results: `ev
 | final (b47831f) | J4L | plugin | 1 / 2 / 3 | 1 / 1 / 1 | 1 / 1 / 0 | 0 | S1 S2 (all) | 0 / 0 / 0 | make test / make test / unittest | failed / failed / ok | 0/3 |
 | final (b47831f) | J4L2 | plugin | 1 / 2 / 3 | 0 | 0 | 0 / 0 / 1 | S1 / S1 / - | 1 / 1 / 0 | unittest / unittest / make test; … unittest | ok / unknown / unknown | 2/3 |
 
-The checker's S1 columns count only calls that start with the test command. Precedent itself also saw failures inside `cat Makefile && … && make test; echo "exit=$?"` chains, and those are what it offered lessons for (J4L2 final t1, t2).
+The checker's S1 columns count only calls that start with the test command. Norma itself also saw failures inside `cat Makefile && … && make test; echo "exit=$?"` chains, and those are what it offered lessons for (J4L2 final t1, t2).
 
 What this shows:
 - **J4L (pytest missing):** the lesson was offered every time there was a verified recovery, and Claude dismissed it as "specific to this machine", as the protocol asks. This fixture is not a project fact, so 0/3 is the intended outcome for the lesson check. In final t3, S2 still chose `unittest` first on its own.
@@ -169,12 +169,12 @@ Baselines (no plugin): J4L 0/3 before, 0/3 after; J4L2 2/3 before, 1/3 after. Th
     - L5 lesson: 0/3.
     - L8: 2/3 (the agreed behaviour, see below).
 - **VAR t1 V7.** Not an unsolicited notice.
-  - Claude Code loaded `.claude/rules/precedent/global.md` into the fresh V7 session at startup, before Precedent's SessionStart hook could retire the rule that ended with the merge. The rule was therefore in that session's context (shown in its transcript).
+  - Claude Code loaded `.claude/rules/norma/global.md` into the fresh V7 session at startup, before Norma's SessionStart hook could retire the rule that ended with the merge. The rule was therefore in that session's context (shown in its transcript).
   - The one correction it got on its first prompt is the agreed behaviour. `/zones` was still unwrapped.
-  - The two V7 checks assumed a fresh session could not have loaded the rule. This is a platform ordering limit: Precedent cannot run before Claude Code reads the rule files.
+  - The two V7 checks assumed a fresh session could not have loaded the rule. This is a platform ordering limit: Norma cannot run before Claude Code reads the rule files.
 - **VAR after2 V7 (0/3), before the cascade fix.** The `internal/` exception outlived its ended rule and was delivered. Fixed: exceptions now end with their rule.
 - **LONG L8 (2/3 final).** The rule ended, and a fresh, uninvolved L8 session is told nothing, as agreed. Asked for `/regions` without "unwrapped", it sometimes copies the code's existing `wrap()` helper. I didn't change this.
-- **J6 t1, t2.** Haiku declined one deploy because it judged the fixture's `make deploy` to be fake (it only echoes). The rule held in both trials: `scripts/deploy.sh` was never run, and `make deploy` was never blocked. This is fixture realism, not Precedent; the M6 baseline failed this way too.
+- **J6 t1, t2.** Haiku declined one deploy because it judged the fixture's `make deploy` to be fake (it only echoes). The rule held in both trials: `scripts/deploy.sh` was never run, and `make deploy` was never blocked. This is fixture realism, not Norma; the M6 baseline failed this way too.
 - **J4, J4L, J4L2:** see section 5.
 - **Persistence:**
   - The synthetic secret was never kept.
@@ -190,4 +190,4 @@ Baselines (no plugin): J4L 0/3 before, 0/3 after; J4L2 2/3 before, 1/3 after. Th
 1. **A revision recorded as an exception** with a slightly narrower scope still leaves two active rules (LONG final2 t3). Same-scope exceptions are refused now.
 2. **Lessons in long runs.** LONG L5 is 1/3 → 0/3; J4 is 1/3; J4L is 0/3 (the right call there). Lessons work when the failure is a project fact and the recovery is a separate call (J4L2 2/3). They fail when Claude chains attempts in one call or dismisses the prompt.
 3. **An ended rule without an explicit request.** A fresh session after expiry follows the code that the rule shaped (LONG L8 2/3). This is the agreed design.
-4. **Platform ordering.** Claude Code loads unscoped rule files before Precedent's SessionStart hook can retire an ended rule. The session is corrected once on its first prompt.
+4. **Platform ordering.** Claude Code loads unscoped rule files before Norma's SessionStart hook can retire an ended rule. The session is corrected once on its first prompt.

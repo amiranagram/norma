@@ -1,6 +1,6 @@
-# Precedent
+# Norma
 
-Precedent keeps a small, evidence-backed body of project knowledge for Claude Code. It brings that knowledge back only where it applies, enforces rules that keep being broken, and retires knowledge that stops being true.
+Norma keeps a small, evidence-backed body of project knowledge for Claude Code. It brings that knowledge back only where it applies, enforces rules that keep being broken, and retires knowledge that stops being true.
 
 ## Knowledge
 

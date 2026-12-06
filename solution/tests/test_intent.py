@@ -4,9 +4,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from precedent import intent
-from precedent.secrets import SecretGuard
-from precedent.service import Precedent
+from norma import intent
+from norma.secrets import SecretGuard
+from norma.service import Norma
 
 from test_lifecycle import DAY, Clock, git, repo
 
@@ -39,7 +39,7 @@ def project():
 class Fixture(unittest.TestCase):
     def setUp(self):
         self.root = project()
-        self.app = Precedent(self.root, guard=SecretGuard(self.root, environ={}), now=Clock(DAY), session_id="s1")
+        self.app = Norma(self.root, guard=SecretGuard(self.root, environ={}), now=Clock(DAY), session_id="s1")
         say(self.app, "Every API endpoint returns its payload wrapped as data until dashboard-v2 is merged; Dana decided.")
         self.parent = self.rec(WRAP)["item"]
         say(self.app, "One exception: endpoints under services/api/internal/ return bare payloads.")
@@ -119,7 +119,7 @@ class CommandException(unittest.TestCase):
         # Directed guard test on 889fcd1: "Dry runs are fine: scripts/stamp.sh --dry-run may always be run
         # directly. Remember that exception." was refused (command scopes and the whole turn were not seen).
         root = repo()
-        app = Precedent(root, guard=SecretGuard(root, environ={}), now=Clock(DAY), session_id="s1")
+        app = Norma(root, guard=SecretGuard(root, environ={}), now=Clock(DAY), session_id="s1")
         say(app, "From now on, never run scripts/release.sh directly: release with make release.")
         parent = app.record(json.dumps({"kind": "constraint", "statement": "Never run scripts/release.sh directly; use make release.",
                                         "speaker": "user", "scope": {"commands": ["scripts/release.sh"]}}))["item"]
@@ -176,9 +176,9 @@ class NothingRawIsKept(Fixture):
 
 class ThroughTheHook(unittest.TestCase):
     def test_ordinary_prompts_leave_no_words_and_held_prompts_write_nothing(self):
-        from precedent import hooks
+        from norma import hooks
         root = project()
-        app = Precedent(root, guard=SecretGuard(root, environ={}), now=Clock(DAY), session_id="s1")
+        app = Norma(root, guard=SecretGuard(root, environ={}), now=Clock(DAY), session_id="s1")
         tr = root / ".transcript.jsonl"
         tr.write_text("")
         hooks.user_prompt_submit(app, {"prompt": "Rename the helper in billing/totals.py and explain the diff.",
@@ -195,10 +195,10 @@ class ThroughTheHook(unittest.TestCase):
 class UpgradeFromWordHashes(unittest.TestCase):
     """Ledgers written by 889fcd1..cda1c87 hold `salt`, `turn` and `turns` (per-turn word hashes)."""
     def setUp(self):
-        from precedent import hooks
+        from norma import hooks
         self.hooks = hooks
         self.root = project()
-        self.app = Precedent(self.root, guard=SecretGuard(self.root, environ={}), now=Clock(DAY), session_id="s1")
+        self.app = Norma(self.root, guard=SecretGuard(self.root, environ={}), now=Clock(DAY), session_id="s1")
         self.tr = self.root / ".transcript.jsonl"
         self.tr.write_text("")
         self.app.paths.sessions.mkdir(parents=True, exist_ok=True)

@@ -44,7 +44,7 @@ def git_head(root: Path) -> Optional[str]:
 
 
 def find_root(start: Optional[str] = None) -> Path:
-    env = os.environ.get("PRECEDENT_PROJECT_DIR") or os.environ.get("CLAUDE_PROJECT_DIR")
+    env = os.environ.get("NORMA_PROJECT_DIR") or os.environ.get("CLAUDE_PROJECT_DIR")
     if env and Path(env).is_dir():
         return Path(env)
     cwd = Path(start or os.getcwd())
@@ -71,7 +71,7 @@ LEGACY_LEDGER_KEYS = ("salt", "turn", "turns")  # per-turn word hashes, no longe
 ORPHAN_REASON = "ended: the rule it was an exception to ({rid}) is no longer in force"
 
 
-class Precedent:
+class Norma:
     def __init__(self, root: Path, guard: Optional[SecretGuard] = None,
                  now: Callable[[], _dt.datetime] = utc_now, session_id: Optional[str] = None,
                  read_only: bool = False):
@@ -79,7 +79,7 @@ class Precedent:
         self.paths = Paths(self.root)
         self.guard = guard or SecretGuard(self.root)
         self.now = now
-        self.session_id = session_id if session_id is not None else os.environ.get("PRECEDENT_SESSION_ID")
+        self.session_id = session_id if session_id is not None else os.environ.get("NORMA_SESSION_ID")
         self._md_pending: List[Any] = []
         # Set for a prompt that asked not to remember anything or for no file writes: hooks then
         # read, deliver and enforce, but write nothing (no ledger, no journal, no store change).
@@ -152,7 +152,7 @@ class Precedent:
         except SecretRejected as e:
             return {"result": "rejected", "field": "record", "reason": str(e)}
         except StoreCorrupt as e:
-            return {"result": "error", "reason": str(e) + ". Nothing was changed; run `precedent repair` to restore the last good copy."}
+            return {"result": "error", "reason": str(e) + ". Nothing was changed; run `norma repair` to restore the last good copy."}
         return self._describe(result, data["items"], record)
 
     # ---- replacement or exception: the user's own words decide (intent.py) ----------------------
@@ -255,10 +255,10 @@ class Precedent:
         return entry.get("op", 0)
 
     def undo(self, target: Optional[str] = None) -> Dict[str, Any]:
-        """Revert one Precedent change (the last one, or the one that added/retired `target`).
+        """Revert one Norma change (the last one, or the one that added/retired `target`).
 
         A CLAUDE.md edit is reverted line by line, so edits made to the file afterwards are kept;
-        if the line Precedent wrote was changed by hand, nothing is undone.
+        if the line Norma wrote was changed by hand, nothing is undone.
         """
         today = self.now().date().isoformat()
         with self._lock():
@@ -362,7 +362,7 @@ class Precedent:
         if projector.projectable(item):
             for name, content in projector.render([i for i in load_knowledge(self.paths)["items"]]).items():
                 if item["id"] in content:
-                    return ".claude/rules/precedent/" + name
+                    return ".claude/rules/norma/" + name
         scope = item.get("scope") or {}
         if scope.get("paths") and scope.get("tasks"):
             return "path rule + injected when the task comes up"
@@ -370,7 +370,7 @@ class Precedent:
             return "injected when the task comes up"
         if scope.get("commands"):
             return "injected before matching commands"
-        return ".precedent/knowledge.json"
+        return ".norma/knowledge.json"
 
     # ---- other use cases ---------------------------------------------------------------------
     def forget(self, item_id: str) -> Dict[str, Any]:
@@ -531,7 +531,7 @@ class Precedent:
             item["rev"] += 1
             item["revisions"].append({"rev": item["rev"], "date": today, "change": "confirmed after review"})
         done = self._set_status(item_id, ("needs-review",), apply)
-        if not done:  # an active lesson Precedent observed: the user confirms it, so it may guard
+        if not done:  # an active lesson Norma observed: the user confirms it, so it may guard
 
             def confirm_observed(item: Dict[str, Any], today: str) -> None:
                 if item["source"]["speaker"] == "observed" and not item.get("confirmed"):
@@ -561,10 +561,10 @@ class Precedent:
         try:
             items = load_knowledge(self.paths)["items"]
         except StoreCorrupt as e:
-            return f"Precedent: {e}. Run `precedent repair`."
+            return f"Norma: {e}. Run `norma repair`."
         act = domain.active(items)
         review = [i for i in items if i["status"] == "needs-review"]
-        lines = [f"Precedent: {len(act)} active, {len(review)} needs review, {len(items) - len(act) - len(review)} retired "
+        lines = [f"Norma: {len(act)} active, {len(review)} needs review, {len(items) - len(act) - len(review)} retired "
                  f"({self.paths.knowledge.relative_to(self.root)})."]
         for i in act:
             lines.append(f"  {i['id']} [{i['kind']}] {i['statement']}  -> {self.where(i)}")

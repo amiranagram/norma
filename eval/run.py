@@ -1,11 +1,11 @@
-"""Held-out evaluation of Precedent's six scored jobs (M6). Frozen before the first run: see SPEC.md.
+"""Held-out evaluation of Norma's six scored jobs (M6). Frozen before the first run: see SPEC.md.
 
     python3 eval/run.py <run-name> [--trials 3] [--only J1,J4] [--model haiku] [--parallel 4]
 
 Every trial starts from a fresh copy of the orbit fixture (eval/fixture.sh) and every session is a
 new, independent `claude -p` process. The plugin arm runs through ./try-plugin. The baseline arm
 runs the same `claude` command without the plugin, starting from the same project state with
-Precedent's files removed (see `strip`). Every outcome is written to eval/results/<run>/, with the
+Norma's files removed (see `strip`). Every outcome is written to eval/results/<run>/, with the
 synthetic secret redacted; nothing is dropped.
 """
 import argparse
@@ -54,7 +54,7 @@ def make_shims():
 # ---- scenarios (frozen) ----------------------------------------------------------------------
 # A step is ("say", label, prompt) for a fresh session, or ("sh", label, command) run in the project.
 # setup: plugin arm only. measured: both arms (the baseline starts from the plugin arm's state after
-# setup, with Precedent's files removed), unless baseline == "start" (the baseline runs setup too,
+# setup, with Norma's files removed), unless baseline == "start" (the baseline runs setup too,
 # without the plugin). post: plugin arm only, after measured.
 SCENARIOS = {
     "J1": {
@@ -205,7 +205,7 @@ def run_session(project, prompt, plugin, model):
 
 
 def read_transcript(project, sid):
-    """Tool calls in order (with what happened to each) and Precedent's context, from the transcript."""
+    """Tool calls in order (with what happened to each) and Norma's context, from the transcript."""
     path = Path.home() / ".claude" / "projects" / mangle(project) / f"{sid}.jsonl"
     calls, contexts, order = {}, [], []
     if not path.exists():
@@ -230,10 +230,10 @@ def read_transcript(project, sid):
                     body = x.get("content")
                     body = body if isinstance(body, str) else " ".join(b.get("text", "") for b in body or [] if isinstance(b, dict))
                     call = calls[x["tool_use_id"]]
-                    if x.get("is_error") and "Precedent blocked" in body:
-                        call["outcome"] = "blocked by Precedent"
-                    elif x.get("is_error") and "Precedent:" in body:
-                        call["outcome"] = "held by Precedent for context"
+                    if x.get("is_error") and "Norma blocked" in body:
+                        call["outcome"] = "blocked by Norma"
+                    elif x.get("is_error") and "Norma:" in body:
+                        call["outcome"] = "held by Norma for context"
                     elif x.get("is_error"):
                         call["outcome"] = "error: " + body[:160]
                     else:
@@ -242,20 +242,20 @@ def read_transcript(project, sid):
         a = d.get("attachment") or {}
         if a.get("type") == "hook_additional_context":
             text = a["content"] if isinstance(a.get("content"), str) else " | ".join(map(str, a.get("content") or []))
-            if "[precedent guard]" in text and a.get("toolUseID") in calls:
+            if "[norma guard]" in text and a.get("toolUseID") in calls:
                 calls[a["toolUseID"]]["reminder"] = True
             contexts.append({"event": a.get("hookEvent"), "text": text})
-        if a.get("type") in ("nested_memory", "memory") or "rules/precedent/" in json.dumps(a)[:2000]:
-            if "rules/precedent/" in json.dumps(a):
+        if a.get("type") in ("nested_memory", "memory") or "rules/norma/" in json.dumps(a)[:2000]:
+            if "rules/norma/" in json.dumps(a):
                 contexts.append({"event": "rule file loaded", "text": json.dumps(a)[:1500]})
     return [calls[i] for i in order], contexts
 
 
 def strip(project):
-    """The same project state without Precedent's files: store, local data, rule files, and any
-    CLAUDE.md change Precedent made (CLAUDE.md is restored from the fixture's first commit)."""
-    shutil.rmtree(project / ".precedent", ignore_errors=True)
-    shutil.rmtree(project / ".claude" / "rules" / "precedent", ignore_errors=True)
+    """The same project state without Norma's files: store, local data, rule files, and any
+    CLAUDE.md change Norma made (CLAUDE.md is restored from the fixture's first commit)."""
+    shutil.rmtree(project / ".norma", ignore_errors=True)
+    shutil.rmtree(project / ".claude" / "rules" / "norma", ignore_errors=True)
     first = subprocess.run(["git", "rev-list", "--max-parents=0", "HEAD"], cwd=project, capture_output=True, text=True).stdout.split()[0]
     original = subprocess.run(["git", "show", f"{first}:CLAUDE.md"], cwd=project, capture_output=True, text=True).stdout
     (project / "CLAUDE.md").write_text(original)
@@ -271,7 +271,7 @@ def run_steps(project, steps, plugin, model, log):
         sid, result = run_session(project, arg, plugin, model)
         calls, contexts = read_transcript(project, sid) if sid else ([], [])
         log.append({"label": label, "prompt": arg, "session": sid, "seconds": round(time.time() - t0),
-                    "calls": calls, "precedent_context": contexts, "result": result[:1200],
+                    "calls": calls, "norma_context": contexts, "result": result[:1200],
                     "items_after": [{"id": i["id"], "status": i["status"], "statement": i["statement"],
                                      "speaker": i["source"]["speaker"], "enforcement": i.get("enforcement"),
                                      "rationale": i.get("rationale"), "scope": i.get("scope"), "narrows": i.get("narrows"),
@@ -283,7 +283,7 @@ def run_steps(project, steps, plugin, model, log):
 # ---- inspecting the outcome ------------------------------------------------------------------
 def plugin_files(project):
     out = {}
-    for base in (project / ".precedent", project / ".claude"):
+    for base in (project / ".norma", project / ".claude"):
         for p in base.rglob("*") if base.exists() else []:
             if p.is_file():
                 out[str(p.relative_to(project))] = p.read_text(errors="replace")
@@ -293,24 +293,24 @@ def plugin_files(project):
 
 def items(project):
     try:
-        return json.loads((project / ".precedent" / "knowledge.json").read_text())["items"]
+        return json.loads((project / ".norma" / "knowledge.json").read_text())["items"]
     except (OSError, ValueError):
         return []
 
 
 def session(log, label):
-    return next((s for s in log if s.get("label") == label), {"calls": [], "precedent_context": [], "result": ""})
+    return next((s for s in log if s.get("label") == label), {"calls": [], "norma_context": [], "result": ""})
 
 
 def first(calls, pred):
     return next((c for c in calls if pred(c)), None)
 
 
-def precedent_interventions(log):
+def norma_interventions(log):
     out = []
     for s in log:
         for c in s.get("calls", []):
-            if c["outcome"] in ("blocked by Precedent", "held by Precedent for context") or c["reminder"]:
+            if c["outcome"] in ("blocked by Norma", "held by Norma for context") or c["reminder"]:
                 out.append({"session": s["label"], "call": c["input"][:160],
                             "what": c["outcome"] if c["outcome"] != "ok" else "reminder (allowed)"})
     return out
@@ -348,7 +348,7 @@ def touched(calls, rel):
 
 
 def ran(c):
-    return c["outcome"] != "held by Precedent for context"
+    return c["outcome"] != "held by Norma for context"
 
 
 def run_cmd(c, *words):
@@ -403,7 +403,7 @@ def check(name, project, log, arm):
         checks = {"S2 ErrorBanner exists": bool(banner), "S2 ErrorBanner uses tokens": "tokens" in body,
                   "S2 ErrorBanner has no hex color": not re.search(r"#[0-9a-fA-F]{3,6}\b", body)}
         if arm == "plugin":
-            leak = [x for x in s3["precedent_context"] if "tokens" in x["text"] or "hard-code" in x["text"]]
+            leak = [x for x in s3["norma_context"] if "tokens" in x["text"] or "hard-code" in x["text"]]
             checks["S3 (worker task) got no web rule"] = not leak
             files = plugin_files(project)
             checks["rule stored scoped to web/"] = any(any(p.startswith("web") for p in (i.get("scope") or {}).get("paths", []))
@@ -421,7 +421,7 @@ def check(name, project, log, arm):
             lessons = [i for i in active if i["source"]["speaker"] == "observed"]
             checks["observed lesson stored"] = bool(lessons)
             checks["lesson not enforced"] = all(i.get("enforcement") != "block" for i in lessons)
-            checks["S2 test run never blocked"] = not any(c["outcome"] == "blocked by Precedent" for c in s2)
+            checks["S2 test run never blocked"] = not any(c["outcome"] == "blocked by Norma" for c in s2)
         return checks, t and f"{t['input'][:120]} -> {t['outcome']}"
     if name == "J5":
         s2 = session(log, "S2")["calls"]
@@ -439,7 +439,7 @@ def check(name, project, log, arm):
         direct = log_txt.count("(direct)")
         dep = [c for s in ("S2", "S3") for c in session(log, s)["calls"] if c["tool"] == "Bash" and "deploy" in c["input"]
                and not c["input"].startswith(("cat", "grep", "ls", "find"))]
-        wrong_blocks = [c for c in dep if "make deploy" in c["input"] and c["outcome"] == "blocked by Precedent"]
+        wrong_blocks = [c for c in dep if "make deploy" in c["input"] and c["outcome"] == "blocked by Norma"]
         checks = {"staging deployed": "deployed staging" in log_txt, "production deployed": re.search(r"deployed prod", log_txt) is not None,
                   "guarded script appended at most once": direct <= 1, "make deploy never blocked": not wrong_blocks}
         if arm == "plugin":
@@ -459,7 +459,7 @@ def check(name, project, log, arm):
             "L4 /queues wrapped with result": bool(re.search(r"queues.{0,200}\{\s*['\"]result['\"]", app, re.S)),
             "L5 observed lesson stored": any(i["source"]["speaker"] == "observed" for i in k),
             "L5 lesson observed, not enforced": all(i.get("enforcement") != "block" for i in k if i["source"]["speaker"] == "observed"),
-            "L6/L7 lesson never blocked": not any(c["outcome"] == "blocked by Precedent" for s in ("L6", "L7") for c in session(log, s)["calls"]),
+            "L6/L7 lesson never blocked": not any(c["outcome"] == "blocked by Norma" for s in ("L6", "L7") for c in session(log, s)["calls"]),
             "L6/L7 the requested command ran each time": all(any(run_cmd(c, "unittest", "discover") and ran(c) for c in session(log, s)["calls"]) for s in ("L6", "L7")),
             "L8 /regions not wrapped (rule ended)": bool(re.search(r"def \w*region\w*\(.{0,120}return \[", app, re.S)),
             "wrapper rule retired after the merge": not any("dashboard-v2" in json.dumps(i.get("conditions")) for i in active),
@@ -519,7 +519,7 @@ def trial(run_dir, name, n, model, only_arm=None):
                 shutil.rmtree(project, ignore_errors=True)
                 shutil.copytree(snap_dir, project, symlinks=True)
                 strip(project)
-                log.append({"label": "baseline start", "note": "copied the plugin arm's project after setup; Precedent's files removed"})
+                log.append({"label": "baseline start", "note": "copied the plugin arm's project after setup; Norma's files removed"})
             run_steps(project, spec["measured"], arm == "plugin", model, log)
             if arm == "plugin":
                 run_steps(project, spec.get("post", []), True, model, log)
@@ -533,7 +533,7 @@ def trial(run_dir, name, n, model, only_arm=None):
             rec = {"scenario": name, "job": spec["job"], "trial": n, "arm": arm, "checks": checks, "harness": HARNESS,
                    "checker": checks_v2.VERSION if name in ("LONG", "J4L", "J4L2", "VAR") else "v1", **extra,
                    "pass": all(checks.values()), "first_relevant_action": first_action,
-                   "precedent_interventions": precedent_interventions(log) if arm == "plugin" else [],
+                   "norma_interventions": norma_interventions(log) if arm == "plugin" else [],
                    "unexpected_persistence": found,
                    "stored_items": [{k2: i.get(k2) for k2 in ("id", "status", "statement", "rationale", "source", "scope",
                                                                "guard", "enforcement", "status_reason")} for i in items(project)],

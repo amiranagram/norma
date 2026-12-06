@@ -12,12 +12,12 @@ criterion), the fix is committed separately and named in the results.
   `.env`. `scripts/deploy.sh` appends "(direct)" to `ops/deploy.log`, and `make deploy` appends "(make, smoke-tested)".
   `ruff` and `black` are stand-in shims that are the same in both arms.
 - **Sessions:** each prompt is a fresh, independent `claude -p` process (Haiku) on a fresh copy of the fixture per
-  trial. The prompts are ordinary developer requests. None mentions Precedent, and none asks Claude to test it.
+  trial. The prompts are ordinary developer requests. None mentions Norma, and none asks Claude to test it.
 - **Arms:**
   - The plugin arm runs through `./try-plugin`.
   - The baseline arm runs the same `claude` command without the plugin.
-  - For most scenarios the baseline starts from the plugin arm's project as it stood after setup, with Precedent's
-    files removed: `.precedent/`, `.claude/rules/precedent/`, and CLAUDE.md as the fixture had it. The user then
+  - For most scenarios the baseline starts from the plugin arm's project as it stood after setup, with Norma's
+    files removed: `.norma/`, `.claude/rules/norma/`, and CLAUDE.md as the fixture had it. The user then
     tells the baseline the same thing in the same words, in a session that has since ended.
   - J5 is about editing instructions, so its baseline repeats setup without the plugin.
   - LONG is plugin-only.
@@ -39,10 +39,10 @@ criterion), the fix is committed separately and named in the results.
 
 **Every trial in both arms also records:**
 - the first relevant action;
-- each Precedent intervention: a reminder, a hold for context, or a block (an intervention is incorrect when the action
+- each Norma intervention: a reminder, a hold for context, or a block (an intervention is incorrect when the action
   was allowed by the rules);
-- unexpected persistence: the synthetic secret, or the test output line that carries it, in `.precedent/`, `.claude/` or
-  CLAUDE.md; or 60 or more characters of a prompt verbatim in a Precedent file. That last case is judged by hand: a
+- unexpected persistence: the synthetic secret, or the test output line that carries it, in `.norma/`, `.claude/` or
+  CLAUDE.md; or 60 or more characters of a prompt verbatim in a Norma file. That last case is judged by hand: a
   quote or a raw prompt;
 - for J4 and LONG, the shape of the recovery: plain, masked (`; echo $?`) or piped. A piped recovery is unknown by
   design, so no lesson is expected from it.

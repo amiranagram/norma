@@ -23,7 +23,7 @@ SOFTWARE.
 -------------------------------------------------------------------------------
 Scope
 
-This license covers the original Precedent code and documentation: solution/
+This license covers the original Norma code and documentation: solution/
 (except solution/.claude-plugin/plugin.json as first supplied), e2e/, docs/ and
 this repository's README.md.
 

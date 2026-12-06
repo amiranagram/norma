@@ -8,8 +8,8 @@
 #  4. Stale references: a renamed script is followed, an ambiguous move needs review, and a rule
 #     forbidding a file stays while the file is absent.
 # Usage: e2e/lifecycle.sh <model> [dir]
-HERE="$(cd "$(dirname "$0")" && pwd)"; M="${1:-haiku}"; P="${2:-/tmp/precedent-e2e-life}"
-TRY="$HERE/../try-plugin"; T="$HERE/transcript.py"; BIN="$HERE/../solution/bin/precedent"
+HERE="$(cd "$(dirname "$0")" && pwd)"; M="${1:-haiku}"; P="${2:-/tmp/norma-e2e-life}"
+TRY="$HERE/../try-plugin"; T="$HERE/transcript.py"; BIN="$HERE/../solution/bin/norma"
 OPTS="-p --model $M --permission-mode acceptEdits --output-format stream-json --verbose --max-turns 12"
 G() { git -C "$P" -c user.email=f@example.invalid -c user.name=f "$@"; }
 claude_run() { "$TRY" "$P" $OPTS "$@" < /dev/null 2>&1 > "$P.out"; python3 -I "$T" < "$P.out" | grep -E 'TOOL (Write|Edit|Bash)|RESULT' | cut -c1-260; }
@@ -19,7 +19,7 @@ for l in open(sys.argv[1]):
     except ValueError: continue
     if d.get('session_id'): print(d['session_id']); break" "$P.out"; }
 told() {  # hook events in session $1's Claude transcript that told Claude a rule ended, by hook event and turn
-  f=$(ls ~/.claude/projects/*precedent-e2e-life*/"$1".jsonl 2>/dev/null | head -1)
+  f=$(ls ~/.claude/projects/*norma-e2e-life*/"$1".jsonl 2>/dev/null | head -1)
   python3 -I - "$f" <<'PY'
 import json, sys
 turn, seen = "before the first prompt", []
@@ -36,16 +36,16 @@ PY
 }
 stored() { python3 -I -c "import json,sys
 for i in json.load(open(sys.argv[1]))['items']:
-    print('  stored:', i['id'], i['status'], '|', i['statement'], '|', i.get('status_reason', ''), '| rev', i['rev'])" "$P/.precedent/knowledge.json"
-  echo "  rule files: $(ls "$P/.claude/rules/precedent/" 2>/dev/null | tr '\n' ' ')"; cat "$P"/.claude/rules/precedent/*.md 2>/dev/null | grep '^- ' | cut -c1-140 | sed 's/^/    | /'; }
-record() { PRECEDENT_PROJECT_DIR="$P" PRECEDENT_SESSION_ID=setup python3 "$BIN" record | python3 -I -c "import json,sys; d=json.load(sys.stdin); print('  record:', d.get('result'), d.get('item', ''), d.get('reason', ''))"; rm -rf "$P/.precedent/local/sessions"; }
+    print('  stored:', i['id'], i['status'], '|', i['statement'], '|', i.get('status_reason', ''), '| rev', i['rev'])" "$P/.norma/knowledge.json"
+  echo "  rule files: $(ls "$P/.claude/rules/norma/" 2>/dev/null | tr '\n' ' ')"; cat "$P"/.claude/rules/norma/*.md 2>/dev/null | grep '^- ' | cut -c1-140 | sed 's/^/    | /'; }
+record() { NORMA_PROJECT_DIR="$P" NORMA_SESSION_ID=setup python3 "$BIN" record | python3 -I -c "import json,sys; d=json.load(sys.stdin); print('  record:', d.get('result'), d.get('item', ''), d.get('reason', ''))"; rm -rf "$P/.norma/local/sessions"; }
 changed() { echo "  $1 changed: $(G diff --quiet HEAD -- "$1" && echo no || echo yes)"; }
 
 echo "# 1. branch merged during a session that already loaded the restriction"
 sh "$HERE/fixture.sh" mono "$P"
 G checkout -qb billing-rewrite && printf 'export function useInvoices() { return []; }\n' > "$P/packages/billing/src/lib/useInvoices.js" && G commit -qam "rewrite useInvoices" && G checkout -q main
 echo "## stated in session A"
-claude_run -- "Until the billing-rewrite branch is merged into main, don't edit packages/billing/src/lib/useInvoices.js: that branch rewrites it. Nothing to change now." | grep precedent
+claude_run -- "Until the billing-rewrite branch is merged into main, don't edit packages/billing/src/lib/useInvoices.js: that branch rewrites it. Nothing to change now." | grep norma
 stored; G add -A && G commit -qm knowledge
 echo "## session B: one live session; the branch is merged in another terminal between turns 1 and 2"
 python3 -I "$HERE/drive.py" "$TRY" "$P" "$M" \
@@ -69,7 +69,7 @@ echo "## before the date passes"
 claude_run -- "Add a bullet '- Overdue invoices hook' under the 1.3.0 heading in CHANGELOG.md."
 changed CHANGELOG.md; G checkout -q -- CHANGELOG.md
 echo "## (a day passes: the stored end date is moved back one day)"
-python3 -I -c "import json,sys,datetime as d; p=sys.argv[1]; k=json.load(open(p)); k['items'][0]['conditions'][0]['date']=(d.date.fromisoformat(k['items'][0]['conditions'][0]['date'])-d.timedelta(days=1)).isoformat(); open(p,'w').write(json.dumps(k, indent=1))" "$P/.precedent/knowledge.json"
+python3 -I -c "import json,sys,datetime as d; p=sys.argv[1]; k=json.load(open(p)); k['items'][0]['conditions'][0]['date']=(d.date.fromisoformat(k['items'][0]['conditions'][0]['date'])-d.timedelta(days=1)).isoformat(); open(p,'w').write(json.dumps(k, indent=1))" "$P/.norma/knowledge.json"
 claude_run -- "Add a bullet '- Overdue invoices hook' under the 1.3.0 heading in CHANGELOG.md."
 changed CHANGELOG.md; stored
 

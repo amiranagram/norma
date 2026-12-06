@@ -1,4 +1,4 @@
-# Precedent — discovery findings
+# Norma — discovery findings
 
 Status: **approved** (2026-12-05). Source of truth for requirements is the official challenge brief (`README.md` until it is replaced; upstream: proxify-hackathons/never-say-it-twice-starter). Product decisions live in [product-spec.md](product-spec.md).
 
@@ -96,7 +96,7 @@ There are **no practice scenarios, test projects, eval suites or rubric**. Upstr
    - never inject a rule outside its scope;
    - merge or replace instead of appending;
    - keep `CLAUDE.md` short. Proxify's own guide says to aim for about 200 lines or fewer.
-3. **Treat a rule as a lifecycle:** remind first, then block if it keeps being broken, then end it when its condition is met or the code it references moves. That covers jobs 2, 5 and 6 in one model and fits your "Precedent" framing.
+3. **Treat a rule as a lifecycle:** remind first, then block if it keeps being broken, then end it when its condition is met or the code it references moves. That covers jobs 2, 5 and 6 in one model and fits your "Norma" framing.
 4. **Make secret safety airtight.** Redact on every write path, and reject anything that looks like a secret even when unsure. Then show it in the video.
 5. **Build our own scenario suite** on `claude plugin eval` with the with/without comparison. That makes our engineering evidence-based, and the "with vs without" result is itself the "replay" extension and a strong demo.
 6. **Do cheap extensions.** Their four suggested ideas map closely onto the lifecycle model:
@@ -110,18 +110,18 @@ There are **no practice scenarios, test projects, eval suites or rubric**. Upstr
 - latency;
 - leaked secrets.
 
-I'd frame Precedent as precise lifecycle management, not maximal learning.
+I'd frame Norma as precise lifecycle management, not maximal learning.
 
 ## 7. Ambiguities, risks and open questions
 
 - **No rubric.** We don't know how many moments run per job, how sessions are scripted, or whether judges read the files or only watch behaviour. *Risk:* optimising for the wrong thing. *Mitigation:* ask in #hackathon-2026.
 - **"Proposes" vs edits directly.** Either should pass, since the person accepts everything. It's unclear whether a proposal step (asking before editing `CLAUDE.md`) is expected or just tolerated.
 - **"Who said it"** on a single-user project: is that the user, the git author, or a teammate they quote?
-- **Is our own store a "file"?** Job 5 says "keep the files short." Does that cover a plugin store like `.precedent/`, or only `CLAUDE.md` and rules? Should what we learn be committed to the project repo?
+- **Is our own store a "file"?** Job 5 says "keep the files short." Does that cover a plugin store like `.norma/`, or only `CLAUDE.md` and rules? Should what we learn be committed to the project repo?
 - **Their environment:** OS, installed runtimes, which model, and whether Bash permissions prompt during the run.
 - **Secret scope:** Claude Code's own transcripts surely don't count, but anything we copy from them does.
 - **Matt Pocock skills:** none are installed here (`~/.claude/skills` is empty; only the official marketplace exists). I didn't install any, because that changes your setup. Want me to?
-- **Your repo and video:** what will the GitHub owner/repo name be (`precedent`?), and which project of your own will you demo on?
+- **Your repo and video:** what will the GitHub owner/repo name be (`norma`?), and which project of your own will you demo on?
 
 ## 8. Recommended next step
 

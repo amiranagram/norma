@@ -26,7 +26,7 @@ INSPECT = {"cat", "ls", "grep", "rg", "ag", "find", "fd", "head", "tail", "echo"
            "less", "more", "file", "stat", "tree", "env", "printenv", "awk", "sort", "uniq", "cut", "diff", "du", "df",
            "jq", "date", "whoami", "id", "uname", "sleep", "true", "false", "git", "gh", "man", "history", "readlink",
            "realpath", "basename", "dirname", "sed", "tr", "xargs", "column", "nl", "od", "xxd", "hexdump", "test", "[",
-           "precedent", "cd", "export", "set", "source", "."}
+           "norma", "cd", "export", "set", "source", "."}
 RUNNER_ONLY = {"npm", "pnpm", "yarn", "npx", "bun", "make", "node", "python", "python3", "pip", "uv", "go", "cargo",
                "sh", "bash", "zsh", "deno", "gradle", "mvn", "dotnet", "ruby", "bundle", "rake", "php", "composer"}
 # Tools whose name says the task (`python3 -m unittest`, `npx jest`): found by the M6 evaluation,

@@ -1,4 +1,4 @@
-"""`precedent` command line: used by Claude (via Bash) and by the hooks launcher."""
+"""`norma` command line: used by Claude (via Bash) and by the hooks launcher."""
 from __future__ import annotations
 
 import json
@@ -7,17 +7,17 @@ from typing import List
 
 from .items import ITEM_ID
 
-USAGE = """usage: precedent <command>
+USAGE = """usage: norma <command>
   record            read one JSON record on stdin and keep it (see the protocol in the session context)
   dismiss <cN>...   mark cue(s) as not durable
-  status            list what Precedent knows
+  status            list what Norma knows
   forget <k-id>     retire an item at the user's request
-  undo [k-id]       revert Precedent's last change (or the one about k-id)
+  undo [k-id]       revert Norma's last change (or the one about k-id)
   end <k-id>        end a temporary rule because its condition is met
   confirm <k-id>    keep a rule that needs review, as written (or confirm an observed lesson)
   enforce <k-id>    block actions that break a guarded rule from now on (only when the user asks)
-  reconcile [--force]  regenerate .claude/rules/precedent/ from the store
-  repair            restore .precedent/knowledge.json from the last good copy
+  reconcile [--force]  regenerate .claude/rules/norma/ from the store
+  repair            restore .norma/knowledge.json from the last good copy
   hook <event>      (used by Claude Code hooks)"""
 
 
@@ -29,8 +29,8 @@ def main(argv: List[str]) -> int:
     if cmd == "hook":
         from .hooks import main as hook_main
         return hook_main(args[0] if args else "")
-    from .service import Precedent, find_root
-    app = Precedent(find_root())
+    from .service import Norma, find_root
+    app = Norma(find_root())
     if cmd == "record":
         result = app.record(sys.stdin.read())
         print(json.dumps(result, ensure_ascii=False, indent=1))
@@ -48,7 +48,7 @@ def main(argv: List[str]) -> int:
         return 0 if result["result"] == "retired" else 1
     if cmd in ("end", "confirm", "enforce"):
         if len(args) != 1 or not ITEM_ID.match(args[0]):
-            print(json.dumps({"result": "rejected", "reason": f"usage: precedent {cmd} <k-id>"}))
+            print(json.dumps({"result": "rejected", "reason": f"usage: norma {cmd} <k-id>"}))
             return 2
         result = {"end": app.end, "confirm": app.confirm, "enforce": app.enforce}[cmd](args[0])
         print(json.dumps(result))

@@ -5,9 +5,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from precedent import hooks
-from precedent.secrets import SecretGuard
-from precedent.service import Precedent
+from norma import hooks
+from norma.secrets import SecretGuard
+from norma.service import Norma
 
 DAY = dt.datetime(2026, 12, 6, 10, 0, tzinfo=dt.timezone.utc)
 
@@ -38,7 +38,7 @@ class Clock:
 
 
 def app_for(root, clock=None):
-    return Precedent(root, guard=SecretGuard(root, environ={}), now=clock or Clock(DAY), session_id="s1")
+    return Norma(root, guard=SecretGuard(root, environ={}), now=clock or Clock(DAY), session_id="s1")
 
 
 def rec(app, **kw):
@@ -78,7 +78,7 @@ class DateExpiry(unittest.TestCase):
     def test_session_start_tells_the_person_not_claude_a_rule_ended(self):
         # The agreed design (restored in M6.1): a session that never had the rule gets no unsolicited notice.
         from unittest import mock
-        from precedent import hooks
+        from norma import hooks
         r = rec(self.a, statement="Do not edit CHANGELOG.md during the code freeze",
                 conditions=[{"type": "until_date", "date": "2026-12-07"}])
         self.clock.value = DAY + dt.timedelta(days=2)
@@ -301,7 +301,7 @@ class ForgottenParent(unittest.TestCase):
 
     def test_an_existing_orphan_is_inactive_before_any_repair(self):
         self.orphan_store()
-        from precedent import enforce, items as domain, projector
+        from norma import enforce, items as domain, projector
         data = json.loads(self.a.paths.knowledge.read_text())["items"]
         self.assertNotIn(self.x, [i["id"] for i in domain.active(data)])
         self.assertNotIn(self.x, "".join(projector.render(data).values()))
@@ -333,7 +333,7 @@ class Hooks(unittest.TestCase):
         self.rule_file = str(next(self.a.paths.rules.glob("*.md")))
 
     def session(self, sid):
-        return Precedent(self.root, guard=SecretGuard(self.root, environ={}), now=Clock(DAY), session_id=sid)
+        return Norma(self.root, guard=SecretGuard(self.root, environ={}), now=Clock(DAY), session_id=sid)
 
     def ctx(self, out):
         return ((out or {}).get("hookSpecificOutput") or {}).get("additionalContext") or ""

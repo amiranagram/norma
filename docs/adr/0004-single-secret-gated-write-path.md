@@ -5,4 +5,4 @@ A persisted secret scores 0, so `store.persist` is the only writer in the plugin
 - token patterns and entropy;
 - a restricted input schema.
 
-It fails closed: when in doubt, nothing is written. Hooks themselves fail open, so a Precedent bug never blocks the user's work. Raw prompts, tool output and error text are never persisted.
+It fails closed: when in doubt, nothing is written. Hooks themselves fail open, so a Norma bug never blocks the user's work. Raw prompts, tool output and error text are never persisted.

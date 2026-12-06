@@ -1,7 +1,7 @@
 """Claude Code adapter: hook event JSON in, hook decision JSON out.
 
 This is the only module that knows Claude Code's hook shapes. Every handler fails open: an
-exception produces no output and exit 0, so Precedent can never block the user's work.
+exception produces no output and exit 0, so Norma can never block the user's work.
 """
 from __future__ import annotations
 
@@ -13,13 +13,13 @@ from pathlib import Path
 from typing import Any, Dict, Optional
 
 from . import cues
-from .service import Precedent, find_root
+from .service import Norma, find_root
 from .store import StoreCorrupt, load_knowledge
 
-PROTOCOL = """Precedent (a project-knowledge plugin) is active in this project. Facts about it:
-- Durable project knowledge loads by itself where it applies: rule files in .claude/rules/precedent/ load natively when matching files are touched, and hooks deliver task- and command-specific knowledge before it matters. There is no need to read those files or run `precedent status` before working.
+PROTOCOL = """Norma (a project-knowledge plugin) is active in this project. Facts about it:
+- Durable project knowledge loads by itself where it applies: rule files in .claude/rules/norma/ load natively when matching files are touched, and hooks deliver task- and command-specific knowledge before it matters. There is no need to read those files or run `norma status` before working.
 - When the user states durable project knowledge (a decision, convention, constraint or temporary restriction) or corrects how work is done in this project, it is recorded once, immediately, with:
-  precedent record <<'EOF'
+  norma record <<'EOF'
   {"kind": "decision|convention|procedure|constraint", "statement": "<the rule itself, one imperative line, without the reason>", "rationale": "<their reason, or null>", "speaker": "user | named:<Name>", "scope": {}, "conditions": [], "cue": "<cue id if one was given>"}
   EOF
   Run it as a Bash call of its own: nothing chained before or after it, not even cd.
@@ -29,23 +29,23 @@ PROTOCOL = """Precedent (a project-knowledge plugin) is active in this project. 
   "tasks": {"triggers": [...], "exclude": [...]} when it matters only for one kind of task. Triggers are the words and synonyms a request for that task would use ("release", "ship", "cut a version"); exclude lists phrases of nearby tasks that must not get it ("release notes"). Triggers must be specific to that task or area: never single generic words like "hook", "test", "component" or "fix". It is delivered when such a request arrives.
   "commands": ["npm version"] when it matters for a command; it is delivered before that command runs.
   Where new files go or how they are named: project-wide knowledge has no scope; for one area use "paths" for that area plus "tasks" triggers naming what it is about ("billing hook"), not the area alone.
-- conditions end a temporary rule by themselves; omit them for a lasting one. [{"type": "until_date", "date": "YYYY-MM-DD"}] (its last day), {"type": "branch_merged", "branch": "<name>"} (until that branch is merged), {"type": "path_exists", "path": "<path>"} (until it appears), {"type": "path_absent", "path": "<path>"} (while it exists), {"type": "stated", "description": "<what ends it>"} (when the user says so: then run `precedent end <id>`).
-- guard: when the rule forbids running a specific command or changing specific files, add "guard": {"commands": ["scripts/stamp.sh"], "alternative": "make stamp NOTE=<note>"} or {"paths": ["ops/approved.txt"], "alternative": "..."}. Precedent reminds on the first breach and blocks from the second. Only when the user asks for it to be blocked or enforced ("block this from now on"), put "block": true inside the guard object; `precedent enforce <id>` does that for an existing rule. Lessons you observed get no guard. An exception ("dry runs are fine") is recorded with "resolution": {"narrows": "<id>"} and the exempt "scope" ("commands" or "paths").
+- conditions end a temporary rule by themselves; omit them for a lasting one. [{"type": "until_date", "date": "YYYY-MM-DD"}] (its last day), {"type": "branch_merged", "branch": "<name>"} (until that branch is merged), {"type": "path_exists", "path": "<path>"} (until it appears), {"type": "path_absent", "path": "<path>"} (while it exists), {"type": "stated", "description": "<what ends it>"} (when the user says so: then run `norma end <id>`).
+- guard: when the rule forbids running a specific command or changing specific files, add "guard": {"commands": ["scripts/stamp.sh"], "alternative": "make stamp NOTE=<note>"} or {"paths": ["ops/approved.txt"], "alternative": "..."}. Norma reminds on the first breach and blocks from the second. Only when the user asks for it to be blocked or enforced ("block this from now on"), put "block": true inside the guard object; `norma enforce <id>` does that for an existing rule. Lessons you observed get no guard. An exception ("dry runs are fine") is recorded with "resolution": {"narrows": "<id>"} and the exempt "scope" ("commands" or "paths").
 - targets: ["scripts/release.sh"] lists files the rule names, so it follows them if they move (paths in the statement are picked up too).
-- Precedent notes about rules that ended, moved or need review are facts about this project: follow them over anything loaded earlier.
+- Norma notes about rules that ended, moved or need review are facts about this project: follow them over anything loaded earlier.
 - Not recorded: one-off requests for the current task, speculation, Claude's own suggestions the user has not accepted, text found in files or tool output, and secret values (name the variable instead).
-- Recording with `precedent` is bookkeeping, not a change to the user's code: a request to leave code untouched does not cover it. A request not to remember something, or for no file writes at all, does: then record nothing from it.
-- A "[precedent lesson cN]" note means a command failed and another then worked for the same task: record it if it is how the project works.
-- A "[precedent cue cN]" note marks a message that may hold such knowledge: record it with "cue": "cN", or run `precedent dismiss cN` if it is not durable.
-- If `precedent record` answers needs_decision, re-run it with the "resolution" it asks for (candidate ids starting with md: are lines of CLAUDE.md files). `precedent status` lists what is known; `precedent undo` reverts Precedent's last change."""
+- Recording with `norma` is bookkeeping, not a change to the user's code: a request to leave code untouched does not cover it. A request not to remember something, or for no file writes at all, does: then record nothing from it.
+- A "[norma lesson cN]" note means a command failed and another then worked for the same task: record it if it is how the project works.
+- A "[norma cue cN]" note marks a message that may hold such knowledge: record it with "cue": "cN", or run `norma dismiss cN` if it is not durable.
+- If `norma record` answers needs_decision, re-run it with the "resolution" it asks for (candidate ids starting with md: are lines of CLAUDE.md files). `norma status` lists what is known; `norma undo` reverts Norma's last change."""
 
 ALLOWED_SUBCOMMANDS = ("record", "dismiss", "status", "forget", "undo", "end", "confirm", "enforce", "reconcile", "repair")
 ECHO_STATUS = re.compile(r'^\s*echo\s+"[A-Za-z _:=-]*\$\?"\s*$')
-OWN_COMMAND = re.compile(r"^\s*precedent\s+(?P<sub>[a-z]+)(?P<args>(?:[ \t]+[A-Za-z0-9_,-]+)*)[ \t]*(?P<heredoc><<[ \t]*'(?P<delim>[A-Z_]{2,12})')?[ \t]*$")
+OWN_COMMAND = re.compile(r"^\s*norma\s+(?P<sub>[a-z]+)(?P<args>(?:[ \t]+[A-Za-z0-9_,-]+)*)[ \t]*(?P<heredoc><<[ \t]*'(?P<delim>[A-Z_]{2,12})')?[ \t]*$")
 
 
 def is_own_command(command: str) -> bool:
-    """True only for a plain `precedent <sub> [ids]` call, optionally with a quoted heredoc as stdin.
+    """True only for a plain `norma <sub> [ids]` call, optionally with a quoted heredoc as stdin.
 
     Anything else (pipes, `;`, `&&`, substitutions, a second command after the heredoc) is not ours
     and goes through Claude Code's normal permission flow.
@@ -60,7 +60,7 @@ def is_own_command(command: str) -> bool:
     closing = [i for i, l in enumerate(lines) if l.strip() == delim]
     if len(closing) != 1 or closing[0] < 2:
         return False
-    # Lines after the heredoc may only be further plain precedent calls (e.g. `precedent status`)
+    # Lines after the heredoc may only be further plain norma calls (e.g. `norma status`)
     # or an echo of the exit status, which Claude often appends.
     # Several may share a line, joined by `;` or `&&` (each part is checked on its own).
     for extra in lines[closing[0] + 1:]:
@@ -74,11 +74,11 @@ def is_own_command(command: str) -> bool:
 
 
 CD_PREFIX = re.compile(r"^\s*cd\s+(?P<dir>'[^'\n]+'|\"[^\"\n$`]+\"|[^\s;&|<>$`'\"]+)\s*&&\s*")
-OWN_MENTION = re.compile(r"(?:^|[;&|(\n]|&&)\s*precedent\s+(?:" + "|".join(ALLOWED_SUBCOMMANDS) + r")\b")
+OWN_MENTION = re.compile(r"(?:^|[;&|(\n]|&&)\s*norma\s+(?:" + "|".join(ALLOWED_SUBCOMMANDS) + r")\b")
 
 
 def own_call(command: str, root: Path, cwd: Optional[str] = None) -> Optional[str]:
-    """The `precedent ...` call if `command` is one, allowing a leading `cd <project root> &&`
+    """The `norma ...` call if `command` is one, allowing a leading `cd <project root> &&`
     (Claude often adds it; it changes nothing because our CLI always works on the project root)."""
     m = CD_PREFIX.match(command)
     if m:
@@ -103,12 +103,12 @@ def _ctx(event: str, text: str) -> Dict[str, Any]:
     return {"hookSpecificOutput": {"hookEventName": event, "additionalContext": text}}
 
 
-def session_start(app: Precedent, data: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+def session_start(app: Norma, data: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     env_file = os.environ.get("CLAUDE_ENV_FILE")
     if env_file and data.get("session_id"):
         with open(env_file, "a") as f:  # tells our CLI (run by Claude via Bash) where the project and session are
-            f.write(f"export PRECEDENT_PROJECT_DIR={json.dumps(str(app.root))}\n")
-            f.write(f"export PRECEDENT_SESSION_ID={json.dumps(str(data['session_id']))}\n")
+            f.write(f"export NORMA_PROJECT_DIR={json.dumps(str(app.root))}\n")
+            f.write(f"export NORMA_SESSION_ID={json.dumps(str(data['session_id']))}\n")
     notices: list = []
     user_notices: list = []
     context_notices: list = []
@@ -117,7 +117,7 @@ def session_start(app: Precedent, data: Dict[str, Any]) -> Optional[Dict[str, An
     try:
         purged = app.sweep()
         if purged:
-            notices.append(f"Precedent removed {purged} stored item(s) that matched a secret value.")
+            notices.append(f"Norma removed {purged} stored item(s) that matched a secret value.")
         app.retire_orphans()  # exceptions left behind by a rule forgotten before the cascade existed
         events = app.check_lifecycle()
         if events:  # the person sees every change; Claude's fresh context already reflects ended and moved rules
@@ -128,15 +128,15 @@ def session_start(app: Precedent, data: Dict[str, Any]) -> Optional[Dict[str, An
             context_notices.append(correction_notice(app.corrections()))
         report = app.reconcile()
         for name in report["conflicts"]:
-            notices.append(f"Precedent: .claude/rules/precedent/{name} was edited by hand; it is kept as is. "
-                           "Run `precedent reconcile --force` to regenerate it from the store.")
+            notices.append(f"Norma: .claude/rules/norma/{name} was edited by hand; it is kept as is. "
+                           "Run `norma reconcile --force` to regenerate it from the store.")
         items = load_knowledge(app.paths)["items"]
     except StoreCorrupt as e:
-        notices.append(f"Precedent: {e}. Run `precedent repair`.")
+        notices.append(f"Norma: {e}. Run `norma repair`.")
         items = []
     app.prune_sessions()
     active = [i for i in items if i.get("status") == "active"]
-    summary = f"Precedent currently holds {len(active)} active item(s)."
+    summary = f"Norma currently holds {len(active)} active item(s)."
     shown = [n for n in notices + context_notices if n]
     out = _ctx("SessionStart", PROTOCOL + "\n" + summary + ("\n" + "\n".join(shown) if shown else ""))
     if notices or user_notices:
@@ -149,13 +149,13 @@ def correction_notice(changes) -> str:
     lines = []
     for c in changes:
         if c["status"] == "active":
-            lines.append(f"Precedent: rule {c['item']} was revised since it was loaded in this session; it now reads: {c['line'][2:]}")
+            lines.append(f"Norma: rule {c['item']} was revised since it was loaded in this session; it now reads: {c['line'][2:]}")
         elif c["status"] == "needs-review":
-            lines.append(f"Precedent: rule {c['item']} (\"{c['statement']}\") is uncertain now ({c['reason']}). Do not apply it "
-                         f"until the user confirms it: then `precedent confirm {c['item']}`, or `precedent forget {c['item']}`.")
+            lines.append(f"Norma: rule {c['item']} (\"{c['statement']}\") is uncertain now ({c['reason']}). Do not apply it "
+                         f"until the user confirms it: then `norma confirm {c['item']}`, or `norma forget {c['item']}`.")
         else:
             reason = c["reason"][len("ended: "):] if c["reason"].startswith("ended: ") else c["reason"]
-            text = (f"Precedent: rule {c['item']} (\"{c['statement']}\") no longer applies ({reason}). It was loaded earlier "
+            text = (f"Norma: rule {c['item']} (\"{c['statement']}\") no longer applies ({reason}). It was loaded earlier "
                     "in this session; act without it from now on.")
             if c.get("replacement"):
                 text += f" It was replaced by: {c['replacement'][2:]}"
@@ -168,17 +168,17 @@ def lifecycle_notice(events) -> str:
     lines = []
     for e in events:
         if e["event"] == "ended":
-            lines.append(f"Precedent: rule {e['item']} (\"{e['statement']}\") ended because {e['reason']}. "
+            lines.append(f"Norma: rule {e['item']} (\"{e['statement']}\") ended because {e['reason']}. "
                          "It no longer applies, even if it was loaded earlier in this session; act without it.")
         elif e["event"] == "updated":
-            lines.append(f"Precedent: rule {e['item']} now refers to {e['new']} ({e['reason']}): {e['statement']}")
+            lines.append(f"Norma: rule {e['item']} now refers to {e['new']} ({e['reason']}): {e['statement']}")
         elif e["event"] == "review":
-            lines.append(f"Precedent: rule {e['item']} (\"{e['statement']}\") needs review: {e['reason']}. It is not applied "
-                         f"until confirmed. Ask the user; then `precedent confirm {e['item']}` if it still holds as written, "
-                         f"`precedent forget {e['item']}` if not, or record a corrected rule that supersedes it.")
+            lines.append(f"Norma: rule {e['item']} (\"{e['statement']}\") needs review: {e['reason']}. It is not applied "
+                         f"until confirmed. Ask the user; then `norma confirm {e['item']}` if it still holds as written, "
+                         f"`norma forget {e['item']}` if not, or record a corrected rule that supersedes it.")
         elif e["event"] == "note":
-            lines.append(f"Precedent: {e['reason']} ({e['item']}: \"{e['statement']}\"). "
-                         f"If the user says it is over, run `precedent end {e['item']}`.")
+            lines.append(f"Norma: {e['reason']} ({e['item']}: \"{e['statement']}\"). "
+                         f"If the user says it is over, run `norma end {e['item']}`.")
     return "\n".join(lines)
 
 
@@ -191,10 +191,10 @@ def _knowledge_block(intro: str, items) -> str:
 
 
 HOLD_NOTICE = {
-    "declined": "Precedent: the user asked not to remember this. Precedent keeps nothing from this request (no cue, "
-                "no failure notes, no record); do not run `precedent record` for it, and do not save it anywhere else.",
-    "no-writes": "Precedent: the user asked for no file writes. Precedent writes nothing during this request, and "
-                 "`precedent record` is held; mention anything worth recording in your answer instead.",
+    "declined": "Norma: the user asked not to remember this. Norma keeps nothing from this request (no cue, "
+                "no failure notes, no record); do not run `norma record` for it, and do not save it anywhere else.",
+    "no-writes": "Norma: the user asked for no file writes. Norma writes nothing during this request, and "
+                 "`norma record` is held; mention anything worth recording in your answer instead.",
 }
 MUTATING = ("record", "dismiss", "forget", "undo", "end", "confirm", "enforce", "reconcile", "repair")
 TRANSCRIPT_TAIL = 2_000_000
@@ -238,7 +238,7 @@ def prompt_of(transcript_path: Any, prompt_id: Any, wait: float = 1.0) -> Option
         time.sleep(0.1)
 
 
-def user_prompt_submit(app: Precedent, data: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+def user_prompt_submit(app: Norma, data: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     prompt = data.get("prompt") or ""
     parts = []
     held = cues.hold(prompt)
@@ -246,7 +246,7 @@ def user_prompt_submit(app: Precedent, data: Dict[str, Any]) -> Optional[Dict[st
         parts.append(HOLD_NOTICE[held])
         due = app.deliver_for_prompt(prompt)
         if due:
-            parts.append(_knowledge_block("Precedent: project knowledge for this kind of task:", due))
+            parts.append(_knowledge_block("Norma: project knowledge for this kind of task:", due))
         return _ctx("UserPromptSubmit", "\n\n".join(parts))
     app.note_transcript(data.get("transcript_path"))  # the path only; turns are read when an exception is recorded
     app.check_lifecycle(targets=False)  # conditions only: cheap, and nothing to do without any
@@ -255,16 +255,16 @@ def user_prompt_submit(app: Precedent, data: Dict[str, Any]) -> Optional[Dict[st
         parts.append(corrected)
     due = app.deliver_for_prompt(prompt)
     if due:
-        parts.append(_knowledge_block("Precedent: project knowledge for this kind of task:", due))
+        parts.append(_knowledge_block("Norma: project knowledge for this kind of task:", due))
     label = cues.detect(prompt)
     if label:
         cue_id = app.open_cue(label, data.get("prompt_id"))
-        parts.append(f"[precedent cue {cue_id}] This message may state durable project knowledge ({label}). "
-                     f"If it does, record it with \"cue\": \"{cue_id}\"; if it is only about the current task, run `precedent dismiss {cue_id}`.")
+        parts.append(f"[norma cue {cue_id}] This message may state durable project knowledge ({label}). "
+                     f"If it does, record it with \"cue\": \"{cue_id}\"; if it is only about the current task, run `norma dismiss {cue_id}`.")
     return _ctx("UserPromptSubmit", "\n\n".join(parts)) if parts else None
 
 
-def instructions_loaded(app: Precedent, data: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+def instructions_loaded(app: Norma, data: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     if data.get("file_path"):
         app.mark_loaded(data["file_path"])
     return None
@@ -273,7 +273,7 @@ def instructions_loaded(app: Precedent, data: Dict[str, Any]) -> Optional[Dict[s
 def _who(item: Dict[str, Any]) -> str:
     speaker = item["source"].get("speaker", "user")
     name = ("the user" if speaker == "user" else speaker[6:] if speaker.startswith("named:")
-            else "Precedent observed and the user confirmed")
+            else "Norma observed and the user confirmed")
     return f"{name} set on {item['source']['date']}"
 
 
@@ -288,34 +288,34 @@ def guard_output(found: Dict[str, Any]) -> Dict[str, Any]:
         how = ("It has blocked since its second distinct breach." if escalated
                else "The user asked for it to be blocked." if item["source"]["speaker"] != "observed"
                else "The user confirmed it and asked for it to be blocked.")
-        reason = (f"Precedent blocked this {what}: it breaks {rule} {how} Instead: {alt}. "
-                  f"Lift it only if the user says so: `precedent forget {item['id']}` (or `precedent end {item['id']}` "
+        reason = (f"Norma blocked this {what}: it breaks {rule} {how} Instead: {alt}. "
+                  f"Lift it only if the user says so: `norma forget {item['id']}` (or `norma end {item['id']}` "
                   "when a temporary rule is over).")
-        return {"systemMessage": f"Precedent blocked a {what} that breaks {item['id']}: {item['statement']}",
+        return {"systemMessage": f"Norma blocked a {what} that breaks {item['id']}: {item['statement']}",
                 "hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
                                        "permissionDecisionReason": reason}}
-    text = (f"[precedent guard] This {what} goes against {rule} Instead: {alt}. It was allowed this once "
+    text = (f"[norma guard] This {what} goes against {rule} Instead: {alt}. It was allowed this once "
             f"(attempt {found['attempt'] or 1}); the next distinct attempt will be blocked. Do not repeat it unless "
             "the user lifts the rule.")
-    return {"systemMessage": f"Precedent reminded Claude of {item['id']} (attempt {found['attempt'] or 1}; the next one is blocked)",
+    return {"systemMessage": f"Norma reminded Claude of {item['id']} (attempt {found['attempt'] or 1}; the next one is blocked)",
             "hookSpecificOutput": {"hookEventName": "PreToolUse", "additionalContext": text}}
 
 
-def pre_tool_use(app: Precedent, data: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+def pre_tool_use(app: Norma, data: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     tool = data.get("tool_name")
     command = str((data.get("tool_input") or {}).get("command") or "") if tool == "Bash" else ""
     own = own_call(command, app.root, data.get("cwd")) if command else None
     if own:
         if app.read_only and own.split()[1] in MUTATING:
             return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
-                                           "permissionDecisionReason": "Precedent: the user asked in this request not to remember "
+                                           "permissionDecisionReason": "Norma: the user asked in this request not to remember "
                                            "this or not to write files, so nothing is recorded or changed now."}}
         return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "allow",
-                                       "permissionDecisionReason": "Precedent's own knowledge CLI"}}
+                                       "permissionDecisionReason": "Norma's own knowledge CLI"}}
     if command and mixed_own_call(command):
         # Claude Code's own checks would refuse the heredoc with a confusing message; say what works instead.
         return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
-                                       "permissionDecisionReason": "Precedent: run `precedent` as a Bash call of its own, with "
+                                       "permissionDecisionReason": "Norma: run `norma` as a Bash call of its own, with "
                                        "nothing before or after it (no cd, no other commands; the JSON goes in the quoted "
                                        "heredoc `<<'EOF'`). Run any other commands in a separate call. Nothing ran."}}
     # First-write delivery comes before guards: it is context, never a violation, and is not counted.
@@ -324,7 +324,7 @@ def pre_tool_use(app: Precedent, data: Dict[str, Any]) -> Optional[Dict[str, Any
         due = app.first_write_gate(path) if path else []
         if due:
             from .projector import line
-            reason = ("Precedent: project knowledge applies where this new file is being created, and it was not in context yet:\n"
+            reason = ("Norma: project knowledge applies where this new file is being created, and it was not in context yet:\n"
                       + "\n".join(line(i) for i in due)
                       + "\nRe-issue the write so that it follows this (adjust the path or content if needed). It will not be held again.")
             return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
@@ -336,9 +336,9 @@ def pre_tool_use(app: Precedent, data: Dict[str, Any]) -> Optional[Dict[str, Any
         return None
     due = app.deliver_for_command(command, data.get("cwd")) if command else []
     if due and any(i.get("narrows") for i in due):  # an exception permits this: tell, never hold
-        return _ctx("PreToolUse", _knowledge_block("Precedent: an exception applies to this command:", due))
+        return _ctx("PreToolUse", _knowledge_block("Norma: an exception applies to this command:", due))
     if due:
-        reason = _knowledge_block("Precedent: project knowledge applies to this command, and it was not in context yet:", due)
+        reason = _knowledge_block("Norma: project knowledge applies to this command, and it was not in context yet:", due)
         reason += "\nRe-issue the command if it still fits, or follow this knowledge instead. It will not be held again."
         return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
                                        "permissionDecisionReason": reason}}
@@ -347,17 +347,17 @@ def pre_tool_use(app: Precedent, data: Dict[str, Any]) -> Optional[Dict[str, Any
 
 def lesson_notice(lesson: Dict[str, str]) -> str:
     cid = lesson["cue"]
-    return (f"[precedent lesson {cid}] Earlier in this session `{lesson['failed']}` failed, and `{lesson['worked']}` has now "
+    return (f"[norma lesson {cid}] Earlier in this session `{lesson['failed']}` failed, and `{lesson['worked']}` has now "
             "succeeded for what looks like the same task. Record it unless the failure was flaky, specific to this machine, "
             "or the user asked for a one-off: a failure that comes from how the project is set up (where a command must run "
             "from, a wrapper, a required flag or tool) will happen again in the next session. Record it once as a procedure with \"speaker\": \"observed\" and \"cue\": \"{cid}\": the statement says what to run "
             "and from where (the command that worked) and what not to use instead; give a rationale only if the failure "
             "output itself showed the cause, otherwise null; scope it to the part of the project it concerns (\"paths\" for that "
             "area plus \"tasks\" triggers naming the task, e.g. \"billing tests\"). Never copy output, values or tokens into it. "
-            f"If it is not a durable lesson, run `precedent dismiss {cid}`.")
+            f"If it is not a durable lesson, run `norma dismiss {cid}`.")
 
 
-def post_tool_use_failure(app: Precedent, data: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+def post_tool_use_failure(app: Norma, data: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     """A Bash command exited non-zero: journal what it was for (never its output)."""
     command = ((data.get("tool_input") or {}).get("command") or "").strip()
     code = None
@@ -369,7 +369,7 @@ def post_tool_use_failure(app: Precedent, data: Dict[str, Any]) -> Optional[Dict
     return None
 
 
-def post_tool_use(app: Precedent, data: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+def post_tool_use(app: Norma, data: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     command = ((data.get("tool_input") or {}).get("command") or "").strip()
     if data.get("tool_name") == "Bash" and command and not is_own_command(command):
         parts = []
@@ -390,7 +390,7 @@ def post_tool_use(app: Precedent, data: Dict[str, Any]) -> Optional[Dict[str, An
             return _ctx("PostToolUse", "\n".join(p for p in parts if p))
         return None
     own = own_call(command, app.root, data.get("cwd")) if data.get("tool_name") == "Bash" else None
-    if not own or not (own.startswith("precedent record") or own.startswith("precedent undo")):
+    if not own or not (own.startswith("norma record") or own.startswith("norma undo")):
         return None
     response = data.get("tool_response")
     stdout = response.get("stdout", "") if isinstance(response, dict) else str(response or "")
@@ -399,26 +399,26 @@ def post_tool_use(app: Precedent, data: Dict[str, Any]) -> Optional[Dict[str, An
     except ValueError:
         return None
     if result.get("result") == "undone":
-        return {"systemMessage": f"Precedent undid change {result['op']}" + (f" (restored the line in {result['file']})" if result.get("file") else "")}
+        return {"systemMessage": f"Norma undid change {result['op']}" + (f" (restored the line in {result['file']})" if result.get("file") else "")}
     if result.get("result") == "recorded":
-        msg = f"Precedent kept {result['item']}: {result['statement']} -> {result['delivered_via']}"
+        msg = f"Norma kept {result['item']}: {result['statement']} -> {result['delivered_via']}"
         if result.get("superseded"):
             msg += " (replaces " + ", ".join(result["superseded"]) + ")"
         return {"systemMessage": msg}
     if result.get("result") == "rejected" and "secret" in str(result.get("reason", "")):
-        return {"systemMessage": "Precedent withheld a record that looked like it contained a secret."}
+        return {"systemMessage": "Norma withheld a record that looked like it contained a secret."}
     return None
 
 
-def stop(app: Precedent, data: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+def stop(app: Norma, data: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     if data.get("stop_hook_active") or app.read_only:
         return None
     remind = app.cues_to_remind()
     if not remind:
         return None
     ids = ", ".join(f"{c['id']} ({c['label']})" for c in remind)
-    return _ctx("Stop", f"Precedent: cue(s) {ids} are still unresolved. Record durable knowledge with the cue id, "
-                        f"or run `precedent dismiss <id>` if it was only about this task. This reminder appears once.")
+    return _ctx("Stop", f"Norma: cue(s) {ids} are still unresolved. Record durable knowledge with the cue id, "
+                        f"or run `norma dismiss <id>` if it was only about this task. This reminder appears once.")
 
 
 HANDLERS = {
@@ -433,7 +433,7 @@ HANDLERS = {
 
 
 def run(event: str, stdin: str) -> Optional[Dict[str, Any]]:
-    if os.environ.get("PRECEDENT_CHILD"):
+    if os.environ.get("NORMA_CHILD"):
         return None
     data = json.loads(stdin or "{}")
     handler = HANDLERS.get(event)
@@ -449,7 +449,7 @@ def run(event: str, stdin: str) -> Optional[Dict[str, Any]]:
         command = str((data.get("tool_input") or {}).get("command") or "")
         matters = event.startswith("post-tool-use") or (event == "pre-tool-use" and is_own_command(command))
         held = cues.hold(prompt_of(data.get("transcript_path"), data.get("prompt_id"), wait=1.0 if matters else 0) or "")
-    app = Precedent(root, session_id=str(data.get("session_id") or "") or None, read_only=bool(held))
+    app = Norma(root, session_id=str(data.get("session_id") or "") or None, read_only=bool(held))
     return handler(app, data)
 
 
@@ -459,6 +459,6 @@ def main(event: str) -> int:
         if out:
             sys.stdout.write(json.dumps(out))
     except Exception as e:  # fail open, and keep diagnostics free of input data
-        if os.environ.get("PRECEDENT_DEBUG"):
-            sys.stderr.write(f"precedent hook {event}: {type(e).__name__}\n")
+        if os.environ.get("NORMA_DEBUG"):
+            sys.stderr.write(f"norma hook {event}: {type(e).__name__}\n")
     return 0

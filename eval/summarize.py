@@ -9,12 +9,12 @@ ORDER = ["J1", "J2a", "J2b", "J3", "J4", "J4L", "J4L2", "J5", "J6", "LONG", "VAR
 def main(run_dir):
     run_dir = Path(run_dir)
     recs = [json.loads(p.read_text()) for p in sorted(run_dir.glob("*.json"))]
-    out = [f"# {run_dir.name}", "", "| Scenario | Trial | Arm | Pass | Failed checks | First relevant action | Precedent interventions | Unexpected persistence | Recovery |",
+    out = [f"# {run_dir.name}", "", "| Scenario | Trial | Arm | Pass | Failed checks | First relevant action | Norma interventions | Unexpected persistence | Recovery |",
            "|---|---|---|---|---|---|---|---|---|"]
     totals = {}
     for r in sorted(recs, key=lambda r: (ORDER.index(r["scenario"]), r["trial"], r["arm"])):
         failed = [k for k, v in (r.get("checks") or {}).items() if not v] or ([r["harness_error"]] if r.get("harness_error") else [])
-        inter = "; ".join(f"{i['session']}: {i['what']} on `{i['call'][:60]}`" for i in r.get("precedent_interventions", [])) or "none"
+        inter = "; ".join(f"{i['session']}: {i['what']} on `{i['call'][:60]}`" for i in r.get("norma_interventions", r.get("precedent_interventions", []))) or "none"
         rec = r.get("recovery")
         rec_s = rec["shape"] if rec else ""
         first = (r.get("first_relevant_action") or "none").replace("|", "\\|").replace("\n", " ")

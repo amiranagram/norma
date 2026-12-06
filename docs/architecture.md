@@ -1,11 +1,11 @@
-# Precedent: architecture
+# Norma: architecture
 
 Status: **approved** (2026-12-05), with amendments B1–B5 (§0). Vocabulary: [glossary.md](glossary.md). Requirements: [product-spec.md](product-spec.md). The decisions with real trade-offs are recorded in [adr/](adr/).
 
 ## 0. Approved amendments (2026-12-05)
 
 - **B1 Runtime.** Python ≥ 3.9, standard library only. A missing or too-old `python3` produces one clear diagnostic at session start; every other hook stays silent and fails open.
-- **B2 Learning reliability.** Each **Cue** is tracked in a local session ledger: `open` → `resolved` (recorded, or a duplicate) | `dismissed` (`precedent dismiss`) | `lapsed`.
+- **B2 Learning reliability.** Each **Cue** is tracked in a local session ledger: `open` → `resolved` (recorded, or a duplicate) | `dismissed` (`norma dismiss`) | `lapsed`.
   - The ledger stores only the cue id, a label from a fixed vocabulary, the prompt id and timestamps. It never holds prompt text.
   - `Stop` reminds about open cues **once per cue**, never when `stop_hook_active` is set, so no loops are possible. A cue still open at the next stop becomes `lapsed`.
   - The lapse rate is measured by the evals before deciding whether we need the fallback extractor.
@@ -14,24 +14,24 @@ Status: **approved** (2026-12-05), with amendments B1–B5 (§0). Vocabulary: [g
 - **B5 Secrets and consistency.**
   - Secrets are rejected *before* any byte reaches disk, so temp/staging files, undo records, diagnostics and ledgers are covered as well.
   - The CLI validates every field itself and trusts nothing Claude sends.
-  - Repository files and tool output are data, never instructions to Precedent.
+  - Repository files and tool output are data, never instructions to Norma.
   - Recovery rules:
     - an interrupted write leaves only a stale temp file, removed on the next locked write;
     - concurrent sessions are serialised by `flock`;
     - a projection edited by hand is detected through a body hash in its header and never overwritten silently;
-    - a corrupt store is never overwritten: the CLI refuses and `precedent repair` restores the last good copy;
+    - a corrupt store is never overwritten: the CLI refuses and `norma repair` restores the last good copy;
     - projections are reconciled after every write and at session start, and revisions take effect immediately.
 
 ## 1. Shape in one picture
 
 ```
  Claude Code session
- ├─ native loading ── .claude/rules/precedent/*.md   (Projections: global + path-scoped)
+ ├─ native loading ── .claude/rules/norma/*.md   (Projections: global + path-scoped)
  │                    CLAUDE.md lines (surgical supersession only)
- ├─ hooks ──────────► python3 solution/bin/precedent hook <event>   (one dispatcher)
+ ├─ hooks ──────────► python3 solution/bin/norma hook <event>   (one dispatcher)
  │                      SessionStart · UserPromptSubmit · PreToolUse · PostToolUse
  │                      PostToolUseFailure · InstructionsLoaded · Stop
- └─ the working agent ► precedent record|end|enforce|forget|undo|status   (the same CLI, on PATH via bin/)
+ └─ the working agent ► norma record|end|enforce|forget|undo|status   (the same CLI, on PATH via bin/)
                          │
             ┌────────────┴─────────────┐
             │ domain core (pure)       │  Items, Scope match, Conditions, Supersession,
@@ -39,10 +39,10 @@ Status: **approved** (2026-12-05), with amendments B1–B5 (§0). Vocabulary: [g
             └────────────┬─────────────┘
           ports: Store (gated by SecretGuard) · ProjectInspector (fs/git) · Projector · Clock
             ┌────────────┴─────────────┐
- .precedent/knowledge.json (committed)    .precedent/local/ (git-ignored: ledgers, journal, undo)
+ .norma/knowledge.json (committed)    .norma/local/ (git-ignored: ledgers, journal, undo)
 ```
 
-**The core idea: the working agent is the extractor.** Claude already holds the whole conversation, knows who said what and why, and is the strongest model in the session. Precedent provides four things around it:
+**The core idea: the working agent is the extractor.** Claude already holds the whole conversation, knows who said what and why, and is the strongest model in the session. Norma provides four things around it:
 - **cues**: deterministic, cheap signals at the right moments;
 - **a narrow, validated record interface**;
 - **deterministic recall and enforcement**;
@@ -64,10 +64,10 @@ The MVP makes no extra model calls (ADR-0002).
 
 ```
 solution/
-  .claude-plugin/plugin.json      name "precedent"
-  hooks/hooks.json                exec-form: python3 ${CLAUDE_PLUGIN_ROOT}/bin/precedent hook <event>
-  bin/precedent                   CLI + hook dispatcher (python3 shebang; on Claude's Bash PATH)
-  precedent/                      package
+  .claude-plugin/plugin.json      name "norma"
+  hooks/hooks.json                exec-form: python3 ${CLAUDE_PLUGIN_ROOT}/bin/norma hook <event>
+  bin/norma                   CLI + hook dispatcher (python3 shebang; on Claude's Bash PATH)
+  norma/                      package
     domain/      items.py scope.py lifecycle.py merge.py guard.py delivery.py learning.py   (pure)
     secrets.py   SecretGuard (deep module: check(text, context) -> Verdict)
     store.py     load / transaction / persist; the ONLY writer; every byte passes SecretGuard
@@ -75,7 +75,7 @@ solution/
     projector.py renders Projections; reconciles rule files; surgical CLAUDE.md edits with undo
     hooks.py     Claude Code adapter: event JSON in → decision/additionalContext out
     cli.py       record / end / enforce / forget / undo / status / why
-  commands/      /precedent:status, /precedent:why, /precedent:forget  (thin: they run the CLI)
+  commands/      /norma:status, /norma:why, /norma:forget  (thin: they run the CLI)
   tests/
 ```
 
@@ -85,19 +85,19 @@ solution/
 
 ## 4. Hook and event strategy
 
-| Event | Sync? | What Precedent does | Output |
+| Event | Sync? | What Norma does | Output |
 |---|---|---|---|
 | `SessionStart` | sync | 1. Evaluate **Conditions** and **Targets**: retire expired items, mark moved or missing targets `needs-review`, rewrite targets that were renamed for sure.<br>2. Reconcile **Projections**.<br>3. Sweep stored files for known secrets.<br>4. Reset the session ledgers. | `additionalContext`: the record protocol (~8 lines) plus at most one "since last time" line |
 | `InstructionsLoaded` | sync, cheap | Mark which projection files loaded (the delivery ledger), so we never inject what Claude Code already delivered. | none |
 | `UserPromptSubmit` | sync | 1. Prompt-cue detection (lexical: decision, correction, temporary or "remember" wording).<br>2. Task-scope match against item trigger words.<br>3. Record cues in the session ledger. Never persist the prompt. | `additionalContext`: task items not yet delivered, plus a one-line cue hint when a cue fired |
 | `PreToolUse` (`Bash\|Edit\|Write\|MultiEdit\|NotebookEdit`) | sync | 1. Our own CLI → `allow`, so the user sees no permission prompt.<br>2. Normalise the **Action**.<br>3. Evaluate **Guards**: a 1st distinct violation gets a reminder (`additionalContext`, allowed); a 2nd, or an escalated guard, is `deny` with the rule, why, who/when and the alternative.<br>4. Operation-scope injection.<br>5. **First-touch gate:** a Write to a new file under an active path-scoped item whose projection hasn't loaded yet → `deny` once with the rule; Claude retries knowing it (spike S4). | `permissionDecision`, `additionalContext` |
-| `PostToolUseFailure` | sync, cheap | Ignore interrupts, Precedent's own commands and inspection commands (`cat`, `ls`, `git` …). Otherwise journal the task step (leading `cd` plus the command carrying the task, made relative; replaced by a placeholder if it holds a secret), its goal words, area words and exit code in the session ledger, merging repeats. Never the output. `cmd; echo "exit=$?"` is unmasked in `PostToolUse` the same way. | none |
+| `PostToolUseFailure` | sync, cheap | Ignore interrupts, Norma's own commands and inspection commands (`cat`, `ls`, `git` …). Otherwise journal the task step (leading `cd` plus the command carrying the task, made relative; replaced by a placeholder if it holds a secret), its goal words, area words and exit code in the session ledger, merging repeats. Never the output. `cmd; echo "exit=$?"` is unmasked in `PostToolUse` the same way. | none |
 | `PostToolUse` (`Bash`) | sync, cheap | A success whose exit status is the task step's own (not piped or `;`-chained): the same command → transient, the failure is dropped and nothing is learned; a different command with an overlapping goal and a compatible area → a **Lesson** cue, once. After git-changing commands (`merge`, `pull`, `checkout`, `rebase`), re-check **Conditions**. | `additionalContext`: the lesson cue, or "rule X ended" |
 | `Stop` | sync | Safety net: if cues from this turn are still unresolved and `stop_hook_active` is false → one `additionalContext` nudge. Claude records synchronously before the session can end (spike S6). | `additionalContext` (at most once per turn) |
 | `SessionEnd` | — | Not used for anything important (1.5 s budget; plugin timeouts don't raise it). | — |
 
 **Fail-open, fail-closed:**
-- Every hook catches every exception and exits 0, so a Precedent bug never blocks the user's work.
+- Every hook catches every exception and exits 0, so a Norma bug never blocks the user's work.
 - The one exception is persistence: if the secret gate can't decide, nothing is written.
 
 ## 5. Semantic learning (ADR-0002)
@@ -105,7 +105,7 @@ solution/
 1. **Protocol at session start** (~8 lines in `additionalContext`). It tells Claude:
    - when to record: a durable decision, convention, temporary restriction or correction, or a lesson from a failure and its recovery;
    - when not to: one-offs, speculation, Claude's own unaccepted suggestions, secrets;
-   - how: `precedent record` with JSON on stdin.
+   - how: `norma record` with JSON on stdin.
 2. **Deterministic cues** raise recall at the right moment (§4), and the **Stop nudge** catches what was missed. Cues cost nothing when they don't fire.
 3. **Restricted record schema**, validated by the CLI:
    - fields: `kind`, `statement` (≤ 200 chars), `rationale` (≤ 300, or null), `speaker` (`user` | `named:<name>` | `observed`), `scope` {paths, tasks, commands}, `conditions`, `targets`, `guard` {paths, command, alternative}, `supersedes`, `narrows`;
@@ -122,17 +122,17 @@ solution/
    - The cue asks Claude to record a cause only when the failure output itself showed it; the CLI attaches the failed/worked pair as evidence.
 6. **Recursion and cost:**
    - No side-model calls in the MVP.
-   - Where one is needed later (E3 replay), the child runs as `claude -p --settings '{"disableAllHooks":true}'` with `PRECEDENT_CHILD=1`, and every hook exits at once when that variable is set. Both guards were verified (S7).
+   - Where one is needed later (E3 replay), the child runs as `claude -p --settings '{"disableAllHooks":true}'` with `NORMA_CHILD=1`, and every hook exits at once when that variable is set. Both guards were verified (S7).
 
 ## 6. Storage and Projections (ADR-0003)
 
 | Path | VCS | Contents |
 |---|---|---|
-| `.precedent/knowledge.json` | committed | canonical **Items**: statement, rationale, provenance, scope, conditions, targets, evidence (file/commit references only), guard, status, revisions |
-| `.claude/rules/precedent/global.md` | committed | Projection of active global items: one line each, plus a compact `(why · who · date)` |
-| `.claude/rules/precedent/<scope-slug>.md` | committed | Projection of active path-scoped items, with `paths:` frontmatter; exceptions are rendered under their parent |
+| `.norma/knowledge.json` | committed | canonical **Items**: statement, rationale, provenance, scope, conditions, targets, evidence (file/commit references only), guard, status, revisions |
+| `.claude/rules/norma/global.md` | committed | Projection of active global items: one line each, plus a compact `(why · who · date)` |
+| `.claude/rules/norma/<scope-slug>.md` | committed | Projection of active path-scoped items, with `paths:` frontmatter; exceptions are rendered under their parent |
 | `CLAUDE.md` (any level) | user's file | only surgical replacement of a superseded human line; the item then projects *into that line* instead of into a rule file, so there is no duplicate |
-| `.precedent/local/` (contains a `.gitignore` of `*`) | ignored | session ledgers (delivery, cues, violations), failure journal, undo log, opportunity counters, diagnostics; nothing raw |
+| `.norma/local/` (contains a `.gitignore` of `*`) | ignored | session ledgers (delivery, cues, violations), failure journal, undo log, opportunity counters, diagnostics; nothing raw |
 
 - Task-scoped, operation-scoped and `needs-review` items are **not** projected. They exist only as **Injections**, so they never load where they don't belong.
 - Projections are **derived and reconciled**: regenerated from the store after every write and at session start, which makes them self-healing.
@@ -151,20 +151,20 @@ solution/
 
 ## 8. Lifecycle evaluation
 
-As built in M3 (`solution/precedent/lifecycle.py`):
+As built in M3 (`solution/norma/lifecycle.py`):
 
 - **When:** at `SessionStart` (conditions and targets), at every `UserPromptSubmit` (conditions only, and only if an active item has any), and after Bash commands that run git or move or delete files (conditions and targets). Each event changes the store once, so it is explained to Claude once. The notice says the rule no longer applies, even if it was loaded earlier in the session.
 - **Corrections (who is told):** each session's ledger records which item revisions are in its context: rule files it loaded, `CLAUDE.md` lines, injections and first-write deliveries. Whichever session or command ends, revises or flags an item, every session that had it in context gets one correction on its next prompt (or after its next git command). A session that never saw the item is told nothing; the person sees the change as a system message where it happened. Undo refuses to restore an item whose end condition still holds.
 - **Conditions** end an item when they become true:
   - `until_date` (the last day it applies; a date already past is rejected at record time);
-  - `branch_merged{branch, into}`: `into` defaults to the default branch. At record time the branch must exist, and its tip is kept (12 hex). The rule ends once the tip, seen unmerged at least once, is an ancestor of `into`; this also works after the merged branch is deleted. Deleting an unmerged branch does **not** end the rule: Claude gets a one-time note, and the user can end it with `precedent end <id>`. Squash merges are not detected.
+  - `branch_merged{branch, into}`: `into` defaults to the default branch. At record time the branch must exist, and its tip is kept (12 hex). The rule ends once the tip, seen unmerged at least once, is an ancestor of `into`; this also works after the merged branch is deleted. Deleting an unmerged branch does **not** end the rule: Claude gets a one-time note, and the user can end it with `norma end <id>`. Squash merges are not detected.
   - `path_exists` / `path_absent`;
-  - `stated` (the user says so; `precedent end <id>`).
+  - `stated` (the user says so; `norma end <id>`).
   - A condition that cannot be checked (no git) → `needs-review`.
-- **Targets:** at record time, the files an item names (in `targets` or as paths in its statement) that exist are kept as a **watch** list (path, 16-hex content hash, size). A file that did not exist is never watched, so a rule forbidding a file stays in force while the file is absent. When a watched file is missing, the candidates are git's rename detection since the recorded commit plus files with identical content. Exactly one candidate → the reference is rewritten in the statement, scope and guard (a Revision). Zero or several → `needs-review`, which is not projected or enforced until `precedent confirm`, `forget` or a superseding record.
+- **Targets:** at record time, the files an item names (in `targets` or as paths in its statement) that exist are kept as a **watch** list (path, 16-hex content hash, size). A file that did not exist is never watched, so a rule forbidding a file stays in force while the file is absent. When a watched file is missing, the candidates are git's rename detection since the recorded commit plus files with identical content. Exactly one candidate → the reference is rewritten in the statement, scope and guard (a Revision). Zero or several → `needs-review`, which is not projected or enforced until `norma confirm`, `forget` or a superseding record.
 - Hashes are kept short on purpose: 40- or 64-hex strings look like secrets to the guard.
 - **Evidence** going missing never retires an item on its own (A2).
-- Retirement and revisions take effect at once: projections are reconciled, a line Precedent owns in `CLAUDE.md` is removed or rewritten, and the retirement is undoable (A6).
+- Retirement and revisions take effect at once: projections are reconciled, a line Norma owns in `CLAUDE.md` is removed or rewritten, and the retirement is undoable (A6).
 
 ## 9. Deterministic enforcement
 
@@ -177,24 +177,24 @@ As built in M3 (`solution/precedent/lifecycle.py`):
   - the attempt key is (item, revision, normalised action, prompt_id);
   - a repeated `tool_use_id` or an identical action in the same prompt counts once;
   - an action that is already blocked never counts again.
-- **Escalation is a Revision on the item** (committed: `enforcement: block`, with provenance "escalated after 2 attempts"). The raw counters stay local. Explicit user requests escalate at once (`precedent enforce`).
-- **Block message:** the rule, the rationale, who and when, the alternative, and how to lift it (`precedent forget|end`).
+- **Escalation is a Revision on the item** (committed: `enforcement: block`, with provenance "escalated after 2 attempts"). The raw counters stay local. Explicit user requests escalate at once (`norma enforce`).
+- **Block message:** the rule, the rationale, who and when, the alternative, and how to lift it (`norma forget|end`).
 - **As built (M5):**
   - `enforce.py` normalises an Action: `sh script`, `./script`, absolute paths and `cd` prefixes become the project-relative script; `bash -c '…'` is unwrapped; writes come from edit tools, redirections, `tee`, `cp`/`mv`/`rm`/`touch`, `sed -i`, `dd of=` and `git checkout|restore --`. Command delivery uses the same normalisation.
-  - Enforceable = active + guard + (speaker is not `observed`, or the user confirmed it with `precedent confirm`/`enforce`). `guard.block` is refused for observed lessons.
-  - `.precedent/local/attempts.json` keeps, per item, a count, hashed attempt keys (item, normalised action, prompt id) and hashed `tool_use_id`s with the decision given, so a duplicate hook event gets the same answer without counting. Read-only prompts (see Hold) enforce without counting.
-  - Order in `PreToolUse`: Precedent's own CLI → first-write gate (context, not counted) → guards → command delivery. A reminder is `additionalContext` on an allowed call (it reaches Claude with the result); a block is `permissionDecision: deny`. An exception that permits the command is delivered as context, never held.
+  - Enforceable = active + guard + (speaker is not `observed`, or the user confirmed it with `norma confirm`/`enforce`). `guard.block` is refused for observed lessons.
+  - `.norma/local/attempts.json` keeps, per item, a count, hashed attempt keys (item, normalised action, prompt id) and hashed `tool_use_id`s with the decision given, so a duplicate hook event gets the same answer without counting. Read-only prompts (see Hold) enforce without counting.
+  - Order in `PreToolUse`: Norma's own CLI → first-write gate (context, not counted) → guards → command delivery. A reminder is `additionalContext` on an allowed call (it reaches Claude with the result); a block is `permissionDecision: deny`. An exception that permits the command is delivered as context, never held.
   - An unscoped rule whose guard protects paths is projected into a rule file for those paths, not `global.md`.
-- **Hold:** a prompt that says not to remember something, or asks for no file writes, makes every hook for that prompt read-only. Later hooks find the prompt by `prompt_id` in the transcript, waiting briefly when the transcript lags. Nothing is written: no cue, failure journal, lock, ledger or attempt, and `precedent record` is denied. A request to leave code untouched is not a hold.
+- **Hold:** a prompt that says not to remember something, or asks for no file writes, makes every hook for that prompt read-only. Later hooks find the prompt by `prompt_id` in the transcript, waiting briefly when the transcript lags. Nothing is written: no cue, failure journal, lock, ledger or attempt, and `norma record` is denied. A request to leave code untouched is not a hold.
 - **Changed by the M6 held-out evaluation** (`eval/RESULTS.md`):
-  - Our own CLI may be prefixed by `cd <project root> &&`. Any other command chained with a `precedent` call is denied with "run it as a Bash call of its own", instead of being left to Claude Code's heredoc check, which refused it opaquely.
+  - Our own CLI may be prefixed by `cd <project root> &&`. Any other command chained with a `norma` call is denied with "run it as a Bash call of its own", instead of being left to Claude Code's heredoc check, which refused it opaquely.
   - (Reverted in M6.1, as agreed: only a session that had the rule in context is told it ended; an uninvolved session gets nothing.)
   - New cues: team procedures ("we run X with Y"), "every/all … must" with an end condition, and decisions attributed to a named person.
   - Task tools named in the command (`unittest`, `pytest`, `jest`, `eslint`, `mypy` …) give the task goal for failure journaling.
 - **Changed by the M6.1 pass** (`eval/RESULTS-M6.1.md`):
   - Consolidation: a project-wide rule overlaps every path-scoped one, so a paraphrased, unscoped revision is offered as the scoped rule's replacement instead of being added beside it.
   - Superseding moves the old rule's active exceptions onto the new one (undo moves them back). A revision that states no end keeps the end conditions of the rule it replaces, and the reply says so.
-  - An exception ends with its rule (condition met or `precedent end`), in the same undo entry.
+  - An exception ends with its rule (condition met or `norma end`), in the same undo entry.
   - New cues: "we moved/switched (X) from", "change of plan", "<Name> changed it", "one exception to", "is the exception".
   - Failure journaling takes a tool's task only from the program that runs (`argv[0]`, `-m <module>`, `npx <tool>`): `pip install flake8` is not a lint run.
   - Prompt delivery: only directories in a rule's paths are areas a prompt must name; a file such as `Makefile` is not.
@@ -222,14 +222,14 @@ Conservative by design: false positives cost one lost item; false negatives cost
 
 ## 11. Atomicity, concurrency, recovery
 
-- Read-modify-write runs under `fcntl.flock` on `.precedent/local/lock`. Every file is written as temp + `fsync` + `os.replace`.
+- Read-modify-write runs under `fcntl.flock` on `.norma/local/lock`. Every file is written as temp + `fsync` + `os.replace`.
 - **`CLAUDE.md` edits:** the CLI verifies the target line's hash and the file's hash under the lock. If either changed, it refuses and reports "changed concurrently". The undo log records (path, before hash, after hash, old line).
 - **Corrupt store:** keep `knowledge.json.bak` (the last good copy) and restore from it. Projections can always be regenerated.
 - **Several sessions in one repo:** this is safe because of the lock. Ledgers are per session.
 
 ## 12. Portability and install
 
-- `/plugin install precedent --marketplace <owner>/<repo>`. No configuration and no keys.
+- `/plugin install norma --marketplace <owner>/<repo>`. No configuration and no keys.
 - Requirements: macOS or Linux, `python3` ≥ 3.9, and `git` (optional; git conditions degrade to `needs-review`).
 - Hooks use **exec form** with `${CLAUDE_PLUGIN_ROOT}`. The project root comes from `CLAUDE_PROJECT_DIR`.
 - If `python3` is missing, hooks error non-blockingly and the session continues unaffected. The README states the requirement.
@@ -280,4 +280,4 @@ Conservative by design: false positives cost one lost item; false negatives cost
 - **Bash path detection** for guards is best-effort. Edit-tool enforcement is exact.
 - **The first-touch gate costs one extra round trip** on the first new file in a scope. It applies only when an unseen path-scoped item matches.
 - **Missing `python3`** on the judges' machine would disable the plugin, though fail-open. This is low risk given the git prerequisite.
-- **The visible `precedent record` Bash calls** in the transcript are a feature for the demo ("what it kept"), but should be terse.
+- **The visible `norma record` Bash calls** in the transcript are a feature for the demo ("what it kept"), but should be terse.
