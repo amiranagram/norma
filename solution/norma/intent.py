@@ -36,7 +36,10 @@ def limits(text: str) -> bool:
 def _parts(token: str) -> Set[str]:
     out: Set[str] = set()
     for seg in token.lower().strip("/").split("/"):
-        if not seg or any(ch in seg for ch in "*?{["):
+        if not seg:
+            continue
+        if any(ch in seg for ch in "*?{["):  # README*, *.sql, {a,b}.md: the literal words still name the place
+            out.update(w for w in re.findall(r"[a-z0-9]+", seg) if len(w) > 1)
             continue
         out.add(seg)
         out.update(w for w in re.findall(r"[a-z0-9]+", seg) if len(w) > 1)

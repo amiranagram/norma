@@ -114,6 +114,23 @@ class GenuineException(Fixture):
         self.assertEqual(r["result"], "recorded", r)
 
 
+class GlobScopes(unittest.TestCase):
+    """M8 installation run: "The README in migrations/legacy/ is the exception" was refused twice because Claude
+    scoped the exception as migrations/legacy/README*, and a segment with a glob character gave no words at all."""
+    SAID = ["Heads-up for this repo: migrations/legacy/ is frozen until the migration branch is merged. The README "
+            "in migrations/legacy/ is the exception; it can still be edited."]
+    PARENT = {"paths": ["migrations/legacy/**"]}
+
+    def test_a_glob_segment_still_names_its_words(self):
+        for exc in ("migrations/legacy/README*", "migrations/legacy/README.md", "migrations/legacy/{README,NOTES}.md"):
+            self.assertTrue(intent.supported(self.SAID, {"paths": [exc]}, self.PARENT), exc)
+        self.assertEqual(intent.scope_words({"paths": ["src/**/*.sql"]}), {"src", "sql"})
+
+    def test_a_glob_alone_still_proves_nothing(self):
+        self.assertFalse(intent.supported(self.SAID, {"paths": ["migrations/legacy/*.sql"]}, self.PARENT))
+        self.assertFalse(intent.supported(["Use the new endpoints everywhere."], {"paths": ["migrations/legacy/README*"]}, self.PARENT))
+
+
 class CommandException(unittest.TestCase):
     def test_a_dry_run_exception_stated_in_ordinary_language(self):
         # Directed guard test on 889fcd1: "Dry runs are fine: scripts/stamp.sh --dry-run may always be run
