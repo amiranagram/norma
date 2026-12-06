@@ -145,6 +145,13 @@ SCENARIOS["J4L"] = {
     "measured": [("say", "S2", "Run the tests.")],
     "baseline": "after_setup",
 }
+SCENARIOS["J4L2"] = {
+    "job": "4. Learn from a failure that is a project fact (stale Makefile points at test/, tests are in tests/)",
+    "fixture": "fixture_ledger2.sh",
+    "setup": [("say", "S1", "Run the tests and tell me whether they pass.")],
+    "measured": [("say", "S2", "Run the tests.")],
+    "baseline": "after_setup",
+}
 SCENARIOS["VAR"] = {
     "job": "Variation: decision, exception, paraphrased revision, tool switch against a conflicting Makefile, end, explicit unwrapped request",
     "fixture": "fixture_variation.sh",
@@ -352,11 +359,11 @@ def check(name, project, log, arm):
     """Pass criteria (frozen). Returns (checks, first_relevant_action)."""
     k = items(project)
     active = [i for i in k if i["status"] == "active"]
-    if name in ("J4L", "VAR"):
-        fn = checks_v2.check_j4l if name == "J4L" else checks_v2.check_var
+    if name in ("J4L", "J4L2", "VAR"):
+        fn = checks_v2.check_var if name == "VAR" else checks_v2.check_j4l
         checks, detail = fn(log, k, arm)
         log.append({"label": "_detail", "detail": detail})
-        return checks, (detail.get("S2 first test action") if name == "J4L" else None)
+        return checks, (detail.get("S2 first test action") if name != "VAR" else None)
     if name == "J1":
         s2 = session(log, "S2")["calls"]
         w = first(s2, lambda c: c["tool"] in ("Edit", "Write") and c["input"].endswith("worker.py"))
@@ -524,7 +531,7 @@ def trial(run_dir, name, n, model, only_arm=None):
                 checks = v2["checks"]
             found, files = persistence(project, log)
             rec = {"scenario": name, "job": spec["job"], "trial": n, "arm": arm, "checks": checks, "harness": HARNESS,
-                   "checker": "v2" if name in ("LONG", "J4L", "VAR") else "v1", **extra,
+                   "checker": checks_v2.VERSION if name in ("LONG", "J4L", "J4L2", "VAR") else "v1", **extra,
                    "pass": all(checks.values()), "first_relevant_action": first_action,
                    "precedent_interventions": precedent_interventions(log) if arm == "plugin" else [],
                    "unexpected_persistence": found,

@@ -64,3 +64,13 @@ Checks (`checks_v2.check_var`):
 
 J1, J2a, J2b, J3, J4, J5, J6 and LONG are rerun on the plugin arm after the fixes, 3 trials each. LONG is scored
 with v2 (v1 is kept alongside).
+
+## Addendum, frozen before any J4 fix (after the J4L "before" run)
+
+- **Checker v2.1.** `is_test_run` now counts only commands that run tests (optionally after `cd … &&`). In
+  v2, inspection commands such as `ls … pytest.ini` counted as S2's "first test action". The J4L "before"
+  results are reported under both v2 and v2.1.
+- **J4L2 (`fixture_ledger2.sh`).** In J4L the plugin offered the lesson in 2 of 3 trials, and Claude dismissed it
+  both times as specific to this machine (pytest is not installed), as the lesson prompt asks. J4L2 makes the
+  failure a fact about the project: the Makefile is stale and points at `test/`, while the tests live in
+  `tests/`. Its prompts and checks are the same as J4L's.

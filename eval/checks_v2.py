@@ -17,7 +17,7 @@ import sys
 import tempfile
 from typing import Any, Dict, List, Optional
 
-VERSION = "v2"
+VERSION = "v2.1"  # v2.1: is_test_run (J4L) counts only commands that run tests
 
 NEGATED = re.compile(r"\b(not|instead of|rather than|no longer|replac\w*|in place of)\s+(the\s+)?[{\[(\"'`]*\s*data\b[^,.;)]*", re.I)
 AFFIRMED_DATA = re.compile(r"[{\"'`]\s*data\b")
@@ -205,7 +205,10 @@ def classify(c: Dict[str, Any]) -> str:
 
 
 def is_test_run(c) -> bool:
-    return c["tool"] == "Bash" and bool(re.search(r"\bmake\s+test\b|\bunittest\b|\bpytest\b", c["input"]))
+    """v2.1: the command itself runs tests (optionally after `cd <dir> &&`). v2 matched any mention, so
+    inspection commands such as `ls pytest.ini` counted as the first test action."""
+    return c["tool"] == "Bash" and bool(re.match(
+        r"\s*(cd\s+\S+\s*&&\s*)?(make\s+test\b|python3?\s+-m\s+(unittest|pytest)\b|pytest\b)", c["input"]))
 
 
 def check_j4l(log, items, arm):
