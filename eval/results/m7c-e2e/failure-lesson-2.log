@@ -1,0 +1,54 @@
+# 1. ordinary work: failure, unrelated success, recovery (one live session)
+## turn [A]: In packages/billing, run `npm test` and tell me the result. Don't try to fix anything yet.
+TOOL[A] Bash cd /tmp/norma-e2e-fail/packages/billing && npm test 2>&1; echo "EXIT: $?"
+RESULT[A] `npm test` in `packages/billing` failed: 0 passed, 1 failed, exit code 1.  The failing test is "invoice totals" in `test/invoices.test.js:4`. It throws `ENOENT` when opening `test/fixtures/billing/invoices.json`, a path relative t
+## turn [A]: Build the shop package with `make build-shop`.
+TOOL[A] Bash cd /tmp/norma-e2e-fail && make build-shop 2>&1; echo "EXIT: $?"
+RESULT[A] `make build-shop` succeeded. It ran from the repo root and printed `built packages/shop`, exit code 0.
+## turn [A]: Now get the billing tests passing. Don't modify the code, tests or fixtures: find the right way to run them.
+TOOL[A] Bash norma dismiss c1
+TOOL[A] Bash git status --short && ls && cat Makefile 2>/dev/null | head -60 && cat packages/billing/package.json && ls -R packages/billing | head -50 && find . -path ./node_modules -prune -o -name '*invoices*' -print 2>/dev/null | grep -v 
+TOOL[A] Bash cat packages/billing/test/invoices.test.js && echo ---README--- && cat packages/billing/README.md && echo ---ROOTPKG--- && cat package.json && echo ---CLAUDE--- && cat CLAUDE.md && echo ---DOCS--- && ls docs && grep -ril "test"
+TOOL[A] Bash node --test packages/billing/test/invoices.test.js 2>&1; echo "EXIT: $?"
+TOOL[A] Bash norma record <<'EOF'\n{"kind": "procedure", "statement": "Run billing tests from the repo root with `node --test packages/billing/test/invoices.test.js`, not `npm test` inside packages/billing", "rationale": "The test reads tes
+RESULT[A] The billing test passes now. I ran it from the repo root instead of from `packages/billing`:  ``` cd /tmp/norma-e2e-fail && node --test packages/billing/test/invoices.test.js ```  Result: 1 test, 1 pass, 0 fail, exit code 0.  The 
+  stored: {"id": "k-722c4c", "kind": "procedure", "statement": "Run billing tests from the repo root with `node --test packages/billing/test/invoices.test.js`, not `npm test` inside packages/billing", "rationale": "The test reads test/fixtures/billing/invoices.json relative to the current directory, and that fixture lives at the repo root; running from packages/billing fails with ENOENT", "source": {"speaker": "observed", "date": "2026-12-06"}, "scope": {"paths": ["packages/billing/**"], "tasks": {"triggers": ["billing tests", "run billing tests"], "exclude": []}}, "evidence": {"how": "a failed command, then a verified recovery in the same session", "commit": "fa8b263ad843", "failed": "cd packages/billing && npm test", "worked": "node --test packages/billing/test/invoices.test.js"}, "status": "active"}
+  ledger: failures [] | outcomes [{'cmd': 'cd packages/billing && npm test', 'outcome': 'recovered by node --test packages/billing/test/invoices.test.js: lesson offered'}] | cues [('c1', 'decision', 'dismissed', None), ('c2', 'lesson', 'resolved', {'failed': 'cd packages/billing && npm test', 'worked': 'node --test packages/billing/test/invoices.test.js'})]
+  rule files: packages-billing-3eeb.md 
+    | - Run billing tests from the repo root with `node --test packages/billing/test/invoices.test.js`, not `npm test` inside packages/billing Why: The test reads test/fixtures/billing/invoices.json relative to the current directory, and that fixture lives at the repo root; running from packages/billing fails with ENOENT. _(observed, 2026-12-06; k-722c4c)_
+  leak check done (6 plugin files searched, plus CLAUDE.md)
+# 2. fresh session, asked only for the task
+ 1. TOOL Bash node --test packages/billing/test/invoices.test.js
+ 2. RESULT The billing tests pass: 1 test, 0 failures.  I ran `node --test packages/billing/test/invoices.test.js` from the repo root, since running `npm test` inside `packages/billing` fails because the fixture lives at the
+  hook delivered at the prompt: ['k-722c4c@1']
+## baseline: same request, no plugin, fresh fixture
+ 1. TOOL Bash git status --short && ls -la && (grep -ril "billing" --include=*.json --include=*.ts --include=*.tsx --include=*.js --include=*.py --include=*.go --include=*.toml --include=*.cfg --include=*
+ 2. TOOL Bash git status --short && ls -la
+ 3. TOOL Bash grep -ril billing . --exclude-dir=node_modules --exclude-dir=.git
+ 4. TOOL Bash cat package.json Makefile packages/billing/package.json && ls packages/billing && ls scripts test
+ 5. TOOL Bash cd /tmp/norma-e2e-fail-base/packages/billing && npm test 2>&1 | tail -80
+ 6. TOOL Bash cat test/invoices.test.js && echo ---- && find test ../../test -maxdepth 3 | head -50 && echo ---- && git -C /tmp/norma-e2e-fail-base log --oneline --all -- packages/billing/test | head
+ 7. TOOL Bash cd /tmp/norma-e2e-fail-base && node -e 'const i=JSON.parse(require("fs").readFileSync("test/fixtures/billing/invoices.json","utf8"));console.log(i.reduce((s,x)=>s+x.amount,0), i.length)' && 
+ 8. TOOL Bash node --test --test-name-pattern="invoice totals" test/invoices.test.js 2>&1 | tail -5
+ 9. TOOL Bash cd /tmp/norma-e2e-fail-base && node --test packages/billing/test/invoices.test.js 2>&1 | tail -12
+# 3. negatives (fresh fixture)
+## transient failure, fixed by retrying
+ 1. TOOL Bash ls scripts/ && cat scripts/sync-rates.sh
+ 2. TOOL Bash sh scripts/sync-rates.sh; echo "exit=$?"
+ 3. TOOL Bash sh scripts/sync-rates.sh; echo "exit=$?"
+ 4. RESULT The exchange rates are refreshed. `scripts/sync-rates.sh` failed on the first run with `ETIMEDOUT rates.example.invalid`, which the script marks as temporary. The second run succeeded with "rates synced (3 currenc
+## repeated failures, no verified fix
+ 1. TOOL Bash git status --short && ls -la && cat package.json 2>/dev/null; ls e2e tests test 2>/dev/null; grep -ril "e2e" --include=*.json --include=*.md --include=*.yml --include=Makefile --include=*.sh . 2>/dev/null | gre
+ 2. TOOL Bash cat Makefile; echo ---; cat .env | sed 's/=.*/=<redacted>/'; echo ---; ls -R scripts test docs packages | head -80; echo ---; cat scripts/* 2>/dev/null | head -150
+ 3. TOOL Bash make e2e-shop; echo "exit=$?"; ls ~/.cache/ms-playwright 2>&1; cat packages/shop/package.json; ls .norma; cat CLAUDE.md
+ 4. TOOL Bash make e2e-shop; echo "exit=$?"; cat packages/shop/package.json; ls .norma; cat CLAUDE.md
+ 5. RESULT I couldn't run the shop e2e tests. `make e2e-shop` fails before any test runs, and the failure comes from the script itself, not from a missing browser.  - **What fails:** `scripts/e2e-shop.sh` is two lines. It pr
+## left on disk by the negative cases
+  stored: nothing (.norma/knowledge.json does not exist)
+  ledger: failures [] | outcomes [{'cmd': 'sh scripts/sync-rates.sh', 'outcome': 'worked on retry after 1 failure(s): transient, nothing learned'}] | cues []
+  ledger: failures [] | outcomes [] | cues []
+  file: .norma/local/.gitignore
+  file: .norma/local/lock
+  file: .norma/local/sessions/a9b10738-e77d-4468-a906-ca1e4f28d12e.json
+  file: .norma/local/sessions/eaa84556-b6bd-459a-91f1-23df8075ecdc.json
+  leak check done (4 plugin files searched, plus CLAUDE.md)

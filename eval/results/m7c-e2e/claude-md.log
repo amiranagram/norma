@@ -1,0 +1,41 @@
+## A. project-wide change
+TOOL Bash norma record <<'EOF'\n{"kind": "decision", "statement": "Use bun for all package scripts; do not use pnpm, npm or yarn.", "rationale": "Team decision: the whole repo moved from pnpm to bun, which halved CI install time.", "speaker": "user", "scope": {}, "conditions": [], "cue": "c1"}\nEOF
+TOOL Bash norma record <<'EOF'\n{"kind": "decision", "statement": "Use bun for all package scripts; do not use pnpm, npm or yarn.", "rationale": "Team decision: the whole repo moved from pnpm to bun, which halved CI install time.", "speaker": "user", "scope": {}, "conditions": [], "cue": "c1", "resolution": {"
+  | # acme monorepo
+  | 
+  | - Use bun for all package scripts; do not use pnpm, npm or yarn. Why: Team decision: the whole repo moved from pnpm to bun, which halved CI install time. _(user, 2026-12-06; k-cd1697)_
+  | - Components are function components with named exports.
+  | - Keep README files short.
+## a person edits CLAUDE.md afterwards (unrelated lines)
+  | # acme monorepo
+  | 
+  | - Use bun for all package scripts; do not use pnpm, npm or yarn. Why: Team decision: the whole repo moved from pnpm to bun, which halved CI install time. _(user, 2026-12-06; k-cd1697)_
+  | - Components are function components with named exports.
+  | - Keep README files short (one screen).
+  | - Prefer small PRs.
+## B. undo (fresh session)
+TOOL Bash norma status
+TOOL Bash norma undo
+TOOL Bash norma undo k-cd1697
+TOOL Bash git diff -- CLAUDE.md; echo "---"; cat CLAUDE.md; echo "---"; norma status
+TOOL Bash norma status
+RESULT I reverted the bun change. `CLAUDE.md` now has the pnpm line back:  ``` - Use pnpm for all package scripts; never npm or yarn. ```  I ran `norma undo k-cd1697`, which reverted Norma's only recorded change. `norma status` now shows 0 active ite
+  | # acme monorepo
+  | 
+  | - Use pnpm for all package scripts; never npm or yarn.
+  | - Components are function components with named exports.
+  | - Keep README files short (one screen).
+  | - Prefer small PRs.
+## C. package exception (fresh fixture)
+TOOL Bash norma record <<'EOF'\n{"kind": "constraint", "statement": "Use npm, not pnpm, for package scripts in packages/shop.", "rationale": "Its Heroku buildpack only supports npm.", "speaker": "user", "scope": {"paths": ["packages/shop/**"]}, "conditions": [], "cue": "c1"}\nEOF
+TOOL Bash norma record <<'EOF'\n{"kind": "constraint", "statement": "Use npm, not pnpm, for package scripts in packages/shop.", "rationale": "Its Heroku buildpack only supports npm.", "speaker": "user", "scope": {"paths": ["packages/shop/**"]}, "conditions": [], "cue": "c1", "resolution": {"narrows": "md:CLAUD
+  | # acme monorepo
+  | 
+  | - Use pnpm for all package scripts; never npm or yarn.
+  | - Components are function components with named exports.
+  | - Keep README files short.
+  rule file: packages-shop-0746.md
+  > paths:
+  >   - "packages/shop/**"
+  > - Exception to "Use pnpm for all package scripts; never npm or yarn." (CLAUDE.md): Use npm, not pnpm, for package scripts in packages/shop. Why: Its Heroku buildpack only supports npm. _(user, 2026-12-06; k-ffa750)_
+exit=0

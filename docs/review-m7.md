@@ -113,11 +113,40 @@ What would complicate it:
 4. **cwd:** hooks pass Claude's cwd. A shell check must pass its own `cwd` to `enforce.action`, or relative
    paths and `cd` chains are judged against the project root.
 
+## 6. Consistency pass (after review)
+
+Decisions taken at review: "don't change any files" stays a complete write hold; both undo fixes stay. Each
+defect below was reproduced on the previous code before the change (failing tests, plus a repro script where
+noted).
+
+| # | Reproduced failure | Before | After | Commit |
+|---|---|---|---|---|
+| 1 | Update interrupted between the store save and the CLAUDE.md edit (`e2e/md-interrupt-repro.py`; `tests/test_md_repair.py`, 10 tests) | (A) replacement: old line stays in CLAUDE.md beside the new rule; undo refuses. (B) forget: the retired rule's line stays for good. | An undo entry that edits CLAUDE.md is flagged and marked settled when the write lands. `Norma.settle_md_edits` (run by `reconcile`, so session start, and by `undo`) finishes an unsettled edit if the line is as expected, recognises one that already landed, and keeps a line a person changed, reporting it once in session start's `systemMessage`. A second reconciliation changes nothing; unrelated lines and blocks survive; undo works with or without a reconciliation in between; a held session repairs nothing; writes use `persist` with the original secret check. | 57fea7f |
+| 2 | Rule in needs-review, exception delivered alone (`tests/test_review_exception.py`, 4 tests fail on the old code) | "scripts/release.sh --dry-run may run directly" in rule files and hook delivery, without its rule | `items.suspended` (exception whose `k-` parent needs review) joins `items.orphaned` in one predicate `items.in_force`, used by `items.active` (hook delivery, first-write gate, consolidation, session-start count), `projector.render` and `enforce.violations`. The exception keeps status active; `norma status` lists it as waiting; it resumes with the rule on `confirm`. | b4cefae |
+| 3 | Writes staged outside the lock (`e2e/lock-race-repro.py`; `tests/test_lock_coordination.py`, 3 tests) | Every writer was checked. Two were unlocked: `prune_sessions` (session start) and `store.ensure_local` (first use, run by `locked()` before the flock). With the write paused between staging and rename, another session's `reconcile` deleted the temp file: `FileNotFoundError`, a hook crash. | `prune_sessions` runs under `_lock()` (nothing in a held session); `locked()` writes `.gitignore` after the flock. A whole-session test asserts that every write under `.norma/`, `.claude/rules/norma/` and to CLAUDE.md holds the lock. | a2a598f |
+| 4 | fc21503's `\| tail` verdict against real output (`tests/fixtures/runner_tails.json`: unittest, pytest 8/9, Python 3.9/3.14, 90 runs) | Python 3.9 zero-test run ("Ran 0 tests … OK", exit 0) = success, so it could act as a recovery or clear a failure as transient; all-skipped = success; lone "OK" = success; `pytest -q` (no `=` bars) missed; "OK (expected failures=1)" missed; verdict reported as exit 0 (tail's) | Success only when the runner reports tests that ran and passed (unittest needs its "Ran N tests in Xs" line; pytest a strict summary of counts); zero tests = failed; all-skipped and lone lines decide nothing; a verdict returns code None. Replaying all 2,076 recorded successful Bash calls: 1 differs (a lone "OK" kept by `tail -2`, m61-after2 LONG t2). | 83fa994 |
+| 4b | Evaluator ignored zero-test runs | v2.2 accepted "NO TESTS RAN" as S2 success | Checker v2.3; v2.2 still callable; `eval/results/rescore-v2.3.md` shows recorded, v2.2 and v2.3 for all 37 saved J4-family trials: no pass/fail changes; the S2 check flips in 5 already-failing trials. Recorded results unchanged. | e9bb2e6 |
+
+**Live scenarios on the tip** (haiku; logs in `eval/results/m7c-e2e/`, J4T2 in `eval/results/m7c-candidate/`):
+
+| Scenario | Covers | Result |
+|---|---|---|
+| `claude-md.sh` | 1 | Replacement lands in CLAUDE.md; later human edits survive; in a fresh session a plain `norma undo` is refused (that session made no change, 8ce5483) and Claude runs `norma undo k-…` from the hint: pnpm line back, human edits kept. |
+| `exception.sh`, `orphan.sh` | 2 | Exceptions stay attached through revision; forget retires the exception; undo by id restores both; an unrelated rule keeps working. |
+| `lifecycle.sh` | 2 | Merge and date expiry retire the rule and its rule file; an ambiguous move sends `k-…` to needs-review and drops it from rule files; unrelated rules stay. |
+| `two-sessions.sh` | 3 | Session A corrected once after the merge; session B not bothered; fresh session C clean. |
+| `failure-lesson.sh` | 4 | Run 1: no lesson. The recovery was a multi-step call (`cat …; ls …; node --test … \| tail`), which fc21503 and the tip both classify as unverifiable (replayed). Run 2: lesson offered, stored and delivered in the fresh session. Negatives store nothing in both runs. |
+| J4T2 (3 trials, checker v2.3) | 4 | 1/3 (7400703: 2/3; fc21503: 1/3). t2 learned and passed. In t1 and t3 the recovery ran inside a multi-step call (more steps before, or after, the marker): unverifiable, the same class as before. |
+
+
 ## Remaining risks
 
-- The CLAUDE.md interruption (2 A/B) and the `prune_sessions` lock remain; both are rare and both are reproduced.
-- fc21503 trusts a fixed set of runner verdict lines from tool output. A test suite that prints a fake "OK" as
-  its last line after failing could make a failure look like a recovery. The effect is limited to a lesson
-  offer that Claude judges; it never guards.
+- (Fixed in section 6: the CLAUDE.md interruption, the `prune_sessions` lock, the needs-review exception.)
+- The repair handles one interruption per change. If a person edits the very line Norma was about to change,
+  Norma keeps the person's line and says so once; it does not merge the two.
+- Runner verdicts are read from tool output. A suite that prints a forged "Ran N tests … OK" pair as its last
+  lines after failing could still look like a recovery. The effect is limited to a lesson offer that Claude
+  judges; it never guards.
+- On first use the lock file is created a moment before `.norma/local/.gitignore` (both under `.norma/local/`).
 - n = 3 per arm: run-to-run variance in Claude's command shapes dominates the J4T2 numbers.
-- The "don't change any files" hold is a policy question for you.
+- "Don't change any files" stays a complete write hold (decided at review).
