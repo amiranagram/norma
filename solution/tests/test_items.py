@@ -156,6 +156,19 @@ class Consolidation(unittest.TestCase):
                                           resolution={"supersedes": [result["item"]]}), items, TODAY, NOW, None)
         self.assertEqual([i for i in items2 if i["id"] == result["item"]][0]["conditions"][0]["type"], "until_date")
 
+    def test_an_exception_with_the_same_scope_as_its_rule_is_refused(self):
+        # M6.1 final LONG t3: a revision recorded as `narrows` with the parent's own scope left two active rules.
+        _, items = apply_record(rec(statement="Wrap every API payload as {\"data\": ...}.", scope={"paths": ["services/api/**"]}),
+                                [], TODAY, NOW, None)
+        with self.assertRaises(Invalid) as e:
+            apply_record(rec(statement="Use \"result\" as the wrapper key, not \"data\".", scope={"paths": ["services/api/**"]},
+                             resolution={"narrows": items[0]["id"]}), items, TODAY, NOW, None)
+        self.assertIn("supersedes", str(e.exception))
+        result, _ = apply_record(rec(statement="Internal endpoints return bare payloads.",
+                                     scope={"paths": ["services/api/internal/**"]}, resolution={"narrows": items[0]["id"]}),
+                                 items, TODAY, NOW, None)
+        self.assertEqual(result["action"], "added")
+
     def test_unrelated_in_other_scope_is_added(self):
         _, items = apply_record(rec(statement="Wrap failures in ApiError", scope={"paths": ["src/api/**"]}), [], TODAY, NOW, None)
         result, _ = apply_record(rec(statement="Name hook files use-<name>.js", scope={"paths": ["src/hooks/**"]}), items, TODAY, NOW, None)

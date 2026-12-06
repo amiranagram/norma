@@ -6,6 +6,7 @@ have read it from repository files or tool output), so validation is strict and 
 from __future__ import annotations
 
 import hashlib
+import json
 import re
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -303,6 +304,9 @@ def consolidation(record: Dict[str, Any], items: List[Dict[str, Any]],
             raise Invalid("resolution.narrows", f"{res['narrows']} is not an active item or a current CLAUDE.md line")
         if not record["scope"]:
             raise Invalid("scope", "an exception needs a narrower scope than its parent")
+        if json.dumps(record["scope"], sort_keys=True) == json.dumps(parent.get("scope") or {}, sort_keys=True):
+            raise Invalid("resolution.narrows", f"an exception needs a narrower scope than its parent, and {res['narrows']} has "
+                          f"the same scope: if this replaces {res['narrows']}, use \"resolution\": {{\"supersedes\": [\"{res['narrows']}\"]}}")
     explicit = bool(res["supersedes"] or res["narrows"] or res["new"])
     scored = []
     for item in active(pool):
