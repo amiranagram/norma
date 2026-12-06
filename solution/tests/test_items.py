@@ -107,6 +107,37 @@ class Consolidation(unittest.TestCase):
                                      scope=scope), items, TODAY, NOW, None)
         self.assertEqual(result["action"], "needs_decision")
 
+    def test_paraphrased_revision_of_a_scoped_rule_is_offered_even_unscoped(self):
+        # M6 evaluation, after2 LONG trial 1: the exact pair that left two active rules.
+        old = rec(statement="Until the dashboard-v2 branch is merged, every API endpoint must return its payload wrapped as {\"data\": ...}.",
+                  speaker="named:Dana", scope={"paths": ["services/api/**"]})
+        _, items = apply_record(old, [], TODAY, NOW, None)
+        new = rec(statement="Use \"result\" as the response wrapper key for API endpoints, not \"data\".", speaker="named:Dana")
+        result, _ = apply_record(new, items, TODAY, NOW, None)
+        self.assertEqual(result["action"], "needs_decision")
+        self.assertEqual(result["candidates"][0]["id"], items[0]["id"])
+        same_scope = rec(statement=new["statement"], speaker="named:Dana", scope={"paths": ["services/api/**"]})
+        self.assertEqual(apply_record(same_scope, items, TODAY, NOW, None)[0]["action"], "needs_decision")
+
+    def test_superseding_a_rule_keeps_its_exceptions_on_the_new_rule(self):
+        _, items = apply_record(rec(statement="Every API endpoint wraps its payload as {\"items\": ...}.", speaker="named:Lena",
+                                    scope={"paths": ["services/api/**"]}), [], TODAY, NOW, None)
+        parent = items[0]["id"]
+        _, items = apply_record(rec(statement="Endpoints under services/api/internal/ return bare payloads.",
+                                    scope={"paths": ["services/api/internal/**"]}, resolution={"narrows": parent}), items, TODAY, NOW, None)
+        exc = items[-1]["id"]
+        result, items = apply_record(rec(statement="Every API endpoint wraps its payload as {\"records\": ...}.", speaker="named:Lena",
+                                         scope={"paths": ["services/api/**"]}, resolution={"supersedes": [parent]}), items, TODAY, NOW, None)
+        new = result["item"]
+        by = {i["id"]: i for i in items}
+        self.assertEqual([i["id"] for i in items if i["status"] == "active" and not i.get("narrows")], [new])
+        self.assertEqual(by[parent]["superseded_by"], new)
+        self.assertEqual(by[new]["source"]["speaker"], "named:Lena")
+        self.assertIn(f"supersedes {parent}", " ".join(r["change"] for r in by[new]["revisions"]))
+        self.assertEqual(by[exc]["status"], "active")
+        self.assertEqual(by[exc]["narrows"], new)
+        self.assertIn(f"now narrows {new}", by[exc]["revisions"][-1]["change"])
+
     def test_unrelated_in_other_scope_is_added(self):
         _, items = apply_record(rec(statement="Wrap failures in ApiError", scope={"paths": ["src/api/**"]}), [], TODAY, NOW, None)
         result, _ = apply_record(rec(statement="Name hook files use-<name>.js", scope={"paths": ["src/hooks/**"]}), items, TODAY, NOW, None)

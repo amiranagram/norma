@@ -119,10 +119,10 @@ def session_start(app: Precedent, data: Dict[str, Any]) -> Optional[Dict[str, An
         if purged:
             notices.append(f"Precedent removed {purged} stored item(s) that matched a secret value.")
         events = app.check_lifecycle()
-        if events:  # the person sees every change; so does Claude, except moves (its context already has the new path)
+        if events:  # the person sees every change; Claude's fresh context already reflects ended and moved rules
+            # (agreed design, restored in M6.1: only sessions that had a rule in context are corrected about it)
             user_notices.append(lifecycle_notice(events))
-            # An ended rule is told too: code written under it still shows the old pattern (M6 evaluation, LONG L8).
-            context_notices.extend(lifecycle_notice([e for e in events if e["event"] in ("review", "note", "ended")]).split("\n"))
+            context_notices.extend(lifecycle_notice([e for e in events if e["event"] in ("review", "note")]).split("\n"))
         if data.get("source") == "resume":
             context_notices.append(correction_notice(app.corrections()))
         report = app.reconcile()
@@ -168,8 +168,7 @@ def lifecycle_notice(events) -> str:
     for e in events:
         if e["event"] == "ended":
             lines.append(f"Precedent: rule {e['item']} (\"{e['statement']}\") ended because {e['reason']}. "
-                         "It no longer applies, even if it was loaded earlier in this session or existing code still follows it; "
-                         "new work does not need to.")
+                         "It no longer applies, even if it was loaded earlier in this session; act without it.")
         elif e["event"] == "updated":
             lines.append(f"Precedent: rule {e['item']} now refers to {e['new']} ({e['reason']}): {e['statement']}")
         elif e["event"] == "review":
