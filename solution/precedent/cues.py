@@ -22,6 +22,9 @@ DECISION = re.compile(
     r"|, never by\b"
     # a decision attributed to a named person: "Dana decided ..." (M6 evaluation, LONG L1)
     r"|(?-i:\b[A-Z][a-z]+) (decided|agreed|chose|ruled)\b"
+    # a switch or a change of mind (M6.1: "We moved from black to ruff format", "Lena changed it: ...")
+    r"|\bwe (moved|switched|migrated|changed|went) (over )?from\b|\bchange of plan\b"
+    r"|(?-i:\b[A-Z][a-z]+) changed (it|her mind|his mind|their mind|the rule)\b"
     r"|let'?s (always|never|stick with|standardi[sz]e)"
     r"|(always|never) (use|run|edit|touch|commit|push|call|import|write|put|add|modify|change|delete)"
     r"|(don'?t|do not) (ever )?(use|edit|touch|commit|push|run|call|import|add|modify|change|delete)"

@@ -232,6 +232,12 @@ class Precedent:
                 item = domain.find_item(data["items"], rid)
                 if item and item["status"] == "retired":
                     domain.restore(item, today)
+                    # Exceptions moved onto the undone rule go back to the rule it had superseded.
+                    for child in data["items"]:
+                        if entry.get("added") and child.get("narrows") == entry["added"] and child.get("status") == "active":
+                            child["narrows"] = rid
+                            child["rev"] += 1
+                            child["revisions"].append({"rev": child["rev"], "date": today, "change": f"narrows {rid} again (undo)"})
             self._append_undo({"undo_of": entry["op"], "date": today})
             save_knowledge(self.paths, data, self.guard)
             if md and new_text is not None:

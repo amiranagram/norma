@@ -250,6 +250,11 @@ def _static_prefix(glob: str) -> str:
 
 def scopes_overlap(a: Dict[str, Any], b: Dict[str, Any]) -> bool:
     pa, pb = a.get("paths", []), b.get("paths", [])
+    # A project-wide rule covers every area, so it overlaps any path-scoped one (M6 evaluation: an unscoped
+    # paraphrase of a services/api/** rule was added beside it instead of being offered as its revision).
+    unscoped = lambda x: not (x.get("paths") or x.get("tasks") or x.get("commands"))
+    if (unscoped(a) and pb) or (unscoped(b) and pa):
+        return True
     if not pa and not pb:
         return scope_key(a) == scope_key(b) or not (a.get("tasks") or a.get("commands") or b.get("tasks") or b.get("commands"))
     if not pa or not pb:
@@ -393,6 +398,14 @@ def apply_record(record: Dict[str, Any], items: List[Dict[str, Any]], today: str
         else:
             old = find_item(items, sid)
             retire(old, "superseded", today, by=item_id)
+            item["revisions"][-1]["change"] += f"; supersedes {sid}"
+            # Its exceptions still hold: they now narrow the rule that replaced it.
+            for child in items:
+                if child.get("narrows") == sid and child.get("status") == "active":
+                    child["narrows"] = item_id
+                    child["rev"] += 1
+                    child["revisions"].append({"rev": child["rev"], "date": today,
+                                               "change": f"now narrows {item_id} (which superseded {sid})"})
             if old.get("projection"):
                 result["takeover"] = old["id"]
                 item["projection"] = dict(old["projection"])

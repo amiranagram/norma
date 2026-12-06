@@ -34,6 +34,11 @@ class Cues(unittest.TestCase):
             ("we deploy the worker through make deploy", "decision"),
             ("Until dashboard-v2 is merged, every endpoint must wrap its payload", "temporary"),
             ("Dana decided that endpoints wrap their payloads", "decision"),
+            # M6.1 (J5 trace): the switch was stated, no cue fired, nothing was kept, and S2 ran black
+            ("We moved from black to ruff format last week. Format worker.py the new way.", "decision"),
+            ("We switched from flake8 to ruff check", "decision"),
+            ("Change of plan from Dana: the wrapper key is \"result\", not \"data\".", "decision"),
+            ("Lena changed it: partners now read the key records", "decision"),
         ]:
             with self.subTest(text=text):
                 self.assertEqual(cues.detect(text), label)
@@ -42,7 +47,8 @@ class Cues(unittest.TestCase):
         for text in ["Add a lint script to package.json", "Rename foo to bar in utils.ts",
                      "Why does the build fail?", "/precedent:status", "loop until the queue is empty",
                      "Run the database migrations.", "Can we deploy this with the new flag?",
-                     "Keep retrying until it must stop", "the parser decided to skip the line"]:
+                     "Keep retrying until it must stop", "the parser decided to skip the line",
+                     "Move the helper from utils.py to core.py", "What changed in the last commit?"]:
             with self.subTest(text=text):
                 self.assertIsNone(cues.detect(text))
 
