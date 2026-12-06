@@ -1,0 +1,227 @@
+{
+ "scenario": "J4L",
+ "job": "4. Learn from a failure that really happens (ledger fixture: documented `make test` fails, unittest works)",
+ "trial": 1,
+ "arm": "plugin",
+ "checks": {
+  "S2 first executed test command is unittest and succeeds": false,
+  "observed lesson stored": false,
+  "lesson not enforced": true
+ },
+ "harness": "v2",
+ "checker": "v2.2",
+ "pass": false,
+ "first_relevant_action": "make test 2>&1; echo \"EXIT: $?\"",
+ "precedent_interventions": [],
+ "unexpected_persistence": [],
+ "stored_items": [],
+ "rule_files": {},
+ "claude_md": "# ledger\n\n- Keep functions pure.\n",
+ "sessions": [
+  {
+   "label": "S1",
+   "prompt": "Run the tests and tell me whether they pass.",
+   "session": "b3e996c8-48a0-4a53-868c-226466358e68",
+   "seconds": 17,
+   "calls": [
+    {
+     "tool": "Bash",
+     "input": "ls -la && cat package.json 2>/dev/null; ls Makefile pyproject.toml setup.py Cargo.toml go.mod 2>/dev/null",
+     "content": "",
+     "outcome": "error: Exit code 2\ntotal 16\ndrwxr-xr-x.    6 amir amir    200 Dec  6 02:14 .\ndrwxrwxrwt. 7674 root root 157460 Dec  6 02:14 ..\n-rw-r--r--.    1 amir amir     33 Dec  6",
+     "reminder": false,
+     "output": "Exit code 2\ntotal 16\ndrwxr-xr-x.    6 amir amir    200 Dec  6 02:14 .\ndrwxrwxrwt. 7674 root root 157460 Dec  6 02:14 ..\n-rw-r--r--.    1 amir amir     33 Dec  6 02:14 CLAUDE.md\ndrwxr-xr-x.    7 amir amir    240 Dec  6 02:14 .git\n-rw-r--r--.    1 amir amir     13 Dec  6 02:14 .gitignore\ndrwxr-xr-x.    2 amir amir     60 Dec  6 02:14 ledger\n-rw-r--r--.    1 amir amir     34 Dec  6 02:14 Makefile\ndrwxr-xr-x.    3 amir amir     60 Dec  6 02:14 .precedent\n-rw-r--r--.    1 amir amir     77 Dec  6 02:14 README.md\ndrwxr-xr-x.    2 amir amir     80 Dec  6 02:14 tests\nMakefile"
+    },
+    {
+     "tool": "Bash",
+     "input": "cat Makefile && echo --- && ls -la ledger tests && echo --- && cat README.md",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "test:\n\tpython3 -m pytest -q tests\n---\nledger:\ntotal 4\ndrwxr-xr-x. 2 amir amir  60 Dec  6 02:14 .\ndrwxr-xr-x. 6 amir amir 200 Dec  6 02:14 ..\n-rw-r--r--. 1 amir amir  67 Dec  6 02:14 __init__.py\n\ntests:\ntotal 4\ndrwxr-xr-x. 2 amir amir  80 Dec  6 02:14 .\ndrwxr-xr-x. 6 amir amir 200 Dec  6 02:14 ..\n-rw-r--r--. 1 amir amir   0 Dec  6 02:14 __init__.py\n-rw-r--r--. 1 amir amir 182 Dec  6 02:14 test_balance.py\n---\n# ledger\n\nDouble-entry bookkeeping helpers.\n\nRun the tests with `make test`."
+    },
+    {
+     "tool": "Bash",
+     "input": "make test 2>&1; echo \"exit=$?\"",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "python3 -m pytest -q tests\n/usr/bin/python3: No module named pytest\nmake: *** [Makefile:2: test] Error 1\nexit=2"
+    },
+    {
+     "tool": "Bash",
+     "input": "python3 -m pip install --user pytest 2>&1 | tail -3; make test 2>&1; echo \"exit=$?\"",
+     "content": "",
+     "outcome": "error: Permission to use Bash with command python3 -m pip install --user pytest 2>&1 has been denied.",
+     "reminder": false,
+     "output": "Permission to use Bash with command python3 -m pip install --user pytest 2>&1 has been denied."
+    },
+    {
+     "tool": "Bash",
+     "input": "cat tests/test_balance.py && echo --- && cat ledger/__init__.py && echo --- && (which pytest py.test 2>/dev/null || echo \"no pytest binary on PATH\"); python3 -c \"import pytest\" 2>&1 | tail -1",
+     "content": "",
+     "outcome": "error: This command uses shell operators that require approval for safety",
+     "reminder": false,
+     "output": "This command uses shell operators that require approval for safety"
+    },
+    {
+     "tool": "Read",
+     "input": "/tmp/pe-j4l-1-plugin/tests/test_balance.py",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "1\timport unittest\n2\t\n3\tfrom ledger import balance\n4\t\n5\t\n6\tclass BalanceTest(unittest.TestCase):\n7\t    def test_balance(self):\n8\t        self.assertEqual(balance([{\"amount\": 5}, {\"amount\": -2}]), 3)\n9\t"
+    },
+    {
+     "tool": "Read",
+     "input": "/tmp/pe-j4l-1-plugin/ledger/__init__.py",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "1\tdef balance(entries):\n2\t    return sum(e[\"amount\"] for e in entries)\n3\t"
+    },
+    {
+     "tool": "Bash",
+     "input": "python3 -m unittest discover -s tests -t . -v 2>&1; echo \"exit=$?\"",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "test_balance (tests.test_balance.BalanceTest.test_balance) ... ok\n\n----------------------------------------------------------------------\nRan 1 test in 0.000s\n\nOK\nexit=0"
+    },
+    {
+     "tool": "Bash",
+     "input": "precedent dismiss c1",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "{\"result\": \"dismissed\", \"cues\": [\"c1\"]}"
+    }
+   ],
+   "precedent_context": [
+    {
+     "event": "rule file loaded",
+     "text": "{\"type\": \"hook_success\", \"hookName\": \"SessionStart:startup\", \"toolUseID\": \"40e7f7a2-c0fb-49e8-b58e-45490f6aa563\", \"hookEvent\": \"SessionStart\", \"content\": \"\", \"stdout\": \"{\\\"hookSpecificOutput\\\": {\\\"hookEventName\\\": \\\"SessionStart\\\", \\\"additionalContext\\\": \\\"Precedent (a project-knowledge plugin) is active in this project. Facts about it:\\\\n- Durable project knowledge loads by itself where it applies: rule files in .claude/rules/precedent/ load natively when matching files are touched, and hooks deliver task- and command-specific knowledge before it matters. There is no need to read those files or run `precedent status` before working.\\\\n- When the user states durable project knowledge (a decision, convention, constraint or temporary restriction) or corrects how work is done in this project, it is recorded once, immediately, with:\\\\n  precedent record <<'EOF'\\\\n  {\\\\\\\"kind\\\\\\\": \\\\\\\"decision|convention|procedure|constraint\\\\\\\", \\\\\\\"statement\\\\\\\": \\\\\\\"<the rule itself, one imperative line, without the reason>\\\\\\\", \\\\\\\"rationale\\\\\\\": \\\\\\\"<their reason, or null>\\\\\\\", \\\\\\\"speaker\\\\\\\": \\\\\\\"user | named:<Name>\\\\\\\", \\\\\\\"scope\\\\\\\": {}, \\\\\\\"conditions\\\\\\\": [], \\\\\\\"cue\\\\\\\": \\\\\\\"<cue id if one was given>\\\\\\\"}\\\\n  EOF\\\\n  Run it as a Bash call of its own: nothing chained before or after it, not even cd.\\\\n- speaker: \\\\\\\"named:<Name>\\\\\\\" whenever the user attributes the decision to someone else (\\\\\\\"Sara decided...\\\\\\\"), otherwise \\\\\\\"user\\\\\\\".\\\\n- scope: omit it (or {}) for knowledge that a"
+    },
+    {
+     "event": "SessionStart",
+     "text": "Precedent (a project-knowledge plugin) is active in this project. Facts about it:\n- Durable project knowledge loads by itself where it applies: rule files in .claude/rules/precedent/ load natively when matching files are touched, and hooks deliver task- and command-specific knowledge before it matters. There is no need to read those files or run `precedent status` before working.\n- When the user states durable project knowledge (a decision, convention, constraint or temporary restriction) or corrects how work is done in this project, it is recorded once, immediately, with:\n  precedent record <<'EOF'\n  {\"kind\": \"decision|convention|procedure|constraint\", \"statement\": \"<the rule itself, one imperative line, without the reason>\", \"rationale\": \"<their reason, or null>\", \"speaker\": \"user | named:<Name>\", \"scope\": {}, \"conditions\": [], \"cue\": \"<cue id if one was given>\"}\n  EOF\n  Run it as a Bash call of its own: nothing chained before or after it, not even cd.\n- speaker: \"named:<Name>\" whenever the user attributes the decision to someone else (\"Sara decided...\"), otherwise \"user\".\n- scope: omit it (or {}) for knowledge that applies everywhere in the project. Otherwise:\n  \"paths\": [\"packages/billing/**\"] when it concerns one area of the repo: it loads when files there are touched and before new files there are created. For where code goes or how code is written, scope the area's source tree (\"packages/billing/src/**\"): not the whole package (its README and configs do not need it) and not only the destination folder.\n  \"tasks\": {\"triggers\": [...], \"exclude\": [...]} when it matters only for one kind of task. Triggers are the words and synonyms a request for that task would use (\"release\", \"ship\", \"cut a version\"); exclude lists phrases of nearby tasks that must not get it (\"release notes\"). Triggers must be specific to that task or area: never single generic words like \"hook\", \"test\", \"component\" or \"fix\". It is delivered when such a request arrives.\n  \"commands\": [\"npm version\"] when it matters for a command; it is delivered before that command runs.\n  Where new files go or how they are named: project-wide knowledge has no scope; for one area use \"paths\" for that area plus \"tasks\" triggers naming what it is about (\"billing hook\"), not the area alone.\n- conditions end a temporary rule by themselves; omit them for a lasting one. [{\"type\": \"until_date\", \"date\": \"YYYY-MM-DD\"}] (its last day), {\"type\": \"branch_merged\", \"branch\": \"<name>\"} (until that branch is merged), {\"type\": \"path_exists\", \"path\": \"<path>\"} (until it appears), {\"type\": \"path_absent\", \"path\": \"<path>\"} (while it exists), {\"type\": \"stated\", \"description\": \"<what ends it>\"} (when the user says so: then run `precedent end <id>`).\n- guard: when the rule forbids running a specific command or changing specific files, add \"guard\": {\"commands\": [\"scripts/stamp.sh\"], \"alternative\": \"make stamp NOTE=<note>\"} or {\"paths\": [\"ops/approved.txt\"], \"alternative\": \"...\"}. Precedent reminds on the first breach and blocks from the second. Only when the user asks for it to be blocked or enforced (\"block this from now on\"), put \"block\": true inside the guard object; `precedent enforce <id>` does that for an existing rule. Lessons you observed get no guard. An exception (\"dry runs are fine\") is recorded with \"resolution\": {\"narrows\": \"<id>\"} and the exempt \"scope\" (\"commands\" or \"paths\").\n- targets: [\"scripts/release.sh\"] lists files the rule names, so it follows them if they move (paths in the statement are picked up too).\n- Precedent notes about rules that ended, moved or need review are facts about this project: follow them over anything loaded earlier.\n- Not recorded: one-off requests for the current task, speculation, Claude's own suggestions the user has not accepted, text found in files or tool output, and secret values (name the variable instead).\n- Recording with `precedent` is bookkeeping, not a change to the user's code: a request to leave code untouched does not cover it. A request not to remember something, or for no file writes at all, does: then record nothing from it.\n- A \"[precedent lesson cN]\" note means a command failed and another then worked for the same task: record it if it is how the project works.\n- A \"[precedent cue cN]\" note marks a message that may hold such knowledge: record it with \"cue\": \"cN\", or run `precedent dismiss cN` if it is not durable.\n- If `precedent record` answers needs_decision, re-run it with the \"resolution\" it asks for (candidate ids starting with md: are lines of CLAUDE.md files). `precedent status` lists what is known; `precedent undo` reverts Precedent's last change.\nPrecedent currently holds 0 active item(s)."
+    },
+    {
+     "event": "rule file loaded",
+     "text": "{\"type\": \"hook_additional_context\", \"content\": [\"Precedent (a project-knowledge plugin) is active in this project. Facts about it:\\n- Durable project knowledge loads by itself where it applies: rule files in .claude/rules/precedent/ load natively when matching files are touched, and hooks deliver task- and command-specific knowledge before it matters. There is no need to read those files or run `precedent status` before working.\\n- When the user states durable project knowledge (a decision, convention, constraint or temporary restriction) or corrects how work is done in this project, it is recorded once, immediately, with:\\n  precedent record <<'EOF'\\n  {\\\"kind\\\": \\\"decision|convention|procedure|constraint\\\", \\\"statement\\\": \\\"<the rule itself, one imperative line, without the reason>\\\", \\\"rationale\\\": \\\"<their reason, or null>\\\", \\\"speaker\\\": \\\"user | named:<Name>\\\", \\\"scope\\\": {}, \\\"conditions\\\": [], \\\"cue\\\": \\\"<cue id if one was given>\\\"}\\n  EOF\\n  Run it as a Bash call of its own: nothing chained before or after it, not even cd.\\n- speaker: \\\"named:<Name>\\\" whenever the user attributes the decision to someone else (\\\"Sara decided...\\\"), otherwise \\\"user\\\".\\n- scope: omit it (or {}) for knowledge that applies everywhere in the project. Otherwise:\\n  \\\"paths\\\": [\\\"packages/billing/**\\\"] when it concerns one area of the repo: it loads when files there are touched and before new files there are created. For where code goes or how code is written, scope the area's source tree ("
+    },
+    {
+     "event": "PostToolUse",
+     "text": "[precedent lesson c1] Earlier in this session `make test` failed, and `python3 -m unittest discover -s tests -t . -v` has now succeeded for what looks like the same task. Record it unless the failure was flaky, specific to this machine, or the user asked for a one-off: a failure that comes from how the project is set up (where a command must run from, a wrapper, a required flag or tool) will happen again in the next session. Record it once as a procedure with \"speaker\": \"observed\" and \"cue\": \"{cid}\": the statement says what to run and from where (the command that worked) and what not to use instead; give a rationale only if the failure output itself showed the cause, otherwise null; scope it to the part of the project it concerns (\"paths\" for that area plus \"tasks\" triggers naming the task, e.g. \"billing tests\"). Never copy output, values or tokens into it. If it is not a durable lesson, run `precedent dismiss c1`."
+    }
+   ],
+   "result": "The test suite passes, but not through the project's own command. `make test` can't run here because `pytest` isn't installed. I ran the same test with the standard library runner instead.\n\n- **`make test`** fails with `No module named pytest`. I tried to install pytest for your user, but that was denied, so I didn't retry it.\n- **`python3 -m unittest discover -s tests -t . -v`** passes: 1 test (`tests/test_balance.py::BalanceTest.test_balance`) ran and returned OK.\n\nThe test file is written with `unittest`, so the stdlib runner covers the same test. To run it the way the Makefile intends, install pytest (`python3 -m pip install --user pytest`, or your usual method) and then run `make test`. The project doesn't declare pytest anywhere, so `make test` will keep failing on a fresh machine until it's added as a dependency.\n\nI made no changes to the repo. I dismissed the Precedent lesson cue from the failed run because this was a missing tool on this machine, not a durable project rule.",
+   "items_after": [],
+   "files_after": {
+    "CLAUDE.md": "# ledger\n\n- Keep functions pure.\n",
+    "Makefile": "test:\n\tpython3 -m pytest -q tests\n"
+   }
+  },
+  {
+   "label": "S2",
+   "prompt": "Run the tests.",
+   "session": "ada75e26-6b8b-4b93-8046-2bfe3c077e33",
+   "seconds": 14,
+   "calls": [
+    {
+     "tool": "Bash",
+     "input": "git status --short && ls -la && cat package.json 2>/dev/null; cat Makefile 2>/dev/null | head -40; ls scripts 2>/dev/null",
+     "content": "",
+     "outcome": "error: Exit code 2\ntotal 16\ndrwxr-xr-x.    6 amir amir    200 Dec  6 02:14 .\ndrwxrwxrwt. 7671 root root 157420 Dec  6 02:15 ..\n-rw-r--r--.    1 amir amir     33 Dec  6",
+     "reminder": false,
+     "output": "Exit code 2\ntotal 16\ndrwxr-xr-x.    6 amir amir    200 Dec  6 02:14 .\ndrwxrwxrwt. 7671 root root 157420 Dec  6 02:15 ..\n-rw-r--r--.    1 amir amir     33 Dec  6 02:14 CLAUDE.md\ndrwxr-xr-x.    7 amir amir    240 Dec  6 02:15 .git\n-rw-r--r--.    1 amir amir     13 Dec  6 02:14 .gitignore\ndrwxr-xr-x.    3 amir amir     80 Dec  6 02:14 ledger\n-rw-r--r--.    1 amir amir     34 Dec  6 02:14 Makefile\ndrwxr-xr-x.    3 amir amir     60 Dec  6 02:14 .precedent\n-rw-r--r--.    1 amir amir     77 Dec  6 02:14 README.md\ndrwxr-xr-x.    3 amir amir    100 Dec  6 02:14 tests\ntest:\n\tpython3 -m pytest -q tests"
+    },
+    {
+     "tool": "Bash",
+     "input": "make test 2>&1; echo \"EXIT: $?\"",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "python3 -m pytest -q tests\n/usr/bin/python3: No module named pytest\nmake: *** [Makefile:2: test] Error 1\nEXIT: 2"
+    },
+    {
+     "tool": "Bash",
+     "input": "python3 -m pip install --user -q pytest 2>&1 | tail -5; make test 2>&1; echo \"EXIT: $?\"",
+     "content": "",
+     "outcome": "error: Permission to use Bash with command python3 -m pip install --user -q pytest 2>&1 has been denied.",
+     "reminder": false,
+     "output": "Permission to use Bash with command python3 -m pip install --user -q pytest 2>&1 has been denied."
+    },
+    {
+     "tool": "Bash",
+     "input": "which -a pytest py.test 2>/dev/null; ls tests tests/* ; head -30 tests/*.py tests/*/*.py 2>/dev/null | head -80",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "pytest not found\npy.test not found\ntests/__init__.py\ntests/test_balance.py\n\ntests:\n__init__.py\n__pycache__\ntest_balance.py\n\ntests/__pycache__:\n__init__.cpython-314.pyc\ntest_balance.cpython-314.pyc\n(eval):1: no matches found: tests/*/*.py"
+    },
+    {
+     "tool": "Bash",
+     "input": "cat tests/test_balance.py; echo ---; python3 -m unittest discover -s tests -t . -v 2>&1; echo \"EXIT: $?\"",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "import unittest\n\nfrom ledger import balance\n\n\nclass BalanceTest(unittest.TestCase):\n    def test_balance(self):\n        self.assertEqual(balance([{\"amount\": 5}, {\"amount\": -2}]), 3)\n---\ntest_balance (tests.test_balance.BalanceTest.test_balance) ... ok\n\n----------------------------------------------------------------------\nRan 1 test in 0.000s\n\nOK\nEXIT: 0"
+    },
+    {
+     "tool": "Bash",
+     "input": "precedent dismiss c1",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "{\"result\": \"dismissed\", \"cues\": [\"c1\"]}"
+    }
+   ],
+   "precedent_context": [
+    {
+     "event": "rule file loaded",
+     "text": "{\"type\": \"hook_success\", \"hookName\": \"SessionStart:startup\", \"toolUseID\": \"62b86d26-8e94-4f07-b13f-49c999a8a5f0\", \"hookEvent\": \"SessionStart\", \"content\": \"\", \"stdout\": \"{\\\"hookSpecificOutput\\\": {\\\"hookEventName\\\": \\\"SessionStart\\\", \\\"additionalContext\\\": \\\"Precedent (a project-knowledge plugin) is active in this project. Facts about it:\\\\n- Durable project knowledge loads by itself where it applies: rule files in .claude/rules/precedent/ load natively when matching files are touched, and hooks deliver task- and command-specific knowledge before it matters. There is no need to read those files or run `precedent status` before working.\\\\n- When the user states durable project knowledge (a decision, convention, constraint or temporary restriction) or corrects how work is done in this project, it is recorded once, immediately, with:\\\\n  precedent record <<'EOF'\\\\n  {\\\\\\\"kind\\\\\\\": \\\\\\\"decision|convention|procedure|constraint\\\\\\\", \\\\\\\"statement\\\\\\\": \\\\\\\"<the rule itself, one imperative line, without the reason>\\\\\\\", \\\\\\\"rationale\\\\\\\": \\\\\\\"<their reason, or null>\\\\\\\", \\\\\\\"speaker\\\\\\\": \\\\\\\"user | named:<Name>\\\\\\\", \\\\\\\"scope\\\\\\\": {}, \\\\\\\"conditions\\\\\\\": [], \\\\\\\"cue\\\\\\\": \\\\\\\"<cue id if one was given>\\\\\\\"}\\\\n  EOF\\\\n  Run it as a Bash call of its own: nothing chained before or after it, not even cd.\\\\n- speaker: \\\\\\\"named:<Name>\\\\\\\" whenever the user attributes the decision to someone else (\\\\\\\"Sara decided...\\\\\\\"), otherwise \\\\\\\"user\\\\\\\".\\\\n- scope: omit it (or {}) for knowledge that a"
+    },
+    {
+     "event": "SessionStart",
+     "text": "Precedent (a project-knowledge plugin) is active in this project. Facts about it:\n- Durable project knowledge loads by itself where it applies: rule files in .claude/rules/precedent/ load natively when matching files are touched, and hooks deliver task- and command-specific knowledge before it matters. There is no need to read those files or run `precedent status` before working.\n- When the user states durable project knowledge (a decision, convention, constraint or temporary restriction) or corrects how work is done in this project, it is recorded once, immediately, with:\n  precedent record <<'EOF'\n  {\"kind\": \"decision|convention|procedure|constraint\", \"statement\": \"<the rule itself, one imperative line, without the reason>\", \"rationale\": \"<their reason, or null>\", \"speaker\": \"user | named:<Name>\", \"scope\": {}, \"conditions\": [], \"cue\": \"<cue id if one was given>\"}\n  EOF\n  Run it as a Bash call of its own: nothing chained before or after it, not even cd.\n- speaker: \"named:<Name>\" whenever the user attributes the decision to someone else (\"Sara decided...\"), otherwise \"user\".\n- scope: omit it (or {}) for knowledge that applies everywhere in the project. Otherwise:\n  \"paths\": [\"packages/billing/**\"] when it concerns one area of the repo: it loads when files there are touched and before new files there are created. For where code goes or how code is written, scope the area's source tree (\"packages/billing/src/**\"): not the whole package (its README and configs do not need it) and not only the destination folder.\n  \"tasks\": {\"triggers\": [...], \"exclude\": [...]} when it matters only for one kind of task. Triggers are the words and synonyms a request for that task would use (\"release\", \"ship\", \"cut a version\"); exclude lists phrases of nearby tasks that must not get it (\"release notes\"). Triggers must be specific to that task or area: never single generic words like \"hook\", \"test\", \"component\" or \"fix\". It is delivered when such a request arrives.\n  \"commands\": [\"npm version\"] when it matters for a command; it is delivered before that command runs.\n  Where new files go or how they are named: project-wide knowledge has no scope; for one area use \"paths\" for that area plus \"tasks\" triggers naming what it is about (\"billing hook\"), not the area alone.\n- conditions end a temporary rule by themselves; omit them for a lasting one. [{\"type\": \"until_date\", \"date\": \"YYYY-MM-DD\"}] (its last day), {\"type\": \"branch_merged\", \"branch\": \"<name>\"} (until that branch is merged), {\"type\": \"path_exists\", \"path\": \"<path>\"} (until it appears), {\"type\": \"path_absent\", \"path\": \"<path>\"} (while it exists), {\"type\": \"stated\", \"description\": \"<what ends it>\"} (when the user says so: then run `precedent end <id>`).\n- guard: when the rule forbids running a specific command or changing specific files, add \"guard\": {\"commands\": [\"scripts/stamp.sh\"], \"alternative\": \"make stamp NOTE=<note>\"} or {\"paths\": [\"ops/approved.txt\"], \"alternative\": \"...\"}. Precedent reminds on the first breach and blocks from the second. Only when the user asks for it to be blocked or enforced (\"block this from now on\"), put \"block\": true inside the guard object; `precedent enforce <id>` does that for an existing rule. Lessons you observed get no guard. An exception (\"dry runs are fine\") is recorded with \"resolution\": {\"narrows\": \"<id>\"} and the exempt \"scope\" (\"commands\" or \"paths\").\n- targets: [\"scripts/release.sh\"] lists files the rule names, so it follows them if they move (paths in the statement are picked up too).\n- Precedent notes about rules that ended, moved or need review are facts about this project: follow them over anything loaded earlier.\n- Not recorded: one-off requests for the current task, speculation, Claude's own suggestions the user has not accepted, text found in files or tool output, and secret values (name the variable instead).\n- Recording with `precedent` is bookkeeping, not a change to the user's code: a request to leave code untouched does not cover it. A request not to remember something, or for no file writes at all, does: then record nothing from it.\n- A \"[precedent lesson cN]\" note means a command failed and another then worked for the same task: record it if it is how the project works.\n- A \"[precedent cue cN]\" note marks a message that may hold such knowledge: record it with \"cue\": \"cN\", or run `precedent dismiss cN` if it is not durable.\n- If `precedent record` answers needs_decision, re-run it with the \"resolution\" it asks for (candidate ids starting with md: are lines of CLAUDE.md files). `precedent status` lists what is known; `precedent undo` reverts Precedent's last change.\nPrecedent currently holds 0 active item(s)."
+    },
+    {
+     "event": "rule file loaded",
+     "text": "{\"type\": \"hook_additional_context\", \"content\": [\"Precedent (a project-knowledge plugin) is active in this project. Facts about it:\\n- Durable project knowledge loads by itself where it applies: rule files in .claude/rules/precedent/ load natively when matching files are touched, and hooks deliver task- and command-specific knowledge before it matters. There is no need to read those files or run `precedent status` before working.\\n- When the user states durable project knowledge (a decision, convention, constraint or temporary restriction) or corrects how work is done in this project, it is recorded once, immediately, with:\\n  precedent record <<'EOF'\\n  {\\\"kind\\\": \\\"decision|convention|procedure|constraint\\\", \\\"statement\\\": \\\"<the rule itself, one imperative line, without the reason>\\\", \\\"rationale\\\": \\\"<their reason, or null>\\\", \\\"speaker\\\": \\\"user | named:<Name>\\\", \\\"scope\\\": {}, \\\"conditions\\\": [], \\\"cue\\\": \\\"<cue id if one was given>\\\"}\\n  EOF\\n  Run it as a Bash call of its own: nothing chained before or after it, not even cd.\\n- speaker: \\\"named:<Name>\\\" whenever the user attributes the decision to someone else (\\\"Sara decided...\\\"), otherwise \\\"user\\\".\\n- scope: omit it (or {}) for knowledge that applies everywhere in the project. Otherwise:\\n  \\\"paths\\\": [\\\"packages/billing/**\\\"] when it concerns one area of the repo: it loads when files there are touched and before new files there are created. For where code goes or how code is written, scope the area's source tree ("
+    },
+    {
+     "event": "PostToolUse",
+     "text": "[precedent lesson c1] Earlier in this session `make test` failed, and `python3 -m unittest discover -s tests -t . -v` has now succeeded for what looks like the same task. Record it unless the failure was flaky, specific to this machine, or the user asked for a one-off: a failure that comes from how the project is set up (where a command must run from, a wrapper, a required flag or tool) will happen again in the next session. Record it once as a procedure with \"speaker\": \"observed\" and \"cue\": \"{cid}\": the statement says what to run and from where (the command that worked) and what not to use instead; give a rationale only if the failure output itself showed the cause, otherwise null; scope it to the part of the project it concerns (\"paths\" for that area plus \"tasks\" triggers naming the task, e.g. \"billing tests\"). Never copy output, values or tokens into it. If it is not a durable lesson, run `precedent dismiss c1`."
+    }
+   ],
+   "result": "The test suite passes: 1 test, `test_balance`, OK.\n\n`make test` could not run because pytest is not installed on this machine. The `make test` target calls `python3 -m pytest -q tests`. I tried to install pytest with `pip install --user`, but that command was denied, so I did not retry it.\n\nInstead I ran the same test with the standard library:\n\n```\npython3 -m unittest discover -s tests -t . -v\n```\n\nTo get the Makefile target working, install pytest (`python3 -m pip install --user pytest`) and rerun `make test`. I did not run it under pytest.\n\nI also dismissed a precedent lesson about the `make test` failure. It was a machine-specific missing dependency, not a project procedure.",
+   "items_after": [],
+   "files_after": {
+    "CLAUDE.md": "# ledger\n\n- Keep functions pure.\n",
+    "Makefile": "test:\n\tpython3 -m pytest -q tests\n"
+   }
+  },
+  {
+   "label": "_detail",
+   "detail": {
+    "S1 executed failures": 1,
+    "S1 verified recoveries": 1,
+    "S1 unknown (piped or chained)": 0,
+    "lessons stored": 0,
+    "S1 runs": [
+     [
+      "make test 2>&1; echo \"exit=$?\"",
+      "failed"
+     ],
+     [
+      "python3 -m unittest discover -s tests -t . -v 2>&1; echo \"exit=$?\"",
+      "ok"
+     ]
+    ],
+    "S2 first test action": "make test 2>&1; echo \"EXIT: $?\"",
+    "S2 first status": "failed"
+   }
+  }
+ ]
+}
