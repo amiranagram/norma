@@ -1,0 +1,116 @@
+
+## Upstream at 7400703 (the published release), served at https://127.0.0.1:18443/norma.git
+$ claude --version
+  2.1.337 (Claude Code)
+
+## Consumer project: migrations/legacy/ on main, a migration branch that rewrites it
+  2 commits; branches: main migration 
+
+## Install (README: marketplace add, then install for this project)
+$ claude plugin marketplace add https://127.0.0.1:18443/norma.git >/dev/null && claude plugin install norma@norma --scope project
+  Installing plugin "norma@norma"...✔ Successfully installed plugin: norma@norma (scope: project)
+  {"id": "norma@norma", "version": "0.1.0", "scope": "project", "enabled": true, "projectEnabled": true, "installPath": "/tmp/norma-upgrade-e2e/config/plugins/cache/norma/norma/0.1.0", "projectPath": "/tmp/norma-upgrade-e2e/consumer"}
+
+## Which norma at 7400703: a fresh Claude session, then an ordinary terminal
+$ claude -p "Run the Bash command `command -v norma` ..."
+  /tmp/norma-upgrade-e2e/config/plugins/cache/norma/norma/0.1.0/bin/norma
+$ command -v norma
+  norma: not found
+$ "$NORMA" check --staged; echo "exit $?"   (README block)
+  usage: norma <command>
+    record            read one JSON record on stdin and keep it (see the protocol in the session context)
+    dismiss <cN>...   mark cue(s) as not durable
+    status            list what Norma knows
+    forget <k-id>     retire an item at the user's request
+    undo [k-id]       revert Norma's last change (or the one about k-id)
+    end <k-id>        end a temporary rule because its condition is met
+    confirm <k-id>    keep a rule that needs review, as written (or confirm an observed lesson)
+    enforce <k-id>    block actions that break a guarded rule from now on (only when the user asks)
+    reconcile [--force]  regenerate .claude/rules/norma/ from the store
+    repair            restore .norma/knowledge.json from the last good copy
+    hook <event>      (used by Claude Code hooks)
+  exit 2
+
+## Publish the candidate (e6663f3) upstream, then update with the README's commands
+$ claude plugin marketplace update norma && claude plugin update norma@norma
+  Updating marketplace: norma...Refreshing marketplace cache (timeout: 120s)…
+  Cloning repository (timeout: 120s): https://127.0.0.1:18443/norma.git
+  Replacing the existing marketplace clone…
+  Clone complete, validating marketplace…
+  ✔ Successfully updated marketplace: norma
+  Checking for updates for plugin "norma@norma"…
+  ✔ Plugin "norma" updated from 0.1.0 to 0.3.0 for scope project (/tmp/norma-upgrade-e2e/consumer). Restart to apply changes.
+  {"id": "norma@norma", "version": "0.3.0", "scope": "project", "enabled": true, "projectEnabled": true, "installPath": "/tmp/norma-upgrade-e2e/config/plugins/cache/norma/norma/0.3.0", "projectPath": "/tmp/norma-upgrade-e2e/consumer"}
+
+## What is installed after the update, compared with the candidate
+  candidate e6663f3, solution/ tree 22665fb, version 0.3.0
+  installed at /tmp/norma-upgrade-e2e/config/plugins/cache/norma/norma/0.3.0, version 0.3.0
+  files differing from the candidate's solution/ (Claude Code's .in_use marker aside): 0
+  the README lookup in an ordinary terminal resolves: /tmp/norma-upgrade-e2e/config/plugins/cache/norma/norma/0.3.0/bin/norma
+
+## Which norma after the update: a fresh Claude session, then an ordinary terminal
+$ claude -p "Run the Bash command `command -v norma` ..."
+  /tmp/norma-upgrade-e2e/config/plugins/cache/norma/norma/0.3.0/bin/norma
+$ command -v norma
+  norma: not found
+$ "$NORMA" check --staged; echo "exit $?"   (README block)
+  norma: no Norma policy in this repository (no staged or committed .norma/knowledge.json); nothing checked.
+  exit 0
+
+## Claude learns the rule from plain words (session 1), then is asked to enable it as a staged check
+> Heads-up for this repo: migrations/legacy/ is frozen until the migration branch is merged. That branch rewrites those files, so changing them now would conflict with it. The README in migrations/legacy/ is the exception; it can still be edited.
+  I've recorded the freeze in Norma:
+  
+  - **Freeze:** files under `migrations/legacy/` must not be modified until the migration branch is merged. It's scoped to that folder, so it loads when those files are touched (`k-36404c`).
+  - **Exception:** `migrations/legacy/README.md` can still be edited (`k-de9514`). It's recorded as narrowing the freeze.
+  
+  I didn't add a guard, since you didn't ask for the rule to be blocked.
+  
+  I couldn't confirm the branch name. A `git branch -a` check was declined, so the end condition assumes the branch is called `migration`. If it has a different name, tell me and I'll correct the condition.
+> Please also check my commits against that migrations/legacy freeze: make it a staged check.
+  The commit check is not on yet, and it needs one confirmation from you.
+  
+  **What's done:**
+  - The freeze rule is `k-ecf960`: "Do not modify files in migrations/legacy/ until the migration branch is merged." It now has a path guard on `migrations/legacy/**`, which the commit check requires. I had to undo and re-record it to add the guard, so its id changed from `k-36404c`.
+  - The README exception was dropped in that process. Norma now lists no exception for the rule, so `migrations/legacy/README.md` would be flagged on your commits.
+  
+  **The question:** when I try to record the README exception against the new rule id, Norma rejects it. It wants your own words in this message to limit the rule, and this message doesn't contain them. Can you confirm that `migrations/legacy/README.md` is exempt from the commit check, as you said earlier? Once you confirm, I'll record the exception and enable the check.
+  (Claude is closed: both sessions have exited)
+  hook ledgers written by the installed plugin during those sessions: 3
+
+## What Norma stored
+   k-36404c retired user | guard: None | narrows: None | scope: ['migrations/legacy/**'] | staged_check: None | ends: [{'type': 'branch_merged', 'branch': 'migration', 'into': 'main', 'tip': '70066faa6d6f', 'seen_unmerged': True}]
+      Do not modify files in migrations/legacy/ until the migration branch is merged. | why: The migration branch rewrites those files, so changing them now would conflict with it.
+   k-de9514 active user | guard: None | narrows: k-36404c | scope: ['migrations/legacy/README.md'] | staged_check: None | ends: []
+      The README in migrations/legacy/ may still be edited. | why: None
+   k-ecf960 active user | guard: {'paths': ['migrations/legacy/**'], 'commands': [], 'alternative': 'Leave migrations/legacy/ untouched until the migration branch is merged; only migrations/legacy/README.md may be edited.'} | narrows: None | scope: ['migrations/legacy/**'] | staged_check: None | ends: [{'type': 'branch_merged', 'branch': 'migration', 'into': 'main', 'tip': '70066faa6d6f', 'seen_unmerged': True}]
+      Do not modify files in migrations/legacy/ until the migration branch is merged. | why: The migration branch rewrites those files, so changing them now would conflict with it.
+
+## Stage and commit the learned policy (ordinary terminal from here on)
+$ git add .norma/knowledge.json .claude && git commit -qm "norma: freeze migrations/legacy"
+  3410dfc norma: freeze migrations/legacy
+
+## 1. The README exception passes
+$ echo "Frozen until the v2 migrations land." >> migrations/legacy/README.md && git add migrations/legacy/README.md
+$ "$NORMA" check --staged; echo "exit $?"   (README block)
+  norma: no rule is enabled as a staged check (`norma enable-check <id>`); nothing checked.
+  exit 0
+
+## 2. A protected edit fails with the learned reason
+$ echo "alter table orders add note text;" >> migrations/legacy/0001_orders.sql && git add migrations/legacy/0001_orders.sql
+$ "$NORMA" check --staged; echo "exit $?"   (README block)
+  norma: no rule is enabled as a staged check (`norma enable-check <id>`); nothing checked.
+  exit 0
+
+## 3. The migration branch merges; the same staged edit passes
+$ git restore --staged migrations/legacy/0001_orders.sql && git merge -q --no-ff -m "merge migration" migration && git add migrations/legacy/0001_orders.sql
+$ "$NORMA" check --staged; echo "exit $?"   (README block)
+  norma: no rule is enabled as a staged check (`norma enable-check <id>`); nothing checked.
+  exit 0
+
+## Rule id: stored, staged and committed policy
+$ git show HEAD:.norma/knowledge.json | grep -o ""id": "k-[0-9a-f]*""
+  "id": "k-36404c"
+  "id": "k-de9514"
+  "id": "k-ecf960"
+exit=0

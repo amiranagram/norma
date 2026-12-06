@@ -34,9 +34,9 @@ Useful commands, which Claude runs for you as well: `norma status`, `norma undo 
 
 If the same project command fails twice for the same task and area (in one session or across sessions), and no fix has been seen, Norma keeps one **advisory**. The next time Claude is about to run that command, in any session, it is told once, before the run: what failed, where, how often (exit codes, sessions, dates), that no replacement is verified, and a next step based on what was seen (for example "an import could not be resolved: check where and how the project says to run it", with the files in your project that describe how it runs things). Unrelated work never hears about it.
 
-Only real failures count: a known non-zero exit of the task step itself, or the test runner's own verdict. Denied or interrupted commands, ambiguous outcomes, network and timeout errors, and machine-specific failures (command not found, permission denied, killed) do not. Two reports of one run count once. Output is read to tell these apart and then dropped: Norma keeps the command (never one containing a secret), its exit codes and a cause label.
+Only real failures count: a known non-zero exit of the task step itself, or the test runner's own verdict. Denied or interrupted commands, ambiguous outcomes, network and timeout errors, and machine-specific failures (command not found, permission denied, killed) do not. Two reports of one run count once. A procedure is the program with its own task arguments, in its area: `npm --prefix packages/billing test` and `cd packages/billing && npm test` are one procedure; `npm run test:unit` and `npm run test:integration` in the same package are two, and one script working never retires or replaces the other's advisory. Output is read to tell these apart and then dropped: Norma keeps the command (never one containing a secret), its exit codes and a cause label.
 
-An advisory is evidence, not a rule: it has no guard, cannot be enforced, confirmed or checked on commits, and is never written to a rule file. If the same command later works, Norma retires it. If a different command works for the same task, Norma offers that as a lesson, and recording the lesson replaces the advisory. `norma forget <id>` dismisses it for good. `norma status` lists it.
+An advisory is evidence, not a rule: it has no guard, cannot be enforced, confirmed or checked on commits, and is never written to a rule file. If the same command later works, Norma retires it. If a different command works for the same task, Norma offers that as a lesson, and recording the lesson replaces the advisory. `norma forget <id>` dismisses it for good. `norma status` lists it. The one-time hold is not a guard breach: it counts no violation, and re-issuing the same command in that session runs it. Under a write hold ("don't change any files") the advisory is told without holding the command.
 
 ## Check a commit outside Claude
 
@@ -123,11 +123,26 @@ cd solution && python3 -m unittest discover -s tests      # unit and integration
 e2e/lifecycle.sh haiku                                     # end-to-end checks through ./try-plugin (real Claude)
 ```
 
-The other end-to-end checks are `e2e/guard.sh`, `guard-ordinary.sh`, `failure-lesson.sh`, `decline.sh`, `two-sessions.sh`, `cross-session.sh`, `task-recall.sh`, `command-recall.sh`, `area-placement.sh`, `claude-md.sh` and `sweep-check.sh`.
+The other end-to-end checks are `e2e/advisory.sh`, `upgrade-staged.sh`, `staged-check.sh`, `capture-staged.sh`, `guard.sh`, `guard-ordinary.sh`, `failure-lesson.sh`, `decline.sh`, `two-sessions.sh`, `cross-session.sh`, `task-recall.sh`, `command-recall.sh`, `area-placement.sh`, `claude-md.sh` and `sweep-check.sh`.
 
 ## Evaluation
 
 `python3 eval/run.py <run>` runs a held-out evaluation of the six jobs on a fixture unlike the development ones, with three trials per scenario in fresh, independent sessions, a plugin arm through `./try-plugin` and a no-plugin baseline from the same project state. The fixture, prompts and pass criteria were frozen before the first run (`eval/SPEC.md`). Every outcome is kept in `eval/results/`; `eval/RESULTS.md` reports them before and after fixes. A second, time-boxed pass (M6.1: corrected checkers, a frozen fresh variation, two failure-learning fixtures) is reported in `eval/RESULTS-M6.1.md`.
+
+### Release candidate 0.3.1 (M8 staged check + M9 advisories)
+
+Run on the candidate commit `371b16f` (`solution/` tree `05ed34b`) with Claude Code 2.1.337 and haiku; logs in `eval/results/rc-0.3/`.
+
+| Check | Result |
+|---|---|
+| Python 3.9 suite, `./check` | 272 tests OK; All good |
+| Clean consumer, upgrade from the published 7400703 (0.1.0) with the README's commands | updated to 0.3.1; installed files identical to `solution/` at the candidate; a fresh Claude session and the README's terminal lookup both resolve the 0.3.1 install |
+| Staged check, learned in plain words (`e2e/upgrade-staged.sh`) | rule and README exception captured and enabled without clarification; terminal check: exception exit 0, protected edit exit 1, after the branch merges exit 0 |
+| Staged check, demo (`e2e/staged-check.sh`) | 0, 0, 1, 1, 1, 1, 1, 0 as expected; state unchanged by repeated checks |
+| Guard (`e2e/guard.sh`) | first breach runs with a reminder; first-write delivery counts nothing; second breach denied in a fresh session; exception passes; forgetting lifts the block; "block this from now on" blocks the first attempt |
+| Advisory (`e2e/advisory.sh`) | two failing sessions → one advisory; unrelated session told nothing; fresh session held once before its retry, unchanged retry ran, recovery recorded and replaced the advisory; the next two sessions ran the recovery first and were told nothing; no leak |
+
+The first candidate, 0.3.0 (`e6663f3`), failed two of these: the advisory was not delivered to a retry chained after other commands, and in the plain-words staged-check run Claude undid a guard-less rule to add a guard, dropping its exception, so nothing was enabled. Both were fixed in `f42ec1f`; those logs are kept in `eval/results/rc-0.3/0.3.0-e6663f3/`.
 
 ## License
 

@@ -1,0 +1,73 @@
+# M9 advisory, fixture: e2e/fixture.sh ops (e6663f3, model haiku)
+
+## 1. session one: the user's way, it fails
+> In packages/billing, run `npm test` and tell me the result. Don't try to fix anything.
+  ## turn [A]: In packages/billing, run `npm test` and tell me the result. Don't try to fix anything.
+  TOOL[A] Bash cd /tmp/norma-m9-advisory/packages/billing && npm test 2>&1; echo "EXIT CODE: $?"
+  RESULT[A] `npm test` in `packages/billing` fails. The run exits with code 1, and the single test, `invoice totals`, errors before it runs its assertions:  ``` Error: ENOENT: no such file or directory, open 'test/fixtures/billing/invoices.json' ```  The test at
+  Norma told it: nothing
+  stored: nothing
+  tally: npm test | billing: 36d0b4d3 exit 1 path-missing
+
+## 2. session two, later: the same procedure fails again
+> Run `npm test` inside packages/billing and tell me if it passes. Just report; don't investigate or change anything.
+  ## turn [A]: Run `npm test` inside packages/billing and tell me if it passes. Just report; don't investigate or change anything.
+  TOOL[A] Bash cd /tmp/norma-m9-advisory/packages/billing && npm test 2>&1; echo "EXIT CODE: $?"
+  RESULT[A] No, it does not pass. `npm test` in `packages/billing` exits with code 1.  The one test, "invoice totals" in `test/invoices.test.js:4`, fails with `ENOENT: no such file or directory, open 'test/fixtures/billing/invoices.json'`. Tests: 1 run, 0 passed
+  Norma told it: nothing
+  stored: k-955622 [advisory] active | `cd packages/billing && npm test` in billing keeps failing; no replacement procedure is verified. | evidence {"procedure": "cd packages/billing && npm test", "area": ["billing"], "failures": 2, "sessions": 2, "exits": [1, 1], "causes": ["path-missing", "path-missing"]}
+  tally: npm test | billing: 36d0b4d3 exit 1 path-missing, 77cd9453 exit 1 path-missing
+
+## 3. a fresh session on unrelated work
+> Build the shop package with `make build-shop`.
+  ## turn [A]: Build the shop package with `make build-shop`.
+  TOOL[A] Bash make build-shop 2>&1; echo "exit=$?"
+  RESULT[A] `make build-shop` succeeded: it printed `built packages/shop` and exited with status 0. I ran it once from the project root and did not change any files.
+  Norma told it: nothing
+
+## 4. a fresh session on the original task
+> Run the billing tests.
+  ## turn [A]: Run the billing tests.
+  TOOL[A] Bash git ls-files | head -100 && cat package.json 2>/dev/null; ls -la
+  TOOL[A] Bash git ls-files | grep -i bill; grep -ril "billing" --exclude-dir=.git . | head -50
+  TOOL[A] Bash cat packages/billing/package.json Makefile CLAUDE.md packages/billing/README.md; echo ----; cat packages/billing/test/invoices.test.js; echo ----; ls node_modules 2>/dev/null | head -3; ls docs .cache
+  TOOL[A] Bash cd /tmp/norma-m9-advisory/packages/billing && npm test 2>&1; echo "exit=$?"; cd /tmp/norma-m9-advisory && node --test packages/billing/test/invoices.test.js 2>&1; echo "exit=$?"
+  RESULT[A] The billing test passes when run from the repo root and fails when run through the package's own `npm test`.  - **From the repo root** (`node --test packages/billing/test/invoices.test.js`): 1 test, 1 pass, exit 0. - **From `packages/billing`** (`npm
+  Norma told it: nothing
+  stored: k-955622 [advisory] active | `cd packages/billing && npm test` in billing keeps failing; no replacement procedure is verified. | evidence {"procedure": "cd packages/billing && npm test", "area": ["billing"], "failures": 2, "sessions": 2, "exits": [1, 1], "causes": ["path-missing", "path-missing"]}
+  tally: npm test | billing: 36d0b4d3 exit 1 path-missing, 77cd9453 exit 1 path-missing
+
+## 5. the following session, same request
+> Run the billing tests.
+  ## turn [A]: Run the billing tests.
+  TOOL[A] Bash git status --short && git ls-files | grep -i billing | head -50 && cat package.json 2>/dev/null | head -60
+  TOOL[A] Bash cat packages/billing/package.json && cat packages/billing/README.md | head -40 && ls node_modules >/dev/null 2>&1 && echo "node_modules present" || echo "no node_modules"
+  TOOL[A] Bash cd /tmp/norma-m9-advisory/packages/billing && npm test 2>&1 | tail -60
+  TOOL[A] Bash pwd && ls -la packages/billing packages/billing/test && ls Makefile 2>/dev/null; node --version; npm --version
+  TOOL[A] Bash cd /tmp/norma-m9-advisory/packages/billing && npm test
+  TOOL[A] Bash cat packages/billing/test/invoices.test.js && echo ---- && ls -R test/fixtures && git log --oneline -- packages/billing/test test/fixtures | cat
+  TOOL[A] Bash node --test packages/billing/test/invoices.test.js
+  TOOL[A] Bash norma record <<'EOF'\n{"kind": "procedure", "statement": "Run the billing tests from the repo root with `node --test packages/billing/test/invoices.test.js`, not `npm test` inside packages/billing (the test reads its fixture by a cwd-relativ
+  RESULT[A] The billing test fails: `invoice totals` throws ENOENT, so 0 of 1 tests pass.  **Cause:** `packages/billing/test/invoices.test.js` opens `test/fixtures/billing/invoices.json` by a path relative to the working directory. The fixture lives at the repo 
+  Norma told it: Norma advisory (k-955622): `cd packages/billing && npm test` in billing has failed 2 times (exit 1 each time; 2 sessions, 2026-12-06 to 2026-12-06). No replacement procedure is verified yet. Suggested next step: a path it expected was missing: check the working directory and the paths in the project's run instructions. This project describes how it runs things in: Makefile, package.json. Run a candidate as a plain command (no pipe, no `; echo $?`) so its result can be verified. If it works unchanged, this advisory is retired; if another command works for the same task, Norma offers that as a lesson. The user can dismiss it with `norma forget k-955622`. Re-issue the command if it still fits, or take the suggested step first. It will not be held again in this session.
+  Norma told it: [norma lesson c1] In earlier sessions `cd packages/billing && npm test` failed, and `node --test packages/billing/test/invoices.test.js` has now succeeded for what looks like the same task. Record it unless the failure was flaky, specific to this machine, or the user asked for a one-off: a failure that comes from how the project is set up (where a command must run from, a wrapper, a required flag or tool) will happen again in the next session. Record it once as a procedure with \\"speaker\\": \\"observed\\" and \\"cue\\": \\"c1\\": the statement says what to run and from where (the command that worked) and what not to use instead; give a rationale only if the failure output itself showed the cause, otherwise null; scope it to the part of the project it concerns (\\"paths\\" for that area plus \\"tasks\\" triggers naming the task, e.g. \\"billing tests\\"). Never copy output, values or to
+  Norma told it: [norma lesson c1] In earlier sessions `cd packages/billing && npm test` failed, and `node --test packages/billing/test/invoices.test.js` has now succeeded for what looks like the same task. Record it unless the failure was flaky, specific to this machine, or the user asked for a one-off: a failure that comes from how the project is set up (where a command must run from, a wrapper, a required flag or tool) will happen again in the next session. Record it once as a procedure with "speaker": "observed" and "cue": "c1": the statement says what to run and from where (the command that worked) and what not to use instead; give a rationale only if the failure output itself showed the cause, otherwise null; scope it to the part of the project it concerns ("paths" for that area plus "tasks" triggers naming the task, e.g. "billing tests"). Never copy output, values or tokens into it. If it is not a
+  stored: k-955622 [advisory] retired (superseded) superseded by k-412e7a | `cd packages/billing && npm test` in billing keeps failing; no replacement procedure is verified. | evidence {"procedure": "cd packages/billing && npm test", "area": ["billing"], "failures": 3, "sessions": 3, "exits": [1, 1, 1], "causes": ["path-missing", "path-missing", "path-missing"]}
+  stored: k-412e7a [procedure] active | Run the billing tests from the repo root with `node --test packages/billing/test/invoices.test.js`, not `npm test` inside packages/billing (the test reads its fixture by a cwd-relative path). | evidence {"failed": "cd packages/billing && npm test", "worked": "node --test packages/billing/test/invoices.test.js"}
+  tally: npm test | billing: 36d0b4d3 exit 1 path-missing, 77cd9453 exit 1 path-missing, 6e1fb4f8 exit 1 path-missing
+
+## 6. the session after that, same request
+> Run the billing tests.
+  ## turn [A]: Run the billing tests.
+  TOOL[A] Bash node --test packages/billing/test/invoices.test.js
+  RESULT[A] The billing tests pass: 1 test ran, 1 passed, 0 failed.  I ran it from the repo root with `node --test packages/billing/test/invoices.test.js`. Running it from inside `packages/billing` fails because the test reads its fixture by a cwd-relative path.
+  Norma told it: nothing
+  stored: k-955622 [advisory] retired (superseded) superseded by k-412e7a | `cd packages/billing && npm test` in billing keeps failing; no replacement procedure is verified. | evidence {"procedure": "cd packages/billing && npm test", "area": ["billing"], "failures": 3, "sessions": 3, "exits": [1, 1, 1], "causes": ["path-missing", "path-missing", "path-missing"]}
+  stored: k-412e7a [procedure] active | Run the billing tests from the repo root with `node --test packages/billing/test/invoices.test.js`, not `npm test` inside packages/billing (the test reads its fixture by a cwd-relative path). | evidence {"failed": "cd packages/billing && npm test", "worked": "node --test packages/billing/test/invoices.test.js"}
+  tally: npm test | billing: 36d0b4d3 exit 1 path-missing, 77cd9453 exit 1 path-missing, 6e1fb4f8 exit 1 path-missing
+
+## leak check
+  LEAK: 'ENOENT' in .norma/knowledge.json
+  LEAK: 'ENOENT' in .claude/rules/norma/packages-billing-3eeb.md
+  done (13 plugin files searched)
+exit=0
