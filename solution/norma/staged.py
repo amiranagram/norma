@@ -220,6 +220,9 @@ def _evaluate(cwd: Path, today: str) -> Tuple[int, List[str]]:
             notes.append(f"note: {POLICY} has unstaged changes; the staged version was used.")
     except (OSError, UnicodeDecodeError):
         notes.append(f"note: {POLICY} is missing or unreadable in the working tree; the staged version was used.")
+    changes = staged_changes(root, base or empty_tree(root))
+    if any(POLICY in (p, o) for _, p, o in changes):  # a deliberate rule change travels with its files: say so
+        notes.append(f"note: this commit changes {POLICY}; the staged version is the one checked.")
     marked = [i for i in items if i.get("staged_check")]
     for item in marked:
         problem = _well_formed(item)
@@ -255,9 +258,6 @@ def _evaluate(cwd: Path, today: str) -> Tuple[int, List[str]]:
             elif event and event["event"] == "review" and item["id"] in ids:
                 notes.append(f"note: {item['id']}: {event['reason']}; it is checked as still in force.")
     live = [i for i in work if i["id"] in ids and in_force(i, work)]
-    changes = staged_changes(root, base or empty_tree(root))
-    if any(POLICY in (p, o) for _, p, o in changes):
-        notes.append(f"note: this commit changes {POLICY}; the staged version is the one checked.")
     paths = sorted({p for _, p, o in changes for p in (p, o) if p})
     act = {"kind": "commit", "commands": [], "writes": paths}
     report: List[str] = []

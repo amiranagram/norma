@@ -184,6 +184,27 @@ class WhatCountsAsPolicy(unittest.TestCase):
         (root / ".norma/knowledge.json").write_text("{ not json")           # even a broken unstaged policy
         self.assertEqual(check(root)[0], 1)
 
+    def test_a_commit_that_changes_the_rule_and_its_files_together_is_judged_by_the_staged_rule(self):
+        """Accepted at M8 review: the staged policy is authoritative, so a deliberate change of a rule travels with
+        the files it affects in one commit, visible to review through the note and the policy diff."""
+        root, a, k, _ = project()
+        write(root, "migrations/legacy/0001_init.sql", "drop table t;\n")
+        git(root, "add", "migrations/legacy/0001_init.sql")
+        self.assertEqual(check(root)[0], 1)
+        a.disable_check(k)                                     # the rule is turned off in the same commit
+        git(root, "add", ".norma/knowledge.json")
+        code, lines = check(root)
+        self.assertEqual(code, 0, lines)
+        self.assertIn("this commit changes .norma/knowledge.json; the staged version is the one checked", "\n".join(lines))
+        git(root, "reset", "-q", "--hard")
+        write(root, "migrations/legacy/0002_fix.sql", "select 1;\n")  # or narrowed by a new exception, staged with it
+        record(a, statement="Hotfix files 0002_* may be added under migrations/legacy/.",
+               scope={"paths": ["migrations/legacy/0002_*"]}, resolution={"narrows": k})
+        git(root, "add", "-A")
+        self.assertEqual(check(root)[0], 0)
+        git(root, "reset", "-q", "HEAD", "--", ".norma/knowledge.json")  # the same files without the rule change fail
+        self.assertEqual(check(root)[0], 1)
+
     def test_unconfigured_projects_pass_and_say_why(self):
         root = Path(tempfile.mkdtemp())
         git(root, "init", "-q", "-b", "main")
