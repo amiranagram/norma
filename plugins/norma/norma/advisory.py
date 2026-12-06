@@ -13,8 +13,11 @@ event id, exit code, cause label and time. Never output.
 from __future__ import annotations
 
 import re
+import shlex
 from pathlib import Path
 from typing import Any, Dict, List, Optional
+
+from .failures import GOAL_WORDS, same_task
 
 THRESHOLD = 2
 MACHINE_EXITS = {124, 126, 127, 130, 137, 139, 143}
@@ -86,7 +89,6 @@ RUNS = {"run", "run-script", "exec", "x"}
 def _task_tokens(sig: Dict[str, Any]) -> List[str]:
     """The task step's own arguments: no program, flags, `run`, or a path that only names the package or folder
     it runs in (`--prefix packages/billing`). Script names (`test:unit`) and other paths (`tests/unit`) stay."""
-    import shlex
     step = sig["cmd"].split(" && ")[-1]
     try:
         argv = shlex.split(step)
@@ -121,7 +123,6 @@ def procedure_key(sig: Dict[str, Any]) -> str:
 
 def task_words(sig: Dict[str, Any]) -> set:
     """Words that say which task, beyond the generic task word: `integration` in `test:integration`."""
-    from .failures import GOAL_WORDS
     words = {w for t in _task_tokens(sig) if "/" not in t for w in re.findall(r"[a-z0-9]+", t.lower()) if len(w) > 1}
     return words - GOAL_WORDS - set(sig.get("area") or [])
 
@@ -135,7 +136,6 @@ def same_procedure(advisory: Dict[str, Any], sig: Dict[str, Any]) -> bool:
 def same_goal(advisory: Dict[str, Any], sig: Dict[str, Any]) -> bool:
     """A different command could replace the advised one: same task and area (failures.same_task), and it names
     the same particular task (no `test:unit` for `test:integration`)."""
-    from .failures import same_task
     ev = advisory.get("evidence") or {}
     failed = {"cmd": ev.get("procedure", ""), "goal": ev.get("goal", []), "area": ev.get("area", [])}
     return same_task(failed, sig) and task_words(failed) == task_words(sig)

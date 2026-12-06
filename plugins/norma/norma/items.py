@@ -5,6 +5,7 @@ output), so validation is strict and total.
 """
 from __future__ import annotations
 
+import copy
 import hashlib
 import json
 import re
@@ -409,7 +410,6 @@ def apply_record(record: Dict[str, Any], items: List[Dict[str, Any]], today: str
     For an added item the result may carry "md_line" (a CLAUDE.md line it replaces) and
     "takeover" (an item whose CLAUDE.md line it takes over); the caller performs those edits.
     """
-    import copy
 
     items = copy.deepcopy(items)
     lines = lines or []

@@ -9,41 +9,87 @@ import json
 import os
 import re
 import sys
+import time
 from pathlib import Path
 from typing import Any, Dict, Optional
 
-from . import cues
+from . import cues, projector
+from .failures import exit_code, masked_failure, outcome
+from .items import active as in_force
 from .service import Norma, find_root
 from .store import StoreCorrupt, load_knowledge
 
 PROTOCOL = """Norma (a project-knowledge plugin) is active in this project. Facts about it:
-- Durable project knowledge loads by itself where it applies: rule files in .claude/rules/norma/ load natively when matching files are touched, and hooks deliver task- and command-specific knowledge before it matters. There is no need to read those files or run `norma status` before working.
-- When the user states durable project knowledge (a decision, convention, constraint or temporary restriction) or corrects how work is done in this project, it is recorded once, immediately, with:
+- Durable project knowledge loads by itself where it applies: rule files in .claude/rules/norma/ load \
+natively when matching files are touched, and hooks deliver task- and command-specific knowledge before \
+it matters. There is no need to read those files or run `norma status` before working.
+- When the user states durable project knowledge (a decision, convention, constraint or temporary \
+restriction) or corrects how work is done in this project, it is recorded once, immediately, with:
   norma record <<'EOF'
-  {"kind": "decision|convention|procedure|constraint", "statement": "<the rule itself, one imperative line, without the reason>", "rationale": "<their reason, or null>", "speaker": "user | named:<Name>", "scope": {}, "conditions": [], "cue": "<cue id if one was given>"}
+  {"kind": "decision|convention|procedure|constraint", "statement": "<the rule itself, one imperative \
+line, without the reason>", "rationale": "<their reason, or null>", "speaker": "user | named:<Name>", \
+"scope": {}, "conditions": [], "cue": "<cue id if one was given>"}
   EOF
   Run it as a Bash call of its own: nothing chained before or after it, not even cd.
-- speaker: "named:<Name>" whenever the user attributes the decision to someone else ("Sara decided..."), otherwise "user".
+- speaker: "named:<Name>" whenever the user attributes the decision to someone else ("Sara decided..."), \
+otherwise "user".
 - scope: omit it (or {}) for knowledge that applies everywhere in the project. Otherwise:
-  "paths": ["packages/billing/**"] when it concerns one area of the repo: it loads when files there are touched and before new files there are created. For where code goes or how code is written, scope the area's source tree ("packages/billing/src/**"): not the whole package (its README and configs do not need it) and not only the destination folder.
-  "tasks": {"triggers": [...], "exclude": [...]} when it matters only for one kind of task. Triggers are the words and synonyms a request for that task would use ("release", "ship", "cut a version"); exclude lists phrases of nearby tasks that must not get it ("release notes"). Triggers must be specific to that task or area: never single generic words like "hook", "test", "component" or "fix". It is delivered when such a request arrives.
+  "paths": ["packages/billing/**"] when it concerns one area of the repo: it loads when files there are \
+touched and before new files there are created. For where code goes or how code is written, scope the \
+area's source tree ("packages/billing/src/**"): not the whole package (its README and configs do not need \
+it) and not only the destination folder.
+  "tasks": {"triggers": [...], "exclude": [...]} when it matters only for one kind of task. Triggers are \
+the words and synonyms a request for that task would use ("release", "ship", "cut a version"); exclude \
+lists phrases of nearby tasks that must not get it ("release notes"). Triggers must be specific to that \
+task or area: never single generic words like "hook", "test", "component" or "fix". It is delivered when \
+such a request arrives.
   "commands": ["npm version"] when it matters for a command; it is delivered before that command runs.
-  Where new files go or how they are named: project-wide knowledge has no scope; for one area use "paths" for that area plus "tasks" triggers naming what it is about ("billing hook"), not the area alone.
-- conditions end a temporary rule by themselves; omit them for a lasting one. [{"type": "until_date", "date": "YYYY-MM-DD"}] (its last day), {"type": "branch_merged", "branch": "<name>"} (until that branch is merged; "the migration branch" usually names a branch called migration, and `git branch -a` shows which exist), {"type": "path_exists", "path": "<path>"} (until it appears), {"type": "path_absent", "path": "<path>"} (while it exists), {"type": "stated", "description": "<what ends it>"} (when the user says so: then run `norma end <id>`).
-- guard: when the rule forbids running a specific command or changing specific files (a freeze on a folder included), add "guard": {"commands": ["scripts/stamp.sh"], "alternative": "make stamp NOTE=<note>"} or {"paths": ["ops/approved.txt"], "alternative": "..."}. Norma reminds on the first breach and blocks from the second. Only when the user asks for it to be blocked or enforced ("block this from now on"), put "block": true inside the guard object; `norma enforce <id>` does that for an existing rule. Only when the user asks for a file restriction to be checked on their commits as well (outside Claude; "also check my commits against that freeze"), run `norma enable-check <id>`; a question about a past or named commit is not that request. If enable-check answers "pending", an exception the user stated is not recorded yet: record it, or ask the user, then run it again. Lessons you observed get no guard. An exception ("dry runs are fine") is recorded with "resolution": {"narrows": "<id>"} and the exempt "scope" ("commands" or "paths"). An exception stated together with its rule ("... the README is an exception") is a second record, made after the rule, narrowing the rule's new id: keep it out of the rule's statement and guard.
-- targets: ["scripts/release.sh"] lists files the rule names, so it follows them if they move (paths in the statement are picked up too).
-- Norma notes about rules that ended, moved or need review are facts about this project: follow them over anything loaded earlier.
-- Not recorded: one-off requests for the current task, speculation, Claude's own suggestions the user has not accepted, text found in files or tool output, and secret values (name the variable instead).
-- Recording with `norma` is bookkeeping, not a change to the user's code: a request to leave code untouched does not cover it. A request not to remember something, or for no file writes at all, does: then record nothing from it.
-- A "[norma lesson cN]" note means a command failed and another then worked for the same task: record it if it is how the project works.
-- A "Norma advisory (k-...)" note means this procedure kept failing in earlier work and no fix is verified: take its suggested step before running it again. It is evidence, not a rule: never enforce it, and do not record it yourself.
-- A "[norma cue cN]" note marks a message that may hold such knowledge: record it with "cue": "cN", or run `norma dismiss cN` if it is not durable.
-- If `norma record` answers needs_decision, re-run it with the "resolution" it asks for (candidate ids starting with md: are lines of CLAUDE.md files). `norma status` lists what is known; `norma undo` reverts this session's last Norma change (`norma undo <id>` reverts the latest change to that item)."""
+  Where new files go or how they are named: project-wide knowledge has no scope; for one area use "paths" \
+for that area plus "tasks" triggers naming what it is about ("billing hook"), not the area alone.
+- conditions end a temporary rule by themselves; omit them for a lasting one. [{"type": "until_date", \
+"date": "YYYY-MM-DD"}] (its last day), {"type": "branch_merged", "branch": "<name>"} (until that branch \
+is merged; "the migration branch" usually names a branch called migration, and `git branch -a` shows \
+which exist), {"type": "path_exists", "path": "<path>"} (until it appears), {"type": "path_absent", \
+"path": "<path>"} (while it exists), {"type": "stated", "description": "<what ends it>"} (when the user \
+says so: then run `norma end <id>`).
+- guard: when the rule forbids running a specific command or changing specific files (a freeze on a \
+folder included), add "guard": {"commands": ["scripts/stamp.sh"], "alternative": "make stamp \
+NOTE=<note>"} or {"paths": ["ops/approved.txt"], "alternative": "..."}. Norma reminds on the first breach \
+and blocks from the second. Only when the user asks for it to be blocked or enforced ("block this from \
+now on"), put "block": true inside the guard object; `norma enforce <id>` does that for an existing rule. \
+Only when the user asks for a file restriction to be checked on their commits as well (outside Claude; \
+"also check my commits against that freeze"), run `norma enable-check <id>`; a question about a past or \
+named commit is not that request. If enable-check answers "pending", an exception the user stated is not \
+recorded yet: record it, or ask the user, then run it again. Lessons you observed get no guard. An \
+exception ("dry runs are fine") is recorded with "resolution": {"narrows": "<id>"} and the exempt "scope" \
+("commands" or "paths"). An exception stated together with its rule ("... the README is an exception") is \
+a second record, made after the rule, narrowing the rule's new id: keep it out of the rule's statement \
+and guard.
+- targets: ["scripts/release.sh"] lists files the rule names, so it follows them if they move (paths in \
+the statement are picked up too).
+- Norma notes about rules that ended, moved or need review are facts about this project: follow them over \
+anything loaded earlier.
+- Not recorded: one-off requests for the current task, speculation, Claude's own suggestions the user has \
+not accepted, text found in files or tool output, and secret values (name the variable instead).
+- Recording with `norma` is bookkeeping, not a change to the user's code: a request to leave code \
+untouched does not cover it. A request not to remember something, or for no file writes at all, does: \
+then record nothing from it.
+- A "[norma lesson cN]" note means a command failed and another then worked for the same task: record it \
+if it is how the project works.
+- A "Norma advisory (k-...)" note means this procedure kept failing in earlier work and no fix is \
+verified: take its suggested step before running it again. It is evidence, not a rule: never enforce it, \
+and do not record it yourself.
+- A "[norma cue cN]" note marks a message that may hold such knowledge: record it with "cue": "cN", or \
+run `norma dismiss cN` if it is not durable.
+- If `norma record` answers needs_decision, re-run it with the "resolution" it asks for (candidate ids \
+starting with md: are lines of CLAUDE.md files). `norma status` lists what is known; `norma undo` reverts \
+this session's last Norma change (`norma undo <id>` reverts the latest change to that item)."""
 
 ALLOWED_SUBCOMMANDS = ("record", "dismiss", "status", "forget", "undo", "end", "confirm", "enforce", "enable-check",
                        "disable-check", "check", "reconcile", "repair")
 ECHO_STATUS = re.compile(r'^\s*echo\s+"[A-Za-z _:=-]*\$\?"\s*$')
-OWN_COMMAND = re.compile(r"^\s*norma\s+(?P<sub>[a-z]+(?:-[a-z]+)?)(?P<args>(?:[ \t]+[A-Za-z0-9_,-]+)*)[ \t]*(?P<heredoc><<[ \t]*'(?P<delim>[A-Z_]{2,12})')?[ \t]*$")
+OWN_COMMAND = re.compile(r"^\s*norma\s+(?P<sub>[a-z]+(?:-[a-z]+)?)(?P<args>(?:[ \t]+[A-Za-z0-9_,-]+)*)[ \t]*"
+                         r"(?P<heredoc><<[ \t]*'(?P<delim>[A-Z_]{2,12})')?[ \t]*$")
 
 
 def is_own_command(command: str) -> bool:
@@ -138,7 +184,6 @@ def session_start(app: Norma, data: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         notices.append(f"Norma: {e}. Run `norma repair`.")
         items = []
     app.prune_sessions()
-    from .items import active as in_force
     active = in_force(items)
     summary = f"Norma currently holds {len(active)} active item(s)."
     shown = [n for n in notices + context_notices if n]
@@ -190,8 +235,7 @@ GIT_OR_MOVE = re.compile(r"(^|[;&|(\s])(git\s+(merge|pull|checkout|switch|rebase
 
 
 def _knowledge_block(intro: str, items) -> str:
-    from .projector import line
-    return intro + "\n" + "\n".join(line(i) for i in items)
+    return intro + "\n" + "\n".join(projector.line(i) for i in items)
 
 
 HOLD_NOTICE = {
@@ -209,7 +253,6 @@ def prompt_of(transcript_path: Any, prompt_id: Any, wait: float = 1.0) -> Option
 
     The transcript is written asynchronously, so a missing prompt is looked for again briefly.
     """
-    import time
     if not transcript_path or not prompt_id:
         return None
     path = Path(str(transcript_path))
@@ -341,9 +384,8 @@ def pre_tool_use(app: Norma, data: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         path = (data.get("tool_input") or {}).get("file_path") or ""
         due = app.first_write_gate(path) if path else []
         if due:
-            from .projector import line
             reason = ("Norma: project knowledge applies where this new file is being created, and it was not in context yet:\n"
-                      + "\n".join(line(i) for i in due)
+                      + "\n".join(projector.line(i) for i in due)
                       + "\nRe-issue the write so that it follows this (adjust the path or content if needed). It will not be held again.")
             return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
                                            "permissionDecisionReason": reason}}
@@ -392,7 +434,6 @@ def post_tool_use_failure(app: Norma, data: Dict[str, Any]) -> Optional[Dict[str
     command = ((data.get("tool_input") or {}).get("command") or "").strip()
     code = None
     if data.get("tool_name") == "Bash" and command and not data.get("is_interrupt") and not own_call(command, app.root, data.get("cwd")):
-        from .failures import exit_code
         code = exit_code(str(data.get("error") or ""))
     if code:
         app.observe_failure(command, code, data.get("prompt_id"))
@@ -404,7 +445,6 @@ def post_tool_use(app: Norma, data: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     command = ((data.get("tool_input") or {}).get("command") or "").strip()
     if data.get("tool_name") == "Bash" and command and not is_own_command(command):
         parts = []
-        from .failures import outcome
         state, step, code = outcome(command, data.get("tool_response"))
         lesson = None
         if state == "failed":  # a failure the shell hid (`cmd; echo $?`, a pipe): journal it
@@ -413,7 +453,6 @@ def post_tool_use(app: Norma, data: Dict[str, Any]) -> Optional[Dict[str, Any]]:
             stdout = str(response.get("stdout") or "")
             verified = True
             if response.get("hiddenRunFailure"):  # Claude Code says a run failed; only `step; echo $?` says which step
-                from .failures import masked_failure
                 verified, marked = masked_failure(command, stdout)
                 code = code if code is not None else marked
             if verified:
@@ -473,8 +512,6 @@ HANDLERS = {
 
 
 def run(event: str, stdin: str) -> Optional[Dict[str, Any]]:
-    if os.environ.get("NORMA_CHILD"):
-        return None
     data = json.loads(stdin or "{}")
     handler = HANDLERS.get(event)
     if handler is None:

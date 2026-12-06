@@ -288,34 +288,26 @@ class ForgottenParent(unittest.TestCase):
         self.assertEqual(item(self.a, self.x)["status"], "active")
         self.assertIn(self.x, rule_text(self.a))
 
-    def orphan_store(self):
-        """A store written before the cascade: the parent forgotten, its exception still active."""
-        data = json.loads(self.a.paths.knowledge.read_text())
-        for i in data["items"]:
-            if i["id"] == self.p:
-                i["status"], i["status_reason"] = "retired", "forgotten at the user's request"
-        self.a.paths.knowledge.write_text(json.dumps(data))
-        with open(self.a.paths.undo, "a") as f:
-            f.write(json.dumps({"op": 99, "date": "2026-12-06", "added": None, "retired": [self.p], "md": None}) + "\n")
+    def undo_the_rule(self):
+        """Undoing the record that added the rule leaves its exception without a rule in force."""
+        self.assertEqual(self.a.undo(self.p)["result"], "undone")
+        self.assertEqual(item(self.a, self.x)["status"], "active")
 
-    def test_an_existing_orphan_is_inactive_before_any_repair(self):
-        self.orphan_store()
-        from norma import enforce, items as domain, projector
+    def test_an_exception_without_its_rule_is_inactive_at_once(self):
+        self.undo_the_rule()
+        from norma import items as domain, projector
         data = json.loads(self.a.paths.knowledge.read_text())["items"]
         self.assertNotIn(self.x, [i["id"] for i in domain.active(data)])
         self.assertNotIn(self.x, "".join(projector.render(data).values()))
         self.assertEqual(self.a.deliver_for_prompt("do a dry run of the release with scripts/release.sh --dry-run"), [])
 
-    def test_session_start_retires_an_existing_orphan_and_undo_of_the_forget_restores_it(self):
-        self.orphan_store()
+    def test_session_start_retires_an_exception_without_its_rule(self):
+        self.undo_the_rule()
         hooks.session_start(self.a, {"session_id": "s1", "source": "startup"})
         self.assertEqual(item(self.a, self.x)["status"], "retired")
+        self.assertIn(self.p, item(self.a, self.x)["status_reason"])
         self.assertNotIn(self.x, rule_text(self.a))
         self.assertIn(self.u, rule_text(self.a))       # an unrelated rule still works
-        self.assertEqual(self.a.undo(self.p)["result"], "undone")
-        self.assertEqual(item(self.a, self.p)["status"], "active")
-        self.assertEqual(item(self.a, self.x)["status"], "active")
-
 
 class Hooks(unittest.TestCase):
     """Each session is corrected about the rules it had in context, once; others are not bothered."""

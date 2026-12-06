@@ -23,6 +23,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from . import enforce, lifecycle
 from .items import in_force
+from .projector import until
 from .store import StoreCorrupt, _parse
 
 POLICY = ".norma/knowledge.json"
@@ -178,7 +179,6 @@ def _well_formed(item: Dict[str, Any]) -> Optional[str]:
 
 
 def _until(item: Dict[str, Any]) -> str:
-    from .projector import until
     return " or ".join(until(c) for c in item.get("conditions") or [])
 
 
@@ -283,7 +283,9 @@ def _evaluate(cwd: Path, today: str) -> Tuple[int, List[str]]:
             if other and other in bad:
                 report.append("      " + _describe(status, other, p, "new"))
     if broken:
-        head_line = f"norma: this commit breaks {broken} project rule{'s' if broken > 1 else ''} (checked {len(paths)} staged path{'s' if len(paths) != 1 else ''}):"
+        rules = "rule" if broken == 1 else "rules"
+        checked = "path" if len(paths) == 1 else "paths"
+        head_line = f"norma: this commit breaks {broken} project {rules} (checked {len(paths)} staged {checked}):"
         return 1, notes + [head_line] + report + [
             "To commit, unstage those paths (git restore --staged <path>) or wait until the rule ends. "
             f"Rules come from the staged {POLICY}."]

@@ -20,6 +20,7 @@ import shlex
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
+from .items import orphaned, suspended
 from .scope import glob_match
 
 EDIT_TOOLS = {"Write": "file_path", "Edit": "file_path", "MultiEdit": "file_path", "NotebookEdit": "notebook_path"}
@@ -197,6 +198,5 @@ def uncovered(item: Dict[str, Any], items: List[Dict[str, Any]], act: Dict[str, 
 
 def violations(items: List[Dict[str, Any]], act: Dict[str, Any], root: Path) -> List[Dict[str, Any]]:
     """Enforceable items the action breaks, after subtracting their exceptions."""
-    from .items import orphaned, suspended
     return [item for item in items if enforceable(item) and not orphaned(item, items) and not suspended(item, items)
             and uncovered(item, items, act, root)]

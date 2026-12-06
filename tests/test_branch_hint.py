@@ -2,7 +2,7 @@
 import json
 import unittest
 
-from test_staged import app, git, project
+from test_staged import app, project
 
 
 def rec(a, **kw):

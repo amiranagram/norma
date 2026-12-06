@@ -6,6 +6,7 @@ projections, so the canonical store and the generated instruction files never dr
 """
 from __future__ import annotations
 
+import contextlib
 import datetime as _dt
 import hashlib
 import json
@@ -16,14 +17,12 @@ import time
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
-from . import advisory, enforce, failures
-from . import cues, intent
-from . import instructions
-from . import lifecycle
+from . import advisory, cues, enforce, failures, instructions, intent, lifecycle, projector
 from . import items as domain
-from . import projector
+from .projector import until
 from .scope import area_mentioned, area_words, command_matches, matches_any, task_matches, topic_words
 from .secrets import SecretGuard
+from .staged import ineligible
 from .store import (Paths, SecretRejected, StoreCorrupt, load_knowledge, locked, persist, read_json, remove, repair,
                     save_knowledge, write_json)
 
@@ -72,7 +71,6 @@ def _undo_ids(entry: Dict[str, Any]) -> set:
     return {i for i in [entry.get("added")] + list(entry.get("retired") or []) if i}
 
 
-LEGACY_LEDGER_KEYS = ("salt", "turn", "turns")  # per-turn word hashes, no longer kept
 ORPHAN_REASON = "ended: the rule it was an exception to ({rid}) is no longer in force"
 
 
@@ -93,7 +91,6 @@ class Norma:
 
     def _lock(self):
         """The store lock; a read-only instance writes nothing, so it takes none (and creates no lock file)."""
-        import contextlib
         return contextlib.nullcontext() if self.read_only else locked(self.paths, self.guard)
 
     # ---- recording
@@ -119,7 +116,9 @@ class Norma:
             record["conditions"] = lifecycle.prepare_conditions(repo, record["conditions"], today)
         except ValueError as e:
             return {"result": "rejected", "field": "conditions", "reason": str(e)}
-        name = None if record["conditions"] else lifecycle.merged_branch_named(repo, re.sub(r"(?i)^.*?\buntil\b", "", record["statement"]) if re.search(r"(?i)\buntil\b", record["statement"]) else "")
+        statement = record["statement"]
+        waits_for = re.sub(r"(?i)^.*?\buntil\b", "", statement) if re.search(r"(?i)\buntil\b", statement) else ""
+        name = None if record["conditions"] else lifecycle.merged_branch_named(repo, waits_for)
         if name:
             return {"result": "rejected", "field": "conditions", "reason": f"the statement waits for branch {name} to merge, "
                     f"but the record has no end condition: add \"conditions\": [{{\"type\": \"branch_merged\", \"branch\": \"{name}\"}}]"}
@@ -202,10 +201,7 @@ class Norma:
             return
         with self._lock():
             ledger = self._ledger()
-            stale = any(k in ledger for k in LEGACY_LEDGER_KEYS)
-            for k in LEGACY_LEDGER_KEYS:
-                ledger.pop(k, None)
-            if stale or ledger.get("transcript") != str(transcript_path):
+            if ledger.get("transcript") != str(transcript_path):
                 ledger["transcript"] = str(transcript_path)
                 self._save_ledger(ledger)
 
@@ -256,9 +252,9 @@ class Norma:
                 return {"result": "rejected", "field": "scope.paths",
                         "reason": (f"The user referred to one file, and {folder} has {len(files)} that fit: {', '.join(files)}. "
                                    if files else f"The user referred to one file, and none in {folder} fits their words. ")
-                                  + f"Nothing was changed. Ask the user one question: which file is exempt? Then record "
-                                    f"that exact path (it may be a file that does not exist yet). A wildcard needs the user's "
-                                    f"own words for a family of files (\"anything starting with ...\")."}
+                                  + "Nothing was changed. Ask the user one question: which file is exempt? Then record "
+                                    "that exact path (it may be a file that does not exist yet). A wildcard needs the user's "
+                                    "own words for a family of files (\"anything starting with ...\")."}
             return {"result": "rejected", "field": "scope.paths",
                     "reason": f"The user named {wider[1]}, and {wider[0]} would exempt more than that. Nothing was changed. "
                               f"Re-run with \"scope\": {{\"paths\": [\"{wider[1]}\"]}}; use a wider pattern only when the "
@@ -379,10 +375,6 @@ class Norma:
                 item = domain.find_item(data["items"], rid)
                 if item and item["status"] == "retired":
                     domain.restore(item, today)
-                    for child in data["items"]:
-                        if child.get("narrows") == rid and child["status"] == "retired" and \
-                                child.get("status_reason") == ORPHAN_REASON.format(rid=rid):
-                            domain.restore(child, today)
                     # Exceptions moved onto the undone rule go back to the rule it had superseded.
                     for child in data["items"]:
                         if entry.get("added") and child.get("narrows") == entry["added"] and child.get("status") == "active":
@@ -429,7 +421,6 @@ class Norma:
             out["superseded"] = result["superseded"]
             out["message"] += " Replaced " + ", ".join(result["superseded"]) + "."
         if result.get("kept_conditions"):
-            from .projector import until
             ends = " or ".join(until(c) for c in item["conditions"])
             # Stated as a fact, not a suggestion: Claude tends to act on offered remedies.
             out["message"] += f" Like {result['kept_conditions']}, it applies until {ends}."
@@ -1204,7 +1195,6 @@ class Norma:
         """The user asked for a file restriction to be checked on commits too (`norma check --staged`). Kept pending
         while an exception the user stated is not recorded: refused, unresolved, or only in the rule's wording, which
         the check does not read. no_exception: the user said there is none."""
-        from .staged import ineligible
         try:
             items = load_knowledge(self.paths)["items"]
         except StoreCorrupt as e:
@@ -1320,8 +1310,7 @@ class Norma:
                 self._save_ledger(ledger)
 
     def prune_sessions(self) -> None:
-        """Drop ledgers of sessions idle past the TTL and upgrade old-format ones, under the lock like every other
-        write (taking the lock deletes leftover temp files, so an unlocked write could lose its own)."""
+        """Drop ledgers of sessions idle past the TTL, under the lock like every other write."""
         if self.read_only or not self.paths.sessions.is_dir():
             return
         cutoff = time.time() - SESSION_TTL_DAYS * 86400
@@ -1333,11 +1322,6 @@ class Norma:
                     continue
                 if old:
                     remove(p)
-                    continue
-                # Older ledgers held per-turn word hashes; drop them.
-                data = read_json(p, {})
-                if isinstance(data, dict) and any(k in data for k in LEGACY_LEDGER_KEYS):
-                    write_json(p, {k: v for k, v in data.items() if k not in LEGACY_LEDGER_KEYS}, self.guard)
 
     # ---- defence in depth
     def sweep(self) -> int:

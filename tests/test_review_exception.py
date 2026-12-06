@@ -55,7 +55,7 @@ class ExceptionWaitsForItsRule(unittest.TestCase):
         self.assertEqual(self.a.confirm(self.p)["result"], "confirmed")
         text = rule_text(self.a)
         self.assertIn(self.p, text)
-        self.assertIn(f"Exception in `scripts/**`: Dry runs are fine", text)
+        self.assertIn("Exception in `scripts/**`: Dry runs are fine", text)
         self.assertIn(self.x, [i["id"] for i in self.a.deliver_for_command("scripts/release.sh --dry-run rc1")])
 
 

@@ -1,8 +1,6 @@
 """Replacement vs exception: an exception needs the user's own words."""
 import json
-import tempfile
 import unittest
-from pathlib import Path
 
 from norma import intent
 from norma.secrets import SecretGuard
@@ -206,41 +204,6 @@ class ThroughTheHook(unittest.TestCase):
         for held in ("Only in totals.py, use cents. Don't remember this.", "Only in totals.py. No file writes, please."):
             hooks.user_prompt_submit(app, {"prompt": held, "transcript_path": str(tr), "prompt_id": "p1"})
             self.assertEqual({q: q.read_bytes() for q in app.paths.sessions.glob("*.json")}, before, held)
-
-
-class UpgradeFromWordHashes(unittest.TestCase):
-    """Older ledgers hold `salt`, `turn` and `turns` (per-turn word hashes)."""
-    def setUp(self):
-        from norma import hooks
-        self.hooks = hooks
-        self.root = project()
-        self.app = Norma(self.root, guard=SecretGuard(self.root, environ={}), now=Clock(DAY), session_id="s1")
-        self.tr = self.root / ".transcript.jsonl"
-        self.tr.write_text("")
-        self.app.paths.sessions.mkdir(parents=True, exist_ok=True)
-        self.old = {"salt": "a1b2c3d4e5f60718", "turn": 2, "loaded": [],
-                    "turns": [{"limited": True, "h": ["0123456789abcdef", "fedcba9876543210"], "n": 2}]}
-        self.ledger = self.app.paths.sessions / "s1.json"
-        self.ledger.write_text(json.dumps(self.old))
-        self.other = self.app.paths.sessions / "older-session.json"
-        self.other.write_text(json.dumps(self.old))
-
-    def test_an_ordinary_prompt_removes_the_old_fields(self):
-        self.hooks.user_prompt_submit(self.app, {"prompt": "Tidy the README intro.", "transcript_path": str(self.tr), "prompt_id": "p0"})
-        ledger = json.loads(self.ledger.read_text())
-        for key in ("salt", "turn", "turns"):
-            self.assertNotIn(key, ledger)
-
-    def test_session_start_cleans_every_old_ledger(self):
-        self.hooks.session_start(self.app, {"session_id": "s1", "source": "startup"})
-        for path in (self.ledger, self.other):
-            self.assertFalse({"salt", "turn", "turns"} & set(json.loads(path.read_text())), path)
-
-    def test_a_no_file_writes_request_leaves_the_ledger_untouched(self):
-        before = self.ledger.read_bytes()
-        self.hooks.user_prompt_submit(self.app, {"prompt": "No file writes, just tell me what the release script does.",
-                                                 "transcript_path": str(self.tr), "prompt_id": "p0"})
-        self.assertEqual(self.ledger.read_bytes(), before)
 
 
 class Words(unittest.TestCase):

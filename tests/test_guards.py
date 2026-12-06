@@ -159,7 +159,6 @@ class Guards(unittest.TestCase):
         self.assertEqual(self.count(rid), 1)
 
     def test_a_guard_only_path_rule_loads_where_it_guards(self):
-        from norma import projector
         self.rec(APPROVED)
         files = list((self.root / ".claude/rules/norma").glob("*.md"))
         self.assertEqual(len(files), 1)
@@ -201,7 +200,7 @@ class Guards(unittest.TestCase):
         self.assertEqual(self.app().enforce(no_guard)["result"], "rejected")
 
     def test_needs_review_items_do_not_guard(self):
-        rid = self.rec(STAMP, guard=dict(STAMP["guard"], block=True))
+        self.rec(STAMP, guard=dict(STAMP["guard"], block=True))
         data = json.loads((self.root / ".norma/knowledge.json").read_text())
         data["items"][0]["status"] = "needs-review"
         (self.root / ".norma/knowledge.json").write_text(json.dumps(data))

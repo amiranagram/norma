@@ -2,15 +2,13 @@
 
 A Claude Code plugin that gives Claude a project memory it can trust. While you work, Norma records the decisions and conventions you state in passing, with who said them, when and why, and the working procedure when a command fails and another one fixes it. It brings each one back only where it applies, replaces outdated lines in `CLAUDE.md` instead of piling on contradicting ones, and retires rules when their condition is met or the code they name has moved.
 
-Norma was called Precedent during development. The git history and the work log (`.worklog/`) keep that name, because they record what happened at the time.
-
 ## Install
 
 ```
 /plugin install norma --marketplace amiranagram/norma
 ```
 
-With an older Claude Code, use `/plugin marketplace add amiranagram/norma`, then `/plugin install norma@norma`. To try it from a clone: `claude --plugin-dir ./plugins/norma`.
+To try it from a clone: `claude --plugin-dir ./plugins/norma`.
 
 To update: `claude plugin marketplace update norma`, then `claude plugin update norma@norma`, and start a new Claude session. Claude Code installs a new version only when the plugin's version number changes.
 

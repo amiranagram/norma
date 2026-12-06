@@ -2,7 +2,6 @@
 "Check a commit outside Claude" against a stand-in `claude` that answers `plugin list --json` the way Claude
 Code 2.1 does (a project-scope plugin is enabled only from the project root; `readFromFolder` for a plugin
 installed from a local folder)."""
-import json
 import os
 import re
 import subprocess

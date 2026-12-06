@@ -1,5 +1,4 @@
 import json
-import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -26,7 +25,6 @@ def plugin_and_instruction_bytes(root):
 
 class Hold(unittest.TestCase):
     def setUp(self):
-        os.environ.pop("NORMA_CHILD", None)
         self.root = project()
         self.tx = self.root.parent / (self.root.name + ".jsonl")
         self.tx.write_text("")

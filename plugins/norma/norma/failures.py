@@ -16,7 +16,7 @@ import re
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set, Tuple
 
-from .scope import GENERIC_SEGMENTS, SEGMENT, _argv
+from .scope import GENERIC_SEGMENTS, _argv
 from .secrets import SKIP_DIRS
 
 GOAL_WORDS = {"test", "tests", "spec", "e2e", "build", "compile", "bundle", "lint", "typecheck", "check", "format", "fmt",

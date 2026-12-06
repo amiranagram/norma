@@ -2,7 +2,6 @@
 held, because taking the lock deletes leftover temp files (`store._clean_stale_temp`): a write staged outside the
 lock can lose its temp file to another session and fail."""
 import fcntl
-import json
 import os
 import threading
 import time
@@ -31,15 +30,13 @@ def ours(app, path):
     return p.startswith(str(app.paths.dir)) or p.startswith(str(app.paths.rules)) or path.name == "CLAUDE.md"
 
 
-def legacy_and_stale_ledgers(app):
+def stale_ledger(app):
     app.paths.sessions.mkdir(parents=True, exist_ok=True)
-    legacy = app.paths.sessions / "old-format.json"
-    legacy.write_text(json.dumps({"salt": "x", "turns": [1], "cues": []}))
     stale = app.paths.sessions / "long-gone.json"
     stale.write_text("{}")
     week_ago = time.time() - (service.SESSION_TTL_DAYS + 1) * 86400
     os.utime(stale, (week_ago, week_ago))
-    return legacy, stale
+    return stale
 
 
 class EveryWriteHoldsTheLock(unittest.TestCase):
@@ -65,10 +62,9 @@ class EveryWriteHoldsTheLock(unittest.TestCase):
         try:
             (root / "CLAUDE.md").write_text("# shop\n\n- Use pnpm for all package scripts.\n")
             hooks.session_start(a, {"session_id": "s1", "source": "startup"})  # first use: creates .norma/local
-            legacy, stale = legacy_and_stale_ledgers(a)
+            stale = stale_ledger(a)
             hooks.session_start(a, {"session_id": "s1", "source": "startup"})
             self.assertFalse(stale.exists())
-            self.assertNotIn("salt", legacy.read_text())
             hooks.user_prompt_submit(a, {"session_id": "s1", "prompt": "Release scripts: never run scripts/release.sh directly."})
             r = rec(a, statement="Never run scripts/release.sh directly; use make release.",
                     scope={"commands": ["scripts/release.sh"]},
@@ -135,18 +131,6 @@ def competing(fn):
 
 
 class CompetingOperations(unittest.TestCase):
-    def test_pruning_holds_the_lock_while_another_session_reconciles(self):
-        root = repo()
-        a, b = app_for(root), app_for(root)
-        rec(a, statement="Invoices in src/ use integer cents.", scope={"paths": ["src/**"]})
-        legacy, _ = legacy_and_stale_ledgers(a)
-        with PausedWrite(a.prune_sessions, lambda dst: str(dst) == str(legacy)) as w:
-            self.assertTrue(lock_held(a.paths))
-            other = competing(b.reconcile)
-        other.join(5)
-        self.assertIsNone(w.error)
-        self.assertEqual(json.loads(legacy.read_text()), {"cues": []})
-
     def test_the_first_use_gitignore_is_written_under_the_lock(self):
         root = repo()
         a, b = app_for(root), app_for(root)

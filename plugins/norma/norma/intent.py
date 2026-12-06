@@ -15,6 +15,8 @@ import re
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
 
+from .scope import glob_match
+
 LIMIT = re.compile(r"\b(only|just for|just in|just the|except|exception|excluding|apart from|other than|but not|"
                    r"limited to|restricted to|solely|exclusively|leave the rest|the rest keep|others keep|"
                    r"other files keep|everywhere else|(?:is|are) (?:fine|allowed|ok|okay)|may always|can always|"
@@ -81,7 +83,6 @@ def wider_than_said(turns: Iterable[str], scope: Dict[str, Any], parent_scope: D
     exception name one file the pattern matches ("Only migrations/legacy/README.md is exempt") and nothing that
     asks for more ("anything starting with README", "README*"). A file named without its folder is read in the
     pattern's folder."""
-    from .scope import glob_match
     distinct = scope_words(scope) - scope_words(parent_scope)
     said = [t for t in turns if limits(t) and distinct & place_words(t)]
     if not said or any(WIDER.search(t) for t in said):
