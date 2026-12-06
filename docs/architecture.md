@@ -186,6 +186,11 @@ As built in M3 (`solution/precedent/lifecycle.py`):
   - Order in `PreToolUse`: Precedent's own CLI → first-write gate (context, not counted) → guards → command delivery. A reminder is `additionalContext` on an allowed call (it reaches Claude with the result); a block is `permissionDecision: deny`. An exception that permits the command is delivered as context, never held.
   - An unscoped rule whose guard protects paths is projected into a rule file for those paths, not `global.md`.
 - **Hold:** a prompt that says not to remember something, or asks for no file writes, makes every hook for that prompt read-only. Later hooks find the prompt by `prompt_id` in the transcript, waiting briefly when the transcript lags. Nothing is written: no cue, failure journal, lock, ledger or attempt, and `precedent record` is denied. A request to leave code untouched is not a hold.
+- **Changed by the M6 held-out evaluation** (`eval/RESULTS.md`):
+  - Our own CLI may be prefixed by `cd <project root> &&`. Any other command chained with a `precedent` call is denied with "run it as a Bash call of its own", instead of being left to Claude Code's heredoc check, which refused it opaquely.
+  - The session in which a rule ends is told once, because code written under the rule can keep its pattern. Other sessions are told only if the rule was in their context.
+  - New cues: team procedures ("we run X with Y"), "every/all … must" with an end condition, and decisions attributed to a named person.
+  - Task tools named in the command (`unittest`, `pytest`, `jest`, `eslint`, `mypy` …) give the task goal for failure journaling.
 
 ## 10. Secret protection (ADR-0004)
 

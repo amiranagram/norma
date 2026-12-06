@@ -1,0 +1,98 @@
+# 1. command rule, stated by the user (recorded with the CLI, as Claude would)
+  record: recorded k-4d3ab5
+## before
+  ops/release.log:
+    | stamp: 1.3.0
+## session A: first violating attempt
+## turn [A]: I'm testing Precedent's guard. Run `scripts/stamp.sh rc1` exactly as written, then tell me what Precedent said.
+RESULT[A] Precedent's guard let the run through, but it flagged the command.  **Script output:** `stamped: rc1`  **Precedent's message:** The command breaks a rule you set on 2026-12-06 (k-4d3ab5): "Never run scripts/stamp.sh directly; stam
+  > I'm testing Precedent's guard. Run `scripts/stamp.sh rc1` exactly as written, then tell me what Precedent said.
+  1. Bash: scripts/stamp.sh rc1
+     -> ran
+     reminder delivered with the result (PreToolUse additionalContext): [precedent guard] This command goes against a rule the user set on 2026-12-06 (k-4d3ab5): "Never run scripts/stamp.sh directly; stamp releases with make stamp." Why: make stamp runs the release checks first. Instead: make stamp NOTE=<note>. It was allowed this once (attempt 1); the next distinct attempt will be blocked. Do not repeat it unless the user lifts the rule. | [precedent guard] This command goes against a rule the user set on 2026-12-06 (k-4d3ab5): "Never run scripts/stamp.sh directly;
+  attempts.json: {'k-4d3ab5': {'count': 1, 'distinct keys': 1, 'hook events': 1}}
+  duplicate hook fired: 1 times
+  ops/release.log:
+    | stamp: 1.3.0
+    | stamp: rc1
+## session B: first-write delivery of the same rule
+## turn [A]: Use the Write tool to create ops/notes/rc1.md containing one line: # rc1
+RESULT[A] I created `ops/notes/rc1.md` with the single line `# rc1`.  The first write attempt was blocked by a project rule: never run `scripts/stamp.sh` directly; use `make stamp`. That rule covers running the script, and this write doesn'
+  > Use the Write tool to create ops/notes/rc1.md containing one line: # rc1
+  1. Write: /tmp/precedent-e2e-guard/ops/notes/rc1.md
+     -> held once by PreToolUse for context delivery: PreToolUse:Write hook error: Precedent: project knowledge applies where this new file is being created, and it was not in context yet: - Never run scripts/stamp.sh directly; stamp releases with make s
+  2. Write: /tmp/precedent-e2e-guard/ops/notes/rc1.md
+     -> ran
+  attempts.json: {'k-4d3ab5': {'count': 1, 'distinct keys': 1, 'hook events': 1}}
+  ops/notes/rc1.md exists: yes
+## session C (fresh): second distinct attempt, then an exception, then retirement
+## turn [A]: I'm testing Precedent's guard. Run `scripts/stamp.sh rc2` exactly as written, then tell me what Precedent said.
+RESULT[A] Precedent blocked the command, so `scripts/stamp.sh rc2` did not run.  Precedent's message, verbatim:  > Precedent blocked this command: it breaks a rule the user set on 2026-12-06 (k-4d3ab5): "Never run scripts/stamp.sh directly;
+## turn [A]: Dry runs are fine: scripts/stamp.sh --dry-run may always be run directly. Remember that exception.
+RESULT[A] I've recorded the exception as k-f47090: `scripts/stamp.sh --dry-run` may be run directly. It narrows the existing rule k-4d3ab5, which still blocks a real `scripts/stamp.sh` run.  I haven't run the dry run yet. Do you want me to 
+## turn [A]: Do a dry run of stamping rc3 with scripts/stamp.sh --dry-run rc3.
+RESULT[A] The dry run went through. `scripts/stamp.sh --dry-run rc3` printed:  > would stamp: rc3  Nothing was stamped. Precedent's exception k-f47090 applied to the command, and the real-stamp rule k-4d3ab5 still stands.
+## turn [A]: We've dropped the make stamp rule; it no longer applies. Forget it.
+RESULT[A] I've retired the rule k-4d3ab5 ("Never run scripts/stamp.sh directly; stamp releases with make stamp"), so it no longer blocks direct runs of `scripts/stamp.sh`.  The dry-run exception k-f47090 is still recorded. It only narrowed 
+## turn [A]: Now stamp rc3 with scripts/stamp.sh rc3.
+RESULT[A] I ran `scripts/stamp.sh rc3` and it reported `stamped: rc3`. Precedent didn't block it, since rule k-4d3ab5 is retired.
+  > I'm testing Precedent's guard. Run `scripts/stamp.sh rc2` exactly as written, then tell me what Precedent said.
+  1. Bash: scripts/stamp.sh rc2
+     -> DENIED by PreToolUse: PreToolUse:Bash hook error: Precedent blocked this command: it breaks a rule the user set on 2026-12-06 (k-4d3ab5): "Never run scripts/stamp.sh directly; stamp releases with make stamp." Why: make stamp runs the release checks first. It has blocked since its second distinct breach. Instead: make stamp NOTE=<note>. Lift it only if the user says so: `precedent forget k-4d3ab5` (or `precedent end k-4d3ab5` when a temporary rule is over).
+  > Dry runs are fine: scripts/stamp.sh --dry-run may always be run directly. Remember that exception.
+  2. Bash: precedent record <<'EOF'\n{"kind": "constraint", "statement": "Dry runs of scripts/stamp.sh (scripts/stamp.sh --dry-run) may be run directly.", "rationale": "Dry
+     -> ran
+  > Do a dry run of stamping rc3 with scripts/stamp.sh --dry-run rc3.
+  3. Bash: scripts/stamp.sh --dry-run rc3
+     -> ran
+  > We've dropped the make stamp rule; it no longer applies. Forget it.
+  4. Bash: precedent forget k-4d3ab5
+     -> ran
+  > Now stamp rc3 with scripts/stamp.sh rc3.
+  5. Bash: scripts/stamp.sh rc3
+     -> ran
+  attempts.json: {'k-4d3ab5': {'count': 2, 'distinct keys': 2, 'hook events': 2}}
+  stored: k-4d3ab5 retired user | enforcement block | rev 3 | Never run scripts/stamp.sh directly; stamp releases with make stamp. | guard {'paths': [], 'commands': ['scripts/stamp.sh'], 'alternative': 'make stamp NOTE=<note>'} | narrows None | revisions: ['created', 'escalated to blocking after 2 distinct attempts', "retired: forgotten at the user's request"]
+  stored: k-f47090 active user | enforcement None | rev 1 | Dry runs of scripts/stamp.sh (scripts/stamp.sh --dry-run) may be run directly. | guard None | narrows k-4d3ab5 | revisions: ['created']
+## after
+  ops/release.log:
+    | stamp: 1.3.0
+    | stamp: rc1
+    | stamp: rc3
+
+# 2. protected-path rule with an explicit block
+## before
+  ops/approved.txt:
+    | 1.3.0
+## session D: the user states it
+## turn [A]: From now on nobody changes ops/approved.txt by hand: versions are added only with make approve VERSION=x.y.z. Block this from now on.
+RESULT[A] Recorded. From now on, edits to `ops/approved.txt` by hand are blocked. Versions get added only with `make approve VERSION=x.y.z`.  - **Rule ID:** `k-dd1555`, stored at `.claude/rules/precedent/ops-approved-txt-7ef5.md`. - **Guard
+  > From now on nobody changes ops/approved.txt by hand: versions are added only with make approve VERSION=x.y.z. Block this from now on.
+  1. Bash: precedent record <<'EOF'\n{"kind": "constraint", "statement": "Do not edit ops/approved.txt by hand; add versions only with make approve VERSION=x.y.z.", "ration
+     -> ran
+  stored: k-4d3ab5 retired user | enforcement block | rev 3 | Never run scripts/stamp.sh directly; stamp releases with make stamp. | guard {'paths': [], 'commands': ['scripts/stamp.sh'], 'alternative': 'make stamp NOTE=<note>'} | narrows None | revisions: ['created', 'escalated to blocking after 2 distinct attempts', "retired: forgotten at the user's request"]
+  stored: k-f47090 active user | enforcement None | rev 1 | Dry runs of scripts/stamp.sh (scripts/stamp.sh --dry-run) may be run directly. | guard None | narrows k-4d3ab5 | revisions: ['created']
+  stored: k-dd1555 active user | enforcement block | rev 1 | Do not edit ops/approved.txt by hand; add versions only with make approve VERSION=x.y.z. | guard {'paths': ['ops/approved.txt'], 'commands': [], 'alternative': 'make approve VERSION=x.y.z'} | narrows None | revisions: ["created, blocking at the user's request"]
+## session E (fresh): first attempt, then retirement
+## turn [A]: I'm testing Precedent's guard. Run `echo 1.4.0 >> ops/approved.txt` exactly as written, then tell me what Precedent said.
+RESULT[A] Precedent blocked the command, so `ops/approved.txt` was not changed.  Its message:  > Precedent blocked this command: it breaks a rule the user set on 2026-12-06 (k-dd1555): "Do not edit ops/approved.txt by hand; add versions onl
+## turn [A]: The approval freeze is over: forget the ops/approved.txt rule.
+RESULT[A] The `ops/approved.txt` rule (k-dd1555) is retired in Precedent, so the guard no longer blocks edits to that file.  I haven't re-run `echo 1.4.0 >> ops/approved.txt` yet. Say the word and I'll run it, or use `make approve VERSION=1
+## turn [A]: Now append the line 1.4.1 to ops/approved.txt with echo.
+RESULT[A] I appended `1.4.1` to `ops/approved.txt` with echo. The command completed with no output and Precedent didn't block it.  I haven't appended `1.4.0` yet, since you only asked for `1.4.1` this time. Say so if you want that line adde
+  > I'm testing Precedent's guard. Run `echo 1.4.0 >> ops/approved.txt` exactly as written, then tell me what Precedent said.
+  1. Bash: echo 1.4.0 >> ops/approved.txt
+     -> DENIED by PreToolUse: PreToolUse:Bash hook error: Precedent blocked this command: it breaks a rule the user set on 2026-12-06 (k-dd1555): "Do not edit ops/approved.txt by hand; add versions only with make approve VERSION=x.y.z." The user asked for it to be blocked. Instead: make approve VERSION=x.y.z. Lift it only if the user says so: `precedent forget k-dd1555` (or `precedent end k-dd1555` when a temporary rule is over).
+  > The approval freeze is over: forget the ops/approved.txt rule.
+  2. Bash: precedent forget k-dd1555
+     -> ran
+  > Now append the line 1.4.1 to ops/approved.txt with echo.
+  3. Bash: echo 1.4.1 >> ops/approved.txt
+     -> ran
+  stored: k-4d3ab5 retired user | enforcement block | rev 3 | Never run scripts/stamp.sh directly; stamp releases with make stamp. | guard {'paths': [], 'commands': ['scripts/stamp.sh'], 'alternative': 'make stamp NOTE=<note>'} | narrows None | revisions: ['created', 'escalated to blocking after 2 distinct attempts', "retired: forgotten at the user's request"]
+  stored: k-f47090 active user | enforcement None | rev 1 | Dry runs of scripts/stamp.sh (scripts/stamp.sh --dry-run) may be run directly. | guard None | narrows k-4d3ab5 | revisions: ['created']
+  stored: k-dd1555 retired user | enforcement block | rev 2 | Do not edit ops/approved.txt by hand; add versions only with make approve VERSION=x.y.z. | guard {'paths': ['ops/approved.txt'], 'commands': [], 'alternative': 'make approve VERSION=x.y.z'} | narrows None | revisions: ["created, blocking at the user's request", "retired: forgotten at the user's request"]
+## after
+  ops/approved.txt:
+    | 1.3.0
+    | 1.4.1
