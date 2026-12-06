@@ -372,10 +372,12 @@ def pre_tool_use(app: Norma, data: Dict[str, Any]) -> Optional[Dict[str, Any]]:
 
 def lesson_notice(lesson: Dict[str, str]) -> str:
     cid = lesson["cue"]
-    return (f"[norma lesson {cid}] Earlier in this session `{lesson['failed']}` failed, and `{lesson['worked']}` has now "
+    when = "In earlier sessions" if lesson.get("advisory") else "Earlier in this session"
+    return (f"[norma lesson {cid}] {when} `{lesson['failed']}` failed, and `{lesson['worked']}` has now "
             "succeeded for what looks like the same task. Record it unless the failure was flaky, specific to this machine, "
             "or the user asked for a one-off: a failure that comes from how the project is set up (where a command must run "
-            "from, a wrapper, a required flag or tool) will happen again in the next session. Record it once as a procedure with \"speaker\": \"observed\" and \"cue\": \"{cid}\": the statement says what to run "
+            "from, a wrapper, a required flag or tool) will happen again in the next session. Record it once as a procedure with \"speaker\": \"observed\" and "
+            f"\"cue\": \"{cid}\": the statement says what to run "
             "and from where (the command that worked) and what not to use instead; give a rationale only if the failure "
             "output itself showed the cause, otherwise null; scope it to the part of the project it concerns (\"paths\" for that "
             "area plus \"tasks\" triggers naming the task, e.g. \"billing tests\"). Never copy output, values or tokens into it. "

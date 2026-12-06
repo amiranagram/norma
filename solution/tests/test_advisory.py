@@ -80,6 +80,16 @@ class Advisory(unittest.TestCase):
         self.assertEqual(len(advisories(self.s2)), 1)
         self.assertEqual(advisories(self.s2)[0]["evidence"]["failures"], 3)
 
+    def test_two_spellings_of_one_procedure_in_one_area_count_together(self):
+        # The third live run: session one ran `npm --prefix packages/billing test`, session two `cd ... && npm test`.
+        fail(self.s1, "npm --prefix packages/billing test", WHY, tid="t1")
+        fail(self.s2, CMD, WHY, tid="t2")
+        adv = advisories(self.s2)
+        self.assertEqual([(a["evidence"]["failures"], a["evidence"]["sessions"]) for a in adv], [(2, 2)])
+        self.assertIn("Norma advisory", before(app(self.root, "s3"), "npm --prefix packages/billing test"))
+        fail(self.s1, "npm --prefix packages/shop test", WHY, tid="t3")  # another area: another procedure
+        self.assertEqual(len(advisories(self.s2)), 1)
+
     def test_duplicate_hook_events_count_once(self):
         for _ in range(3):
             fail(self.s1, CMD, WHY, tid="t1")
@@ -196,6 +206,8 @@ class Advisory(unittest.TestCase):
         text = ok(s3, "make test-billing")
         self.assertIn("[norma lesson c1]", text)
         self.assertIn(f"replaces advisory {k}", text)
+        self.assertIn('"cue": "c1"', text)  # the cue id itself, not a placeholder
+        self.assertIn("In earlier sessions", text)
         out = s3.record(json.dumps({"kind": "procedure", "speaker": "observed", "cue": "c1",
                                     "statement": "Run billing tests from the repo root with make test-billing",
                                     "rationale": "Inside packages/billing the tests cannot find ../config/rates.",

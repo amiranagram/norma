@@ -827,10 +827,11 @@ class Norma:
         with self._lock():
             tally = read_json(self._tally_path(), {}) if self._tally_path().exists() else {}
             procs = tally.setdefault("procedures", {})
-            key = sig["cmd"] + " | " + ",".join(sig["area"])
-            proc = procs.setdefault(key, {"cmd": sig["cmd"], "goal": sig["goal"], "area": sig["area"], "events": []})
+            key = advisory.procedure_key(sig)
+            proc = procs.setdefault(key, {"key": key, "cmd": sig["cmd"], "goal": sig["goal"], "area": sig["area"], "events": []})
             if any(e["id"] == event for e in proc["events"]):
                 return None  # the same run reported twice
+            proc["cmd"] = sig["cmd"]  # the latest way it was run
             proc["events"] = (proc["events"] + [{"id": event, "session": (self.session_id or "")[:64], "exit": code,
                                                  "cause": advisory.cause(output), "date": now.date().isoformat()}])[-20:]
             tally["procedures"] = dict(list(procs.items())[-50:])
@@ -848,8 +849,8 @@ class Norma:
                     "goal": proc["goal"], "area": proc["area"], "failures": len(events),
                     "sessions": len({e["session"] for e in events}), "exits": [e["exit"] for e in events],
                     "causes": [e["cause"] for e in events], "first": events[0]["date"], "last": events[-1]["date"]}
-        same = [i for i in data["items"] if i.get("kind") == "advisory" and (i.get("evidence") or {}).get("procedure") == proc["cmd"]
-                and (i.get("evidence") or {}).get("area") == proc["area"]]
+        evidence["key"] = proc["key"]
+        same = [i for i in data["items"] if i.get("kind") == "advisory" and (i.get("evidence") or {}).get("key") == proc["key"]]
         if any(i["status"] == "retired" and "forgotten" in (i.get("status_reason") or "") for i in same):
             return None  # the user dismissed it
         live = next((i for i in same if i["status"] == "active"), None)
@@ -857,7 +858,8 @@ class Norma:
             live["evidence"] = evidence  # the count grows; the revision does not (it is not delivered again)
             save_knowledge(self.paths, data, self.guard)
             return None
-        recovered = [i for i in domain.active(data["items"]) if (i.get("evidence") or {}).get("failed") == proc["cmd"]]
+        recovered = [i for i in domain.active(data["items"]) if i.get("kind") != "advisory" and (i.get("evidence") or {}).get("failed")
+                     and advisory.procedure_key(dict(proc, cmd=i["evidence"]["failed"])) == proc["key"]]
         if recovered:
             return None  # a verified recovery is already known: the lesson says what to run
         where = f" in {', '.join(proc['area'])}" if proc["area"] else ""
@@ -893,7 +895,7 @@ class Norma:
                         domain.retire(item, f"the procedure worked on {today}", today)
                         save_knowledge(self.paths, data, self.guard)
                     tally = read_json(self._tally_path(), {}) if self._tally_path().exists() else {}
-                    tally.get("procedures", {}).pop(ev["procedure"] + " | " + ",".join(ev["area"]), None)
+                    tally.get("procedures", {}).pop(ev.get("key", ""), None)
                     write_json(self._tally_path(), tally, self.guard)
                 return None
             if failures.same_task({"goal": ev["goal"], "area": ev["area"]}, sig):

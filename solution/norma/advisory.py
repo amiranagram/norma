@@ -86,6 +86,12 @@ def first_word(cmd: str) -> str:
     return step[0] if step else ""
 
 
+def procedure_key(sig: Dict[str, Any]) -> str:
+    """One procedure in one scope: the program that runs the task, the task and the area
+    (`npm --prefix packages/billing test` and `cd packages/billing && npm test` are one procedure)."""
+    return f"{first_word(sig['cmd'])} {'+'.join(sig['goal'])} | {','.join(sig['area'])}"
+
+
 def same_procedure(advisory: Dict[str, Any], sig: Dict[str, Any]) -> bool:
     """The command is another run of the advised procedure (not merely the same task)."""
     ev = advisory.get("evidence") or {}
