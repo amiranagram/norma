@@ -27,9 +27,9 @@ def fail(a, command, error="Exit code 1\nboom"):
                                            "prompt_id": "p1"})
 
 
-def ok(a, command):
+def ok(a, command, stdout="fine"):
     out = hooks.post_tool_use(a, {"tool_name": "Bash", "tool_input": {"command": command},
-                                  "tool_response": {"stdout": "fine"}, "prompt_id": "p1"})
+                                  "tool_response": {"stdout": stdout}, "prompt_id": "p1"})
     return ((out or {}).get("hookSpecificOutput") or {}).get("additionalContext") or ""
 
 
@@ -51,6 +51,16 @@ class Signatures(unittest.TestCase):
         self.assertIsNone(failures.signature("git status", root))
         self.assertIsNone(failures.signature("cat packages/billing/package.json | head", root))
         self.assertIsNone(failures.signature("grep -r test packages/billing", root))
+
+    def test_test_runners_are_test_runs(self):
+        # M6 evaluation (J4, LONG L5): `python3 -m unittest` failures were never journaled.
+        root = project()
+        for cmd in ("python3 -m unittest", "python3 -m pytest -q", "pytest", "npx jest", "npx vitest run", "tox -e py39"):
+            with self.subTest(cmd=cmd):
+                self.assertEqual(failures.signature(cmd, root)["goal"], ["test"])
+        self.assertEqual(failures.signature("npx eslint .", root)["goal"], ["lint"])
+        self.assertEqual(failures.signature("python3 -m mypy src", root)["goal"], ["typecheck"])
+        self.assertIsNone(failures.signature("python3 -c 'import unittest'", root))
 
 
 class Steps(unittest.TestCase):
@@ -133,6 +143,16 @@ class Recovery(unittest.TestCase):
         self.assertEqual(ok(self.a, "make test-billing"), "")  # only once
         self.assertNotIn(SECRET, plugin_bytes(self.root))
         self.assertNotIn("ENOENT", plugin_bytes(self.root))  # raw output is never kept
+
+    def test_masked_unittest_from_the_wrong_folder_then_the_right_one_is_a_lesson(self):
+        # The exact J4 trial-3 pair from the M6 evaluation.
+        out = hooks.post_tool_use(self.a, {"tool_name": "Bash", "tool_input": {"command": 'python3 -m unittest 2>&1; echo "exit=$?"'},
+                                           "tool_response": {"stdout": "Ran 0 tests in 0.000s\n\nNO TESTS RAN\nexit=5", "stderr": ""},
+                                           "prompt_id": "p1"})
+        self.assertIsNone(out)
+        text = ok(self.a, f'cd {self.root}/packages/billing && python3 -m unittest 2>&1; echo "exit=$?"', stdout="OK\nexit=0")
+        self.assertIn("[precedent lesson c1]", text)
+        self.assertIn("cd packages/billing && python3 -m unittest", text)
 
     def test_recorded_lesson_keeps_the_pair_as_evidence(self):
         fail(self.a, "cd packages/billing && npm test")

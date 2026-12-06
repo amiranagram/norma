@@ -29,6 +29,14 @@ INSPECT = {"cat", "ls", "grep", "rg", "ag", "find", "fd", "head", "tail", "echo"
            "precedent", "cd", "export", "set", "source", "."}
 RUNNER_ONLY = {"npm", "pnpm", "yarn", "npx", "bun", "make", "node", "python", "python3", "pip", "uv", "go", "cargo",
                "sh", "bash", "zsh", "deno", "gradle", "mvn", "dotnet", "ruby", "bundle", "rake", "php", "composer"}
+# Tools whose name says the task (`python3 -m unittest`, `npx jest`): found by the M6 evaluation,
+# where `python3 -m unittest` failures were never journaled because no goal word appeared.
+TOOL_GOALS = {"unittest": "test", "pytest": "test", "nose2": "test", "tox": "test", "nox": "test", "jest": "test",
+              "vitest": "test", "mocha": "test", "jasmine": "test", "ava": "test", "rspec": "test", "phpunit": "test",
+              "playwright": "test", "cypress": "test", "eslint": "lint", "flake8": "lint", "pylint": "lint",
+              "ruff": "lint", "stylelint": "lint", "mypy": "typecheck", "pyright": "typecheck", "tsc": "typecheck",
+              "prettier": "format", "black": "format", "isort": "format", "webpack": "build", "vite": "build",
+              "alembic": "migrate"}
 MAX_PENDING = 20
 EXIT = re.compile(r"^Exit code (\d+)")
 
@@ -151,6 +159,8 @@ def signature(command: str, root: Path) -> Optional[Dict[str, Any]]:
                 continue
             words = _words(token)
             found.update("test" if w in ("tests", "spec") else w for w in words if w in GOAL_WORDS and w != "run")
+            if not token.startswith("-") and os.path.basename(token) in TOOL_GOALS:
+                found.add(TOOL_GOALS[os.path.basename(token)])
             area.update(w for w in words if w in dirs)
             if ("/" in token or re.search(r"\.(sh|js|mjs|ts|py)$", token)) and os.path.basename(token) not in RUNNER_ONLY:
                 found.update(w for w in _words(re.sub(r"\.\w+$", "", os.path.basename(token))) if w not in dirs)
