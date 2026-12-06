@@ -177,12 +177,17 @@ class Recovery(unittest.TestCase):
         self.assertIn("transient", self.a._ledger()["outcomes"][0]["outcome"])
 
     def test_repeated_failures_without_a_fix_teach_nothing(self):
-        for _ in range(3):
-            fail(self.a, "make e2e-shop")
+        # M9: repeated verified failures may now keep an advisory, but only a verified recovery teaches a procedure.
+        for n in range(3):
+            hooks.post_tool_use_failure(self.a, {"tool_name": "Bash", "tool_input": {"command": "make e2e-shop"},
+                                                 "error": "Exit code 1\nboom", "prompt_id": "p1", "tool_use_id": f"t{n}"})
         fail(self.a, "cd packages/shop && npm run e2e")
         self.assertEqual(ok(self.a, "git status"), "")
         self.assertEqual(ok(self.a, "make build-shop"), "")
-        self.assertFalse(self.a.paths.knowledge.exists())
+        kept = json.loads(self.a.paths.knowledge.read_text())["items"]
+        self.assertEqual([(i["kind"], i["evidence"]["procedure"], i["evidence"]["failures"]) for i in kept],
+                         [("advisory", "make e2e-shop", 3)])
+        self.assertFalse(any("worked" in i["evidence"] for i in kept))
         self.assertEqual([c for c in self.a._ledger().get("cues", []) if c["label"] == "lesson"], [])
         journal = self.a._ledger()["failures"]
         self.assertEqual(sorted((f["cmd"], f["n"]) for f in journal),

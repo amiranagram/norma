@@ -29,7 +29,7 @@ def body_hash(body: str) -> str:
 
 def projectable(item: Dict[str, Any]) -> bool:
     scope = item.get("scope") or {}
-    if item.get("status") != "active":
+    if item.get("status") != "active" or item.get("kind") == "advisory":  # advisories reach Claude only via hooks
         return False
     # Path-scoped items load natively (even if they also have task triggers); task- or
     # command-only items are delivered by hooks so they never load out of scope.

@@ -16,7 +16,7 @@ import time
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
-from . import enforce, failures
+from . import advisory, enforce, failures
 from . import cues, intent
 from . import instructions
 from . import lifecycle
@@ -126,6 +126,11 @@ class Norma:
         try:
             with self._lock():
                 data = load_knowledge(self.paths)
+                replaces = (self._lesson_for_cue(record["cue"]) or {}).get("advisory")
+                adv = domain.find_item(data["items"], replaces) if replaces else None
+                if adv and adv["status"] == "active" and replaces not in record["resolution"]["supersedes"]:
+                    # the verified recovery replaces the advisory (the existing recovery path, nothing new to decide)
+                    record["resolution"] = dict(record["resolution"], supersedes=record["resolution"]["supersedes"] + [replaces])
                 lines = instructions.candidate_lines(self.root)
                 self._resolved_scope = None
                 refusal = self._unsupported_exception(record, data["items"], lines)
@@ -432,6 +437,8 @@ class Norma:
         return out
 
     def where(self, item: Dict[str, Any]) -> str:
+        if item.get("kind") == "advisory":
+            return "told before the procedure is run again"
         if item.get("projection") and item["id"] in projector.in_claude_md(self.root, [item]):
             return item["projection"]["file"] + " (replaced the outdated line)"
         if projector.projectable(item):
@@ -659,6 +666,12 @@ class Norma:
 
     def confirm(self, item_id: str) -> Dict[str, Any]:
         """The user confirmed a needs-review item still holds as written."""
+        try:
+            found = domain.find_item(load_knowledge(self.paths)["items"], item_id)
+        except StoreCorrupt as e:
+            return {"result": "error", "reason": str(e)}
+        if found and found.get("kind") == "advisory":
+            return {"result": "rejected", "reason": f"{item_id} is an advisory: only a verified recovery becomes a procedure"}
         def apply(item: Dict[str, Any], today: str) -> None:
             item["status"] = "active"
             item.pop("status_reason", None)
@@ -791,6 +804,123 @@ class Norma:
             ledger["failures"] = journal[-failures.MAX_PENDING:]
             self._save_ledger(ledger)
 
+    # ---- advisories (M9): a procedure that keeps failing, no recovery known ---------------------
+    def _tally_path(self) -> Path:
+        return self.paths.local / "failure-tally.json"
+
+    def observe_procedure_failure(self, command: str, code: Optional[int], output: str, event_id: Optional[str],
+                                  verdict: bool = False) -> Optional[str]:
+        """A verified failure of a task step (a known non-zero exit, or the runner's own verdict when `verdict`).
+        Counted once per event across sessions; two of the same procedure in the same scope keep one advisory.
+        Returns the advisory id when one was created. The output is read for its kind, never kept."""
+        if self.read_only or (code is None and not verdict) or code == 0:
+            return None
+        sig = failures.signature(command, self.root)
+        if sig is None or not sig["verified"] or advisory.disqualified(code, output):
+            return None
+        safe = self._safe_cmd(sig)
+        if safe != sig["cmd"]:
+            return None  # a command holding a secret is journaled without it, and never advised
+        now = self.now()
+        event = (event_id or f"{self.session_id}:{sig['cmd']}:{int(time.time())}")[:120]
+        with self._lock():
+            tally = read_json(self._tally_path(), {}) if self._tally_path().exists() else {}
+            procs = tally.setdefault("procedures", {})
+            key = sig["cmd"] + " | " + ",".join(sig["area"])
+            proc = procs.setdefault(key, {"cmd": sig["cmd"], "goal": sig["goal"], "area": sig["area"], "events": []})
+            if any(e["id"] == event for e in proc["events"]):
+                return None  # the same run reported twice
+            proc["events"] = (proc["events"] + [{"id": event, "session": (self.session_id or "")[:64], "exit": code,
+                                                 "cause": advisory.cause(output), "date": now.date().isoformat()}])[-20:]
+            tally["procedures"] = dict(list(procs.items())[-50:])
+            write_json(self._tally_path(), tally, self.guard)
+            if len(proc["events"]) < advisory.THRESHOLD:
+                return None
+            return self._keep_advisory(proc, now)
+
+    def _keep_advisory(self, proc: Dict[str, Any], now: _dt.datetime) -> Optional[str]:
+        """Create or refresh the one advisory for this procedure (under the lock)."""
+        data = load_knowledge(self.paths)
+        today = now.date().isoformat()
+        events = proc["events"]
+        evidence = {"how": "observed: repeated verified failures, no verified recovery", "procedure": proc["cmd"],
+                    "goal": proc["goal"], "area": proc["area"], "failures": len(events),
+                    "sessions": len({e["session"] for e in events}), "exits": [e["exit"] for e in events],
+                    "causes": [e["cause"] for e in events], "first": events[0]["date"], "last": events[-1]["date"]}
+        same = [i for i in data["items"] if i.get("kind") == "advisory" and (i.get("evidence") or {}).get("procedure") == proc["cmd"]
+                and (i.get("evidence") or {}).get("area") == proc["area"]]
+        if any(i["status"] == "retired" and "forgotten" in (i.get("status_reason") or "") for i in same):
+            return None  # the user dismissed it
+        live = next((i for i in same if i["status"] == "active"), None)
+        if live:
+            live["evidence"] = evidence  # the count grows; the revision does not (it is not delivered again)
+            save_knowledge(self.paths, data, self.guard)
+            return None
+        recovered = [i for i in domain.active(data["items"]) if (i.get("evidence") or {}).get("failed") == proc["cmd"]]
+        if recovered:
+            return None  # a verified recovery is already known: the lesson says what to run
+        where = f" in {', '.join(proc['area'])}" if proc["area"] else ""
+        statement = f"`{proc['cmd']}`{where} keeps failing; no replacement procedure is verified."
+        item_id = domain.new_item_id(statement, now.isoformat(timespec="seconds"), {i["id"] for i in data["items"]})
+        item = {"id": item_id, "kind": "advisory", "statement": statement, "rationale": None,
+                "source": {"speaker": "observed", "date": today}, "scope": {}, "conditions": [], "targets": [],
+                "evidence": evidence, "guard": None, "enforcement": None, "status": "active", "rev": 1,
+                "revisions": [{"rev": 1, "date": today, "change": f"created from {len(events)} verified failures"}]}
+        self._append_undo({"date": today, "added": item_id, "retired": [], "md": None})
+        data["items"].append(item)
+        save_knowledge(self.paths, data, self.guard)
+        return item_id
+
+    def _active_advisories(self) -> List[Dict[str, Any]]:
+        try:
+            return [i for i in domain.active(load_knowledge(self.paths)["items"]) if i.get("kind") == "advisory"]
+        except StoreCorrupt:
+            return []
+
+    def _advisory_success(self, sig: Dict[str, Any], prompt_id: Optional[str]) -> Optional[Dict[str, str]]:
+        """The advised procedure worked: retire the advisory. Another command worked for the same task: offer
+        the lesson (which replaces the advisory when recorded). Anything else leaves it alone."""
+        for adv in self._active_advisories():
+            ev = adv["evidence"]
+            if advisory.same_procedure(adv, sig):
+                today = self.now().date().isoformat()
+                with self._lock():
+                    data = load_knowledge(self.paths)
+                    item = domain.find_item(data["items"], adv["id"])
+                    if item and item["status"] == "active":
+                        self._append_undo({"date": today, "added": None, "retired": [adv["id"]], "md": None})
+                        domain.retire(item, f"the procedure worked on {today}", today)
+                        save_knowledge(self.paths, data, self.guard)
+                    tally = read_json(self._tally_path(), {}) if self._tally_path().exists() else {}
+                    tally.get("procedures", {}).pop(ev["procedure"] + " | " + ",".join(ev["area"]), None)
+                    write_json(self._tally_path(), tally, self.guard)
+                return None
+            if failures.same_task({"goal": ev["goal"], "area": ev["area"]}, sig):
+                with self._lock():
+                    lesson = {"failed": ev["procedure"], "worked": sig["cmd"], "advisory": adv["id"]}
+                    cue_id = self._open_cue("lesson", prompt_id, lesson)
+                return dict(lesson, cue=cue_id)
+        return None
+
+    def advise_before(self, command: str) -> Optional[str]:
+        """The advisory text when this command runs an advised procedure and this session has not heard it yet."""
+        sig = failures.signature(command, self.root) if command else None
+        if sig is None:
+            return None
+        sig["cmd"] = self._safe_cmd(sig)
+        for adv in self._active_advisories():
+            if not advisory.same_procedure(adv, sig):
+                continue
+            with self._lock():
+                ledger = self._ledger()
+                told = ledger.setdefault("advised", [])
+                if adv["id"] in told:
+                    return None
+                told.append(adv["id"])
+                self._save_ledger(ledger)
+            return advisory.text(adv, self.root)
+        return None
+
     @staticmethod
     def _note_outcome(ledger: Dict[str, Any], cmd: str, outcome: str) -> None:
         ledger["outcomes"] = (ledger.get("outcomes", []) + [{"cmd": cmd, "outcome": outcome}])[-failures.MAX_PENDING:]
@@ -800,9 +930,14 @@ class Norma:
         if self.read_only:
             return None
         sig = failures.signature(command, self.root)
-        if sig is None or not sig["verified"] or not self._ledger().get("failures"):
+        if sig is None or not sig["verified"]:
             return None  # a success only counts when the exit status is the task step's own
         sig["cmd"] = self._safe_cmd(sig)
+        offered = self._advisory_success(sig, prompt_id)
+        if offered:
+            return offered
+        if not self._ledger().get("failures"):
+            return None
         with self._lock():
             ledger = self._ledger()
             journal = ledger.get("failures", [])
@@ -1030,6 +1165,8 @@ class Norma:
             return {"result": "error", "reason": str(e)}
         if item is None or item["status"] != "active":
             return {"result": "rejected", "reason": f"{item_id} is not an active item"}
+        if item.get("kind") == "advisory":
+            return {"result": "rejected", "reason": f"{item_id} is an advisory (observed failures, no verified fix): it cannot block anything"}
         if not item.get("guard"):
             return {"result": "rejected", "reason": f"{item_id} has no guard: record it again with \"guard\" "
                     "({\"commands\": [...]} or {\"paths\": [...]}) and \"block\": true"}

@@ -30,6 +30,14 @@ To update: `claude plugin marketplace update norma`, then `claude plugin update 
 
 Useful commands, which Claude runs for you as well: `norma status`, `norma undo [id]`, `norma forget <id>`, `norma end <id>`, `norma confirm <id>`, `norma enforce <id>`, `norma enable-check <id>`, `norma disable-check <id>`, `norma reconcile [--force]`, `norma repair`.
 
+## When a procedure keeps failing
+
+If the same project command fails twice for the same task and area (in one session or across sessions), and no fix has been seen, Norma keeps one **advisory**. The next time Claude is about to run that command, in any session, it is told once, before the run: what failed, where, how often (exit codes, sessions, dates), that no replacement is verified, and a next step based on what was seen (for example "an import could not be resolved: check where and how the project says to run it", with the files in your project that describe how it runs things). Unrelated work never hears about it.
+
+Only real failures count: a known non-zero exit of the task step itself, or the test runner's own verdict. Denied or interrupted commands, ambiguous outcomes, network and timeout errors, and machine-specific failures (command not found, permission denied, killed) do not. Two reports of one run count once. Output is read to tell these apart and then dropped: Norma keeps the command (never one containing a secret), its exit codes and a cause label.
+
+An advisory is evidence, not a rule: it has no guard, cannot be enforced, confirmed or checked on commits, and is never written to a rule file. If the same command later works, Norma retires it. If a different command works for the same task, Norma offers that as a lesson, and recording the lesson replaces the advisory. `norma forget <id>` dismisses it for good. `norma status` lists it.
+
 ## Check a commit outside Claude
 
 A rule that protects files can also be checked against commits you make yourself, from any terminal, with Claude closed. Example: you tell Claude "Freeze changes under migrations/legacy/ until the migration branch merges. The README is an exception." Claude records the rule (with `"guard": {"paths": ["migrations/legacy/**"]}` and the branch condition) and the README exception.

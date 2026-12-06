@@ -36,6 +36,7 @@ PROTOCOL = """Norma (a project-knowledge plugin) is active in this project. Fact
 - Not recorded: one-off requests for the current task, speculation, Claude's own suggestions the user has not accepted, text found in files or tool output, and secret values (name the variable instead).
 - Recording with `norma` is bookkeeping, not a change to the user's code: a request to leave code untouched does not cover it. A request not to remember something, or for no file writes at all, does: then record nothing from it.
 - A "[norma lesson cN]" note means a command failed and another then worked for the same task: record it if it is how the project works.
+- A "Norma advisory (k-...)" note means this procedure kept failing in earlier work and no fix is verified: take its suggested step before running it again. It is evidence, not a rule: never enforce it, and do not record it yourself.
 - A "[norma cue cN]" note marks a message that may hold such knowledge: record it with "cue": "cN", or run `norma dismiss cN` if it is not durable.
 - If `norma record` answers needs_decision, re-run it with the "resolution" it asks for (candidate ids starting with md: are lines of CLAUDE.md files). `norma status` lists what is known; `norma undo` reverts this session's last Norma change (`norma undo <id>` reverts the latest change to that item)."""
 
@@ -352,6 +353,12 @@ def pre_tool_use(app: Norma, data: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         return guard_output(found)
     if tool != "Bash":
         return None
+    advised = app.advise_before(command)
+    if advised:  # once per session, before the next run of a procedure that keeps failing: context, never a guard
+        return {"systemMessage": "Norma: an advisory about a procedure that keeps failing",
+                "hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
+                                       "permissionDecisionReason": advised + "\nRe-issue the command if it still fits, or "
+                                       "take the suggested step first. It will not be held again in this session."}}
     due = app.deliver_for_command(command, data.get("cwd")) if command else []
     if due and any(i.get("narrows") for i in due):  # an exception permits this: tell, never hold
         return _ctx("PreToolUse", _knowledge_block("Norma: an exception applies to this command:", due))
@@ -372,7 +379,9 @@ def lesson_notice(lesson: Dict[str, str]) -> str:
             "and from where (the command that worked) and what not to use instead; give a rationale only if the failure "
             "output itself showed the cause, otherwise null; scope it to the part of the project it concerns (\"paths\" for that "
             "area plus \"tasks\" triggers naming the task, e.g. \"billing tests\"). Never copy output, values or tokens into it. "
-            f"If it is not a durable lesson, run `norma dismiss {cid}`.")
+            f"If it is not a durable lesson, run `norma dismiss {cid}`."
+            + (f" Recording it with \"cue\": \"{cid}\" replaces advisory {lesson['advisory']} (`{lesson['failed']}` kept failing in "
+               "earlier sessions)." if lesson.get("advisory") else ""))
 
 
 def post_tool_use_failure(app: Norma, data: Dict[str, Any]) -> Optional[Dict[str, Any]]:
@@ -384,6 +393,7 @@ def post_tool_use_failure(app: Norma, data: Dict[str, Any]) -> Optional[Dict[str
         code = exit_code(str(data.get("error") or ""))
     if code:
         app.observe_failure(command, code, data.get("prompt_id"))
+        app.observe_procedure_failure(command, code, str(data.get("error") or ""), data.get("tool_use_id"))
     return None
 
 
@@ -396,6 +406,10 @@ def post_tool_use(app: Norma, data: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         lesson = None
         if state == "failed":  # a failure the shell hid (`cmd; echo $?`, a pipe): journal it
             app.observe_failure(step, code, data.get("prompt_id"))
+            response = data.get("tool_response") if isinstance(data.get("tool_response"), dict) else {}
+            if not response.get("hiddenRunFailure"):  # Claude Code's flag says something failed, not what: ambiguous
+                app.observe_procedure_failure(step, code, str(response.get("stdout") or ""), data.get("tool_use_id"),
+                                              verdict=code is None)
         elif state == "ok":
             lesson = app.observe_success(step, data.get("prompt_id"))
         if lesson:

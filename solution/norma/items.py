@@ -336,8 +336,8 @@ def consolidation(record: Dict[str, Any], items: List[Dict[str, Any]],
     explicit = bool(res["supersedes"] or res["narrows"] or res["new"])
     scored = []
     for item in active(pool):
-        if item["id"] in res["supersedes"] or item["id"] == res["narrows"]:
-            continue
+        if item["id"] in res["supersedes"] or item["id"] == res["narrows"] or item.get("kind") == "advisory":
+            continue  # an advisory is evidence Norma keeps, never a rule a record is compared with
         sim = similarity(record["statement"], item["statement"])
         # A duplicate restates: it may drop words but adds none ("use bun ... not pnpm" vs "use pnpm"
         # shares most words, yet the new word makes it a possible contradiction, so it is offered instead).
