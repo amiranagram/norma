@@ -1,4 +1,4 @@
-"""The README's staged-check instructions, run literally (M8 installation pass): the shell blocks of
+"""The README's staged-check instructions, run literally: the shell blocks of
 "Check a commit outside Claude" against a stand-in `claude` that answers `plugin list --json` the way Claude
 Code 2.1 does (a project-scope plugin is enabled only from the project root; `readFromFolder` for a plugin
 installed from a local folder)."""

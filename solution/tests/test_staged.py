@@ -1,4 +1,4 @@
-"""`norma check --staged` (M8): a proposed commit checked against a rule Norma learned, outside Claude.
+"""`norma check --staged`: a proposed commit checked against a rule Norma learned, outside Claude.
 
 The demonstration rule: "Freeze changes under migrations/legacy/ until the migration branch merges. The README
 is an exception." The user enables it as a staged check; the policy is read from the index."""
@@ -185,7 +185,7 @@ class WhatCountsAsPolicy(unittest.TestCase):
         self.assertEqual(check(root)[0], 1)
 
     def test_a_commit_that_changes_the_rule_and_its_files_together_is_judged_by_the_staged_rule(self):
-        """Accepted at M8 review: the staged policy is authoritative, so a deliberate change of a rule travels with
+        """The staged policy is authoritative, so a deliberate change of a rule travels with
         the files it affects in one commit, visible to review through the note and the policy diff."""
         root, a, k, _ = project()
         write(root, "migrations/legacy/0001_init.sql", "drop table t;\n")

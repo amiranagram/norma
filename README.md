@@ -2,7 +2,7 @@
 
 A Claude Code plugin that gives Claude a project memory it can trust. While you work, Norma records the decisions and conventions you state in passing, with who said them, when and why, and the working procedure when a command fails and another one fixes it. It brings each one back only where it applies, replaces outdated lines in `CLAUDE.md` instead of piling on contradicting ones, and retires rules when their condition is met or the code they name has moved.
 
-Norma was called Precedent during development. The git history, the work log (`.worklog/`) and saved evaluation results and logs keep that name, because they record what happened at the time.
+Norma was called Precedent during development. The git history and the work log (`.worklog/`) keep that name, because they record what happened at the time.
 
 ## Install
 
@@ -119,30 +119,8 @@ Hooks (`SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `PostToo
 ## Development
 
 ```
-cd solution && python3 -m unittest discover -s tests      # unit and integration tests
-e2e/lifecycle.sh haiku                                     # end-to-end checks through ./try-plugin (real Claude)
+cd solution && python3 -m unittest discover -s tests
 ```
-
-The other end-to-end checks are `e2e/advisory.sh`, `upgrade-staged.sh`, `staged-check.sh`, `capture-staged.sh`, `guard.sh`, `guard-ordinary.sh`, `failure-lesson.sh`, `decline.sh`, `two-sessions.sh`, `cross-session.sh`, `task-recall.sh`, `command-recall.sh`, `area-placement.sh`, `claude-md.sh` and `sweep-check.sh`.
-
-## Evaluation
-
-`python3 eval/run.py <run>` runs a held-out evaluation of the six jobs on a fixture unlike the development ones, with three trials per scenario in fresh, independent sessions, a plugin arm through `./try-plugin` and a no-plugin baseline from the same project state. The fixture, prompts and pass criteria were frozen before the first run (`eval/SPEC.md`). Every outcome is kept in `eval/results/`; `eval/RESULTS.md` reports them before and after fixes. A second, time-boxed pass (M6.1: corrected checkers, a frozen fresh variation, two failure-learning fixtures) is reported in `eval/RESULTS-M6.1.md`.
-
-### Release candidate 0.3.1 (M8 staged check + M9 advisories)
-
-Run on the candidate commit `371b16f` (`solution/` tree `05ed34b`) with Claude Code 2.1.337 and haiku; logs in `eval/results/rc-0.3/`.
-
-| Check | Result |
-|---|---|
-| Python 3.9 suite, `./check` | 272 tests OK; All good |
-| Clean consumer, upgrade from the published 7400703 (0.1.0) with the README's commands | updated to 0.3.1; installed files identical to `solution/` at the candidate; a fresh Claude session and the README's terminal lookup both resolve the 0.3.1 install |
-| Staged check, learned in plain words (`e2e/upgrade-staged.sh`) | rule and README exception captured and enabled without clarification; terminal check: exception exit 0, protected edit exit 1, after the branch merges exit 0 |
-| Staged check, demo (`e2e/staged-check.sh`) | 0, 0, 1, 1, 1, 1, 1, 0 as expected; state unchanged by repeated checks |
-| Guard (`e2e/guard.sh`) | first breach runs with a reminder; first-write delivery counts nothing; second breach denied in a fresh session; exception passes; forgetting lifts the block; "block this from now on" blocks the first attempt |
-| Advisory (`e2e/advisory.sh`) | two failing sessions → one advisory; unrelated session told nothing; fresh session held once before its retry, unchanged retry ran, recovery recorded and replaced the advisory; the next two sessions ran the recovery first and were told nothing; no leak |
-
-The first candidate, 0.3.0 (`e6663f3`), failed two of these: the advisory was not delivered to a retry chained after other commands, and in the plain-words staged-check run Claude undid a guard-less rule to add a guard, dropping its exception, so nothing was enabled. Both were fixed in `f42ec1f`; those logs are kept in `eval/results/rc-0.3/0.3.0-e6663f3/`.
 
 ## License
 

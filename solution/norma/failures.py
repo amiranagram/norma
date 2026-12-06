@@ -29,8 +29,7 @@ INSPECT = {"cat", "ls", "grep", "rg", "ag", "find", "fd", "head", "tail", "echo"
            "norma", "cd", "export", "set", "source", ".", "tee"}  # tee copies output: `npm test | tee test.log` is npm's run
 RUNNER_ONLY = {"npm", "pnpm", "yarn", "npx", "bun", "make", "node", "python", "python3", "pip", "uv", "go", "cargo",
                "sh", "bash", "zsh", "deno", "gradle", "mvn", "dotnet", "ruby", "bundle", "rake", "php", "composer"}
-# Tools whose name says the task (`python3 -m unittest`, `npx jest`): found by the M6 evaluation,
-# where `python3 -m unittest` failures were never journaled because no goal word appeared.
+# Tools whose name says the task (`python3 -m unittest`, `npx jest`).
 TOOL_GOALS = {"unittest": "test", "pytest": "test", "nose2": "test", "tox": "test", "nox": "test", "jest": "test",
               "vitest": "test", "mocha": "test", "jasmine": "test", "ava": "test", "rspec": "test", "phpunit": "test",
               "playwright": "test", "cypress": "test", "eslint": "lint", "flake8": "lint", "pylint": "lint",
@@ -68,11 +67,10 @@ SKIPS_ECHO = re.compile(r"(^|[\s;&|(`])(exit|exec|return|kill|trap|wait|disown|n
 MAX_TRUSTED_OUTPUT = 20000
 
 # `<test runner> | tail [-n N]`: the pipe's status is tail's, but tail keeps the runner's own last line, which
-# for unittest and pytest is its verdict (M7 review: J4 final t1 and t2 piped every run, so nothing was verified).
+# for unittest and pytest is its verdict.
 TAIL = re.compile(r"^(?P<body>[^|;&`$()]*?(?:&&[^|;&`$()]*?)*)\s*\|\s*tail(?:\s+-n\s*\d+|\s+-\d+)?\s*$", re.S)
 RUNNER = re.compile(r"(?:^|&&)\s*(?:python3?\s+-m\s+(?P<mod>unittest|pytest)|(?P<bin>pytest))\b(?!\S)")
-# What the runners really print last (checked against Python 3.9/3.14 unittest and pytest 8/9 output in
-# tests/fixtures/runner_tails.json). unittest: "Ran N test(s) in Xs", a blank line, then the verdict. pytest: one
+# What the runners print last. unittest: "Ran N test(s) in Xs", a blank line, then the verdict. pytest: one
 # summary line of counts, with `=` bars unless -q.
 UNITTEST_RAN = re.compile(r"^Ran (?P<n>\d+) tests? in [\d.]+s$")
 UNITTEST_VERDICT = re.compile(r"^(?P<word>OK|FAILED)(?: \((?P<counts>[a-z_ ]+=\d+(?:, [a-z_ ]+=\d+)*)\))?$|^(?P<none>NO TESTS RAN)$")
@@ -134,12 +132,8 @@ def outcome(command: str, response: Any) -> Tuple[str, str, Optional[int]]:
     `code` is the step's process exit only when known; it is None when the runner's own verdict line decided
     (`runner | tail`), because the shell's status is then tail's.
 
-    Execution metadata wins: the hook event itself (PostToolUse means exit 0) and Claude Code's
-    `hiddenRunFailure`, which it sets when a failure was masked. `cmd; echo "exit=$?"` always
-    exits 0; its marker is used only when it can only be the shell's own last line: nothing in
-    the step can skip the echo or write after it, the output is complete, and the last line is
-    exactly the marker. Text the command printed that merely looks like a marker is never that
-    line. Otherwise the result is unknown, and unknown teaches nothing either way.
+    Claude Code's `hiddenRunFailure` wins. A `cmd; echo "exit=$?"` marker is trusted only when it must be
+    the shell's own last line; otherwise the result is unknown, and unknown teaches nothing.
     """
     response = response if isinstance(response, dict) else {"stdout": str(response or "")}
     hidden = bool(response.get("hiddenRunFailure"))
@@ -247,7 +241,7 @@ def signature(command: str, root: Path) -> Optional[Dict[str, Any]]:
             if ("/" in token or re.search(r"\.(sh|js|mjs|ts|py)$", token)) and os.path.basename(token) not in RUNNER_ONLY:
                 found.update(w for w in _words(re.sub(r"\.\w+$", "", os.path.basename(token))) if w not in dirs)
         # Only the program that runs names the task: argv[0], or the module after `-m`, or the tool after a
-        # runner (`npx jest`); `pip install flake8` or `which pytest` do not run it (M6.1 e2e noise).
+        # runner (`npx jest`); `pip install flake8` or `which pytest` do not run it.
         prog = [os.path.basename(argv[0])]
         if "-m" in argv[:-1]:
             prog.append(argv[argv.index("-m") + 1])

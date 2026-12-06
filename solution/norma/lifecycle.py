@@ -138,7 +138,7 @@ class Repo:
         return out
 
 
-# ---- record time ------------------------------------------------------------------------------
+# ---- record time
 def watch_list(repo: Repo, item: Dict[str, Any]) -> List[Dict[str, Any]]:
     """Files the item names that exist now: those are followed if they move."""
     names = list(item.get("targets") or [])
@@ -205,7 +205,7 @@ def prepare_conditions(repo: Repo, conditions: List[Dict[str, Any]], today: str)
     return out
 
 
-# ---- evaluation -------------------------------------------------------------------------------
+# ---- evaluation
 def _event(item: Dict[str, Any], event: str, reason: str, **extra: Any) -> Dict[str, Any]:
     return dict({"item": item["id"], "event": event, "reason": reason, "statement": item["statement"]}, **extra)
 

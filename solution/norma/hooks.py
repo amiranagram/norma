@@ -120,10 +120,9 @@ def session_start(app: Norma, data: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         purged = app.sweep()
         if purged:
             notices.append(f"Norma removed {purged} stored item(s) that matched a secret value.")
-        app.retire_orphans()  # exceptions left behind by a rule forgotten before the cascade existed
+        app.retire_orphans()
         events = app.check_lifecycle()
-        if events:  # the person sees every change; Claude's fresh context already reflects ended and moved rules
-            # (agreed design, restored in M6.1: only sessions that had a rule in context are corrected about it)
+        if events:  # the person sees every change; Claude's fresh context already reflects them
             user_notices.append(lifecycle_notice(events))
             context_notices.extend(lifecycle_notice([e for e in events if e["event"] in ("review", "note")]).split("\n"))
         if data.get("source") == "resume":

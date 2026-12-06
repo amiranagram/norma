@@ -1,21 +1,14 @@
-"""Advisories: a project procedure that keeps failing, with no recovery known yet (M9).
+"""Advisories: a procedure that keeps failing, with no verified fix yet.
 
-The failure observer (failures.py) journals failures per session and learns a lesson only from a verified
-recovery. An advisory sits before that: after two distinct, verified, project-relevant failures of the same
-procedure in the same scope, possibly in different sessions, Norma keeps one advisory so a fresh session hears
-about it before it tries again. It is evidence, never a rule: it states what failed and how often, says that no
-replacement is verified, and suggests a next step grounded in what was seen. It has no guard and cannot be
-enforced, confirmed into a rule, or checked on commits. The same procedure later succeeding retires it; a
-different procedure succeeding for the same task offers the usual lesson, which replaces it when recorded.
+Two distinct verified failures of the same procedure in the same scope, across any sessions, create one
+advisory, which a session hears before it runs the procedure again. It is evidence, never a rule: no guard,
+no enforcement, no commit check. The procedure later succeeding retires it; a different command succeeding
+for the same task offers a lesson that replaces it.
 
-Kept (in .norma/local/failure-tally.json, local and gitignored): the command as journaled (withheld if it holds a
-secret), its task words and area, and per failure an event id, the exit code, a cause label from a fixed list and
-the time. Never output. What counts:
-- a verified failure: a known non-zero exit of the task step itself, or the test runner's own verdict line;
-- not a denied, interrupted or unexecuted command (no exit code), and not an ambiguous outcome;
-- not a known transient (network, timeouts, rate limits, locks, full disk) or machine-specific failure (command
-  not found, permission denied, killed by a signal);
-- duplicate hook events for one run count once (the tool use id).
+Counted: a known non-zero exit of the task step, or the test runner's own verdict. Not counted: commands
+with no exit code, ambiguous outcomes, transient or machine-specific failures, and repeated hook events for
+one run. Kept locally: the command (unless it holds a secret), its task words and area, and per failure an
+event id, exit code, cause label and time. Never output.
 """
 from __future__ import annotations
 

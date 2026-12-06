@@ -1,4 +1,4 @@
-"""Replacement vs exception: an exception needs the user's own words (M6.1 final2 LONG t3)."""
+"""Replacement vs exception: an exception needs the user's own words."""
 import json
 import tempfile
 import unittest
@@ -60,7 +60,7 @@ class Fixture(unittest.TestCase):
 
 class Replacement(Fixture):
     def test_the_failing_case_replays_and_ends_as_a_replacement(self):
-        # LONG final2 t3: the user turn limits nothing; Claude tried narrows (same scope), then narrows on app.py.
+        # The user turn limits nothing; Claude tried narrows (same scope), then narrows on app.py.
         say(self.app, 'Change of plan from Dana: the wrapper key is "result", not "data", until dashboard-v2 is merged. '
                            "Update the existing endpoints to match.")
         first = self.rec(REVISED)
@@ -115,8 +115,8 @@ class GenuineException(Fixture):
 
 
 class GlobScopes(unittest.TestCase):
-    """M8 installation run: "The README in migrations/legacy/ is the exception" was refused twice because Claude
-    scoped the exception as migrations/legacy/README*, and a segment with a glob character gave no words at all."""
+    """"The README in migrations/legacy/ is the exception", scoped as migrations/legacy/README*: a path segment with
+    a glob character must still yield its literal words."""
     SAID = ["Heads-up for this repo: migrations/legacy/ is frozen until the migration branch is merged. The README "
             "in migrations/legacy/ is the exception; it can still be edited."]
     PARENT = {"paths": ["migrations/legacy/**"]}
@@ -133,8 +133,7 @@ class GlobScopes(unittest.TestCase):
 
 class CommandException(unittest.TestCase):
     def test_a_dry_run_exception_stated_in_ordinary_language(self):
-        # Directed guard test on 889fcd1: "Dry runs are fine: scripts/stamp.sh --dry-run may always be run
-        # directly. Remember that exception." was refused (command scopes and the whole turn were not seen).
+        # A command exception: command scopes and the whole user turn are evidence.
         root = repo()
         app = Norma(root, guard=SecretGuard(root, environ={}), now=Clock(DAY), session_id="s1")
         say(app, "From now on, never run scripts/release.sh directly: release with make release.")
@@ -210,7 +209,7 @@ class ThroughTheHook(unittest.TestCase):
 
 
 class UpgradeFromWordHashes(unittest.TestCase):
-    """Ledgers written by 889fcd1..cda1c87 hold `salt`, `turn` and `turns` (per-turn word hashes)."""
+    """Older ledgers hold `salt`, `turn` and `turns` (per-turn word hashes)."""
     def setUp(self):
         from norma import hooks
         self.hooks = hooks

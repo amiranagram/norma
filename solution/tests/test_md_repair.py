@@ -1,5 +1,5 @@
-"""An update interrupted between saving the store and editing CLAUDE.md is finished at the next reconciliation
-(M7 consistency pass): the edit is completed when the line is still as expected, recognised when it already
+"""An update interrupted between saving the store and editing CLAUDE.md is finished at the next reconciliation:
+the edit is completed when the line is still as expected, recognised when it already
 landed, and a line a person changed in the meantime is kept and reported once."""
 import json
 import unittest

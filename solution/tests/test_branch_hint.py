@@ -1,5 +1,4 @@
-"""A rule that waits for a named branch to merge gets a branch_merged condition (M8 installation pass: in the live
-run Claude recorded "until the migration branch is merged" as a stated condition, which never ends by itself)."""
+"""A rule that waits for a named branch to merge gets a branch_merged condition, not a stated one that never ends."""
 import json
 import unittest
 

@@ -1,0 +1,7 @@
+**Their words:** let's start step by step. first remove unneeded files. you can back them up somewhere if you want to, if you think they're needed
+
+**What I did:** I copied `eval/`, `e2e/`, `demo/` (including the untracked recording, scripts and two locally modified files) and `docs/review-m7.md` to `~/Projects/precedent-archive/`, and confirmed with `diff -rq` that the copy matched. I then removed them from git and from disk (322 deletions; the first `git rm` stopped on the two modified demo files, so I reran it with `-f` once the backup was confirmed). I also deleted the `__pycache__` folders and added `.DS_Store`, `*.log` and `*.mp4` to `.gitignore`. I removed the references to the deleted folders: the README's Development, Evaluation and release-candidate sections (keeping the unit-test command) and the mention of evaluation logs on line 5, `e2e/` from the scope paragraph in both LICENSE files, and two `eval/` links in `docs/architecture.md`. Unit tests: OK. `./check`: no FAIL, one WARN about uncommitted worklog entries. I did not commit, and `solution/tests/` is still where it was.
+
+**Files changed:** .gitignore, README.md, LICENSE, solution/LICENSE, docs/architecture.md; removed eval/, e2e/, demo/, docs/review-m7.md (backed up outside the repo)
+
+**Where it stands:** done, not committed; waiting for them to review and say whether to commit, and for the next step (moving the tests, then the code cleanup).

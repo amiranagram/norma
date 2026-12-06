@@ -96,7 +96,7 @@ class Norma:
         import contextlib
         return contextlib.nullcontext() if self.read_only else locked(self.paths, self.guard)
 
-    # ---- recording -------------------------------------------------------------------------
+    # ---- recording
     def record(self, raw_text: str) -> Dict[str, Any]:
         try:
             raw = json.loads(raw_text)
@@ -194,7 +194,7 @@ class Norma:
             marks.pop(parent_id, None)
         write_json(path, dict(list(marks.items())[-50:]), self.guard)
 
-    # ---- replacement or exception: the user's own words decide (intent.py) ----------------------
+    # ---- replacement or exception: the user's own words decide
     def note_transcript(self, transcript_path: Any) -> None:
         """Where this session's transcript is, so an exception can be checked against the user's own words
         when one is recorded. Only the path is kept; nothing the user wrote."""
@@ -271,7 +271,7 @@ class Norma:
                           f"If you cannot tell, keep both as they are and ask the user one question: should this replace "
                           f"{parent_id} everywhere it applies, or only in a place or for an audience they name?"}
 
-    # ---- surgical CLAUDE.md edits and undo ----------------------------------------------------
+    # ---- surgical CLAUDE.md edits and undo
     def _plan_md_edit(self, result: Dict[str, Any], item: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         new_line = projector.line(item)[2:]
         if result.get("md_line"):
@@ -340,8 +340,8 @@ class Norma:
             if not todo:
                 return {"result": "rejected", "reason": "nothing to undo"}
             entry = todo[-1]
-            # Only a change whose result is still current can be reverted: reverting an older one would bring
-            # back a rule beside the one that has replaced it since (M7 review).
+            # Only a change whose result is still current can be reverted, or an old rule would return beside its
+            # replacement.
             later = [e for e in live if e["op"] > entry["op"] and _undo_ids(e) & _undo_ids(entry)]
             if later:
                 e = later[-1]
@@ -431,8 +431,7 @@ class Norma:
         if result.get("kept_conditions"):
             from .projector import until
             ends = " or ".join(until(c) for c in item["conditions"])
-            # Stated only as a fact: an M6.1 variation trial read an offered remedy as an instruction and
-            # ended the revision unprompted.
+            # Stated as a fact, not a suggestion: Claude tends to act on offered remedies.
             out["message"] += f" Like {result['kept_conditions']}, it applies until {ends}."
         return out
 
@@ -454,7 +453,7 @@ class Norma:
             return "injected before matching commands"
         return ".norma/knowledge.json"
 
-    # ---- other use cases ---------------------------------------------------------------------
+    # ---- other use cases
     def forget(self, item_id: str) -> Dict[str, Any]:
         today = self.now().date().isoformat()
         with self._lock():
@@ -472,7 +471,7 @@ class Norma:
     def _retire_with_undo(self, item: Dict[str, Any], reason: str, today: str,
                           items: Optional[List[Dict[str, Any]]] = None) -> None:
         """Retire an item (recording undo data first); a CLAUDE.md line it lives in is removed after saving.
-        When it ends, its active exceptions end with it (M6.1: one outlived its rule), in the same undo entry."""
+        Its active exceptions end with it, in the same undo entry."""
         md, new_text = None, None
         if item.get("projection"):
             rel = item["projection"]["file"]
@@ -496,8 +495,7 @@ class Norma:
             self._md_pending.append((md["file"], new_text, op))
 
     def retire_orphans(self) -> List[str]:
-        """Retire exceptions whose rule is no longer in force (stores from before the cascade). Undoing the
-        retirement of their rule restores them."""
+        """Retire exceptions whose rule is no longer in force. Undoing their rule's retirement restores them."""
         if self.read_only:
             return []
         today = self.now().date().isoformat()
@@ -521,7 +519,7 @@ class Norma:
                 self._append_undo({"md_settled": op, "state": "done", "date": self.now().date().isoformat()})
         self._md_pending = []
 
-    # ---- CLAUDE.md edits an interrupted change left undone (M7) --------------------------------
+    # ---- CLAUDE.md edits an interrupted change left undone
     def settle_md_edits(self) -> List[str]:
         """Under the lock: finish each flagged CLAUDE.md edit that has no settled mark. Completed when the line is
         still as the change left it, recognised when the edit already landed, and kept when a person changed the
@@ -579,7 +577,7 @@ class Norma:
             return "landed", None
         return "conflict", None
 
-    # ---- lifecycle: conditions and stale references -------------------------------------------
+    # ---- lifecycle: conditions and stale references
     def has_conditions(self) -> bool:
         try:
             items = load_knowledge(self.paths)["items"]
@@ -735,7 +733,7 @@ class Norma:
             lines.append("  cues this session: " + ", ".join(f"{k} {v}" for k, v in sorted(counts.items())))
         return "\n".join(lines)
 
-    # ---- cue ledger (local, per session, never holds prompt text) ----------------------------
+    # ---- cue ledger (local, per session, never holds prompt text)
     def _ledger_path(self, session_id: Optional[str] = None) -> Optional[Path]:
         sid = session_id or self.session_id
         if not sid:
@@ -775,7 +773,7 @@ class Norma:
                 return c["lesson"]
         return None
 
-    # ---- failure journal (session ledger; metadata only, never output) -------------------------
+    # ---- failure journal (session ledger; metadata only, never output)
     def _safe_cmd(self, sig: Dict[str, Any]) -> str:
         found = self.guard.findings(sig["cmd"])
         if not found:
@@ -804,7 +802,7 @@ class Norma:
             ledger["failures"] = journal[-failures.MAX_PENDING:]
             self._save_ledger(ledger)
 
-    # ---- advisories (M9): a procedure that keeps failing, no recovery known ---------------------
+    # ---- advisories: a procedure that keeps failing, no recovery known
     def _tally_path(self) -> Path:
         return self.paths.local / "failure-tally.json"
 
@@ -907,7 +905,7 @@ class Norma:
 
     def _steps(self, command: str) -> List[Dict[str, Any]]:
         """Signatures of every task step in a command line (each with the `cd` before it), not only the last one:
-        a retry chained with other commands is still a retry (RC live run)."""
+        a retry chained with other commands is still a retry."""
         texts, _ = failures.split_shell(command)
         sigs, cd = [], None
         for text in texts:
@@ -1011,7 +1009,7 @@ class Norma:
                 self._save_ledger(ledger)
         return remind
 
-    # ---- delivery ledger and the first-write gate ----------------------------------------------
+    # ---- delivery ledger and the first-write gate
     def mark_loaded(self, file_path: str) -> None:
         """An instruction file entered this session's context: note it and the rules in it."""
         path = Path(file_path)
@@ -1106,7 +1104,7 @@ class Norma:
                 self._save_ledger(ledger)
         return due
 
-    # ---- guards: deterministic enforcement (docs/architecture.md section 9) ----------------------
+    # ---- guards: deterministic enforcement
     ATTEMPTS_TO_BLOCK = 2
 
     @staticmethod
@@ -1336,12 +1334,12 @@ class Norma:
                 if old:
                     remove(p)
                     continue
-                # Upgrade: ledgers from 889fcd1..cda1c87 hold per-turn word hashes and their salt; drop them.
+                # Older ledgers held per-turn word hashes; drop them.
                 data = read_json(p, {})
                 if isinstance(data, dict) and any(k in data for k in LEGACY_LEDGER_KEYS):
                     write_json(p, {k: v for k, v in data.items() if k not in LEGACY_LEDGER_KEYS}, self.guard)
 
-    # ---- defence in depth --------------------------------------------------------------------
+    # ---- defence in depth
     def sweep(self) -> int:
         """Defence in depth: purge every plugin-controlled copy that now matches a secret.
 

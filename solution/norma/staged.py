@@ -6,10 +6,8 @@ initial commit), renames included. Only rules the user enabled with `norma enabl
 checked, and only user-stated restrictions on paths qualify; reminders, observed lessons and command
 restrictions stay with Claude-side enforcement.
 
-Read-only by construction: this module imports nothing that writes, never builds a `Norma`, and runs
-only git commands that read (with GIT_OPTIONAL_LOCKS=0, so not even an index refresh is written).
-Expiry is evaluated in memory on a copy of the policy, with path conditions read from the index, so a
-merged branch releases a restriction even when Claude is closed and the store has not been updated.
+Read-only: imports nothing that writes and runs only reading git commands (GIT_OPTIONAL_LOCKS=0). Expiry
+is evaluated in memory, so a merged branch releases a restriction even while Claude is closed.
 
 Exit status: 0 nothing breaks a checked rule (or nothing is configured), 1 a violation, 2 the check
 could not run (no git, not a repository, an unreadable or invalid policy).
@@ -52,7 +50,7 @@ def ineligible(item: Dict[str, Any]) -> Optional[str]:
     return None
 
 
-# ---- git, read-only -----------------------------------------------------------------------------
+# ---- git, read-only
 def _git(cwd: Path, *args: str, stdin: str = "") -> subprocess.CompletedProcess:
     env = dict(os.environ, GIT_OPTIONAL_LOCKS="0")
     try:
@@ -148,7 +146,7 @@ class IndexRepo(lifecycle.Repo):
         return any(f == rel or f.startswith(rel + "/") for f in self.files())
 
 
-# ---- policy -------------------------------------------------------------------------------------
+# ---- policy
 def _well_formed(item: Dict[str, Any]) -> Optional[str]:
     """What is wrong with a checked rule (or one of its exceptions) as stored, or None."""
     guard = item.get("guard")

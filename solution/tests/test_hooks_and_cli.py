@@ -34,14 +34,14 @@ class Cues(unittest.TestCase):
             ("we deploy the worker through make deploy", "decision"),
             ("Until dashboard-v2 is merged, every endpoint must wrap its payload", "temporary"),
             ("Dana decided that endpoints wrap their payloads", "decision"),
-            # M6.1 (J5 trace): the switch was stated, no cue fired, nothing was kept, and S2 ran black
+            # a switch of tool
             ("We moved from black to ruff format last week. Format worker.py the new way.", "decision"),
             ("We switched from flake8 to ruff check", "decision"),
             ("Change of plan from Dana: the wrapper key is \"result\", not \"data\".", "decision"),
             ("Lena changed it: partners now read the key records", "decision"),
             ("While you're in app.py: Dana's changed her mind, responses use the key result", "decision"),
             ("Dana has changed the rule: use result", "decision"),
-            # M6.1 variation: an object between the verb and "from"; an exception stated as such
+            # an object between the verb and "from"; an exception stated as such
             ("We moved linting from flake8 to ruff check last week.", "decision"),
             ("One exception to Lena's rule: endpoints under services/api/internal/ return bare payloads", "decision"),
             ("Health checks are the exception: they stay unwrapped", "decision"),
@@ -283,7 +283,7 @@ class AreaPlacement(unittest.TestCase):
 
 
 class OwnCallTest(unittest.TestCase):
-    """M6 evaluation: Claude chained `cd <root> &&` or other commands onto `norma record`."""
+    """Claude chains `cd <root> &&` or other commands onto `norma record`."""
 
     def test_cd_to_project_root_is_ours(self):
         root = Path(tempfile.mkdtemp())

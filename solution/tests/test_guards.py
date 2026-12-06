@@ -13,7 +13,7 @@ STAMP = {"kind": "constraint", "speaker": "user", "statement": "Never run script
          "guard": {"commands": ["scripts/stamp.sh"], "alternative": "make stamp NOTE=<note>"}}
 APPROVED = {"kind": "constraint", "speaker": "user", "statement": "Never change ops/approved.txt by hand; use make approve.",
             "rationale": None, "guard": {"paths": ["ops/approved.txt"], "alternative": "make approve VERSION=<version>"}}
-LESSON = {"kind": "procedure", "speaker": "observed",  # the M4 billing lesson, given a guard it must never use
+LESSON = {"kind": "procedure", "speaker": "observed",  # an observed lesson with a guard it must never use
           "statement": "Run billing tests from the repo root with: node --test packages/billing/test/*.test.js (not npm test inside packages/billing)",
           "rationale": None, "scope": {"paths": ["packages/billing/**"]}, "guard": {"commands": ["npm test"]}}
 

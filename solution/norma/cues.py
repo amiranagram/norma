@@ -1,7 +1,7 @@
 """Cues: cheap deterministic signals that a prompt may carry durable project knowledge.
 
 Only the label of a cue is ever stored (never the prompt text). The working agent decides
-whether a cue becomes an Item (record) or not (dismiss); see docs/adr/0002.
+whether a cue becomes an Item (record) or not (dismiss).
 """
 from __future__ import annotations
 
@@ -17,12 +17,12 @@ RESTRICT = re.compile(r"\b(don'?t|do not|never|leave|avoid|hold off|freeze|no ch
 DECISION = re.compile(
     r"\b(from now on|going forward|from here on|(in|for) this (repo|repository|project|codebase)"
     r"|we (always|never|use|prefer|decided|agreed|chose|standardi[sz]ed? on|moved to|switched to|don'?t)"
-    # how the team does a task: "we run migrations with scripts/migrate.sh" (M6 evaluation, J2b: no cue, nothing kept)
+    # how the team does a task: "we run migrations with scripts/migrate.sh"
     r"|(?<!can )(?<!could )(?<!should )(?<!shall )(?<!do )(?<!how )(?<!if )we (run|deploy|build|release|ship|format|lint|install|migrate|publish|version|test) \w[\w -]{0,40}? (with|using|through|via)\b"
     r"|, never by\b"
-    # a decision attributed to a named person: "Dana decided ..." (M6 evaluation, LONG L1)
+    # a decision attributed to a named person: "Dana decided ..."
     r"|(?-i:\b[A-Z][a-z]+) (decided|agreed|chose|ruled)\b"
-    # a switch or a change of mind (M6.1: "We moved from black to ruff format", "Lena changed it: ...")
+    # a switch or a change of mind: "We moved from black to ruff format", "Lena changed it: ..."
     r"|\bwe (moved|switched|migrated|changed|went) (over |our |the )?(\w+ ){0,2}from\b|\bchange of plan\b"
     r"|\b(one |an |the only )?exception to\b|\b(is|are) the exception\b"
     r"|(?-i:\b[A-Z][a-z]+)(\'s| has)? changed (it|her mind|his mind|their mind|the rule)\b"

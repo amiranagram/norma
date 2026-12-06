@@ -76,7 +76,7 @@ class DateExpiry(unittest.TestCase):
         self.assertEqual(self.a.check_lifecycle(), [])  # once
 
     def test_session_start_tells_the_person_not_claude_a_rule_ended(self):
-        # The agreed design (restored in M6.1): a session that never had the rule gets no unsolicited notice.
+        # A session that never had the rule gets no notice.
         from unittest import mock
         from norma import hooks
         r = rec(self.a, statement="Do not edit CHANGELOG.md during the code freeze",
@@ -136,8 +136,7 @@ class BranchMerge(unittest.TestCase):
         self.assertEqual(item(self.a, self.r["item"])["status"], "retired")
 
     def test_an_exception_ends_with_its_rule(self):
-        # M6.1 variation (V7): after the merge, the exception "src/legacy/ is exempt" stayed active alone and
-        # kept being delivered, still naming the ended rule's wrapper.
+        # An exception ends with its rule.
         x = rec(self.a, statement="src/legacy/ files may still be edited", scope={"paths": ["src/legacy/**"]},
                 resolution={"narrows": self.r["item"]})
         git(self.root, "merge", "-q", "--no-ff", "-m", "merge", "billing-rewrite")

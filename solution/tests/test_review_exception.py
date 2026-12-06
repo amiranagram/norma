@@ -1,5 +1,5 @@
 """While its rule needs review, an exception waits with it: not alone in rule files, hook delivery or
-enforcement, and it resumes when the rule is confirmed (M7 consistency pass)."""
+enforcement, and it resumes when the rule is confirmed."""
 import json
 import unittest
 

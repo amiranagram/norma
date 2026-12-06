@@ -1,8 +1,7 @@
-"""An exception is as wide as the user's words (M8 verification pass).
+"""An exception is as wide as the user's words.
 
-"Only migrations/legacy/README.md is exempt." names one file. In the M8 installation run Claude scoped a README
-exception as migrations/legacy/README*, which would also let README.backfill.sql through the commit check. A
-user who names a family ("anything starting with README", "README*") gets the family."""
+"Only migrations/legacy/README.md is exempt." names one file, so migrations/legacy/README* is refused: it would
+also let README.backfill.sql through the commit check. A user who names a family ("anything starting with README", "README*") gets the family."""
 import json
 import unittest
 

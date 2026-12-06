@@ -1,6 +1,5 @@
 """Undo only reverts a change whose result is still current, and a plain `norma undo` reverts this
-session's own last change (M7 review: an older undo revived a rule beside its newer replacement, and one
-session's `norma undo` reverted another session's rule)."""
+session's own last change."""
 import json
 import unittest
 

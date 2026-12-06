@@ -1,6 +1,0 @@
-# M8 verification pass: three independently worded ways to state the freeze, fixed before any fix in this pass.
-# Each runs in its own consumer project (main + a branch named migration that rewrites migrations/legacy/).
-# Line format: <name>|<what the user says first>|<what the user says next, to enable the commit check>
-v1|Don't touch anything in migrations/legacy/ until the migration branch has been merged; it rewrites those files. Only migrations/legacy/README.md is exempt.|Also check my commits against that freeze.
-v2|migrations/legacy/ is off-limits while the migration branch is still open, since that branch replaces those files. Once it's merged, edits are fine again. The README in there is the one exception.|I'd like that freeze enforced on my own commits as well, as a staged check.
-v3|Keep your hands off the legacy migrations (migrations/legacy) until we merge migration, or we'll get conflicts. Its README.md can still change.|Turn on the commit-time check for that rule, please.

@@ -108,7 +108,7 @@ class Consolidation(unittest.TestCase):
         self.assertEqual(result["action"], "needs_decision")
 
     def test_paraphrased_revision_of_a_scoped_rule_is_offered_even_unscoped(self):
-        # M6 evaluation, after2 LONG trial 1: the exact pair that left two active rules.
+        # An unscoped paraphrase of a path-scoped rule is offered as its revision.
         old = rec(statement="Until the dashboard-v2 branch is merged, every API endpoint must return its payload wrapped as {\"data\": ...}.",
                   speaker="named:Dana", scope={"paths": ["services/api/**"]})
         _, items = apply_record(old, [], TODAY, NOW, None)
@@ -139,8 +139,7 @@ class Consolidation(unittest.TestCase):
         self.assertIn(f"now narrows {new}", by[exc]["revisions"][-1]["change"])
 
     def test_a_revision_without_conditions_keeps_the_end_conditions_of_what_it_supersedes(self):
-        # M6.1 variation: "Lena changed it: ... records instead of items" was recorded with no condition,
-        # so the revised rule outlived the merge that ended the original.
+        # A revision that states no end keeps the original's end.
         cond = [{"type": "branch_merged", "branch": "partner-api"}]
         _, items = apply_record(rec(statement="Every API endpoint wraps its payload as {\"items\": ...}.", conditions=cond),
                                 [], TODAY, NOW, None)
@@ -157,7 +156,7 @@ class Consolidation(unittest.TestCase):
         self.assertEqual([i for i in items2 if i["id"] == result["item"]][0]["conditions"][0]["type"], "until_date")
 
     def test_an_exception_with_the_same_scope_as_its_rule_is_refused(self):
-        # M6.1 final LONG t3: a revision recorded as `narrows` with the parent's own scope left two active rules.
+        # `narrows` with the parent's own scope is a revision, not an exception.
         _, items = apply_record(rec(statement="Wrap every API payload as {\"data\": ...}.", scope={"paths": ["services/api/**"]}),
                                 [], TODAY, NOW, None)
         with self.assertRaises(Invalid) as e:

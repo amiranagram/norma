@@ -68,7 +68,7 @@ def matches_any(patterns: Iterable[str], rel_path: str) -> bool:
     return any(glob_match(p, rel_path) for p in patterns)
 
 
-# ---- task scope: deterministic phrase matching with light stemming ------------------------------
+# ---- task scope: deterministic phrase matching with light stemming
 def stem(word: str) -> str:
     w = word.lower()
     for suffix in ("ing", "ed", "es", "s"):
@@ -133,7 +133,7 @@ def task_matches(tasks: dict, prompt: str) -> bool:
     return any(not (set(h) & blocked) for h in hits)
 
 
-# ---- operation scope: argv-prefix matching of shell commands ----------------------------------
+# ---- operation scope: argv-prefix matching of shell commands
 SEGMENT = re.compile(r"&&|\|\||;|\||\n")
 ASSIGNMENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
 
@@ -163,7 +163,7 @@ def command_matches(patterns: Iterable[str], command: str) -> bool:
     return False
 
 
-# ---- areas: the distinctive words of a path scope ------------------------------------------------
+# ---- areas: the distinctive words of a path scope
 GENERIC_SEGMENTS = {"packages", "package", "apps", "app", "src", "lib", "libs", "source", "services", "modules",
                     "components", "internal", "pkg", "cmd", "test", "tests", "spec", "docs", "public", "assets",
                     "hooks", "utils", "common", "shared", "core", "main", "index", "js", "ts"}

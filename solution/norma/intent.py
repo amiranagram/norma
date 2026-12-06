@@ -1,18 +1,11 @@
 """Is a narrower rule an exception the user made, or a revision Claude narrowed?
 
-Found in the M6.1 evaluation (LONG final2 t3): told "Change of plan from Dana: the wrapper key is
-"result" … Update the existing endpoints", Claude answered `needs_decision` with `narrows`; refused for
-the same scope, it retried with `services/api/app.py` and the old rule stayed active beside the new one.
+An exception needs the user's own words: in the turn that raised the decision or a later one, the user
+limited the rule ("only", "except", "just for", "dry runs are fine") and named a place, command or
+audience the parent's scope lacks. A path Claude picked on retry does not count.
 
-An exception therefore needs the user's own words: in the turn that raised the decision or a later
-one, the user limited it ("only", "except", "just for", "dry runs are fine" …) and named where, which
-command or for whom, with a word the parent's scope does not already have. A path Claude chose on
-retry is not that.
-
-Nothing the user wrote is stored, not even as hashes. The session ledger keeps the transcript's path
-and, for a pending decision, the id of the prompt that raised it. The
-user's turns are read from the transcript (read-only) only when an exception is being recorded; turns
-in which the user asked not to remember anything, or for no file writes, are not evidence.
+User turns are read from the transcript only while an exception is being recorded, and nothing from
+them is stored. Turns where the user asked not to remember anything, or for no file writes, are ignored.
 """
 from __future__ import annotations
 

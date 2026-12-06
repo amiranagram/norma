@@ -1,4 +1,4 @@
-"""M9: an advisory after the same procedure keeps failing with no recovery known."""
+"""An advisory after the same procedure keeps failing with no recovery known."""
 import json
 import unittest
 
@@ -16,7 +16,7 @@ def app(root, sid="s1", read_only=False):
 
 
 def toolu(tid):
-    """A tool use id shaped like Claude Code's (the live M9 run: a toolu_ id is token-like to the secret guard)."""
+    """A tool use id shaped like Claude Code's (token-like to the secret guard)."""
     return None if tid is None else "toolu_01" + (tid + "BdGCsk58pbMSp1UsGuwFD5")[:22]
 
 
@@ -81,7 +81,7 @@ class Advisory(unittest.TestCase):
         self.assertEqual(advisories(self.s2)[0]["evidence"]["failures"], 3)
 
     def test_two_spellings_of_one_procedure_in_one_area_count_together(self):
-        # The third live run: session one ran `npm --prefix packages/billing test`, session two `cd ... && npm test`.
+        # Session one ran `npm --prefix packages/billing test`, session two `cd ... && npm test`.
         fail(self.s1, "npm --prefix packages/billing test", WHY, tid="t1")
         fail(self.s2, CMD, WHY, tid="t2")
         adv = advisories(self.s2)
@@ -119,7 +119,7 @@ class Advisory(unittest.TestCase):
                  ("Exit code 1\nnpm ERR! network ETIMEDOUT", CMD),   # transient
                  ("Exit code 137", CMD),                             # killed
                  ("Exit code 1\nerror: Chrome for Testing 131 is not installed in ~/.cache/ms-playwright on this machine",
-                  "make e2e-shop"),                                  # machine-specific (the M4 fixture's e2e failure)
+                  "make e2e-shop"),                                  # machine-specific
                  ("Exit code 1\nboom", CMD + " | tee test.log"),     # the exit status is tee's: not verified
                  ("Exit code 1\nboom", "git push"),                  # not a project procedure
                  ]
@@ -134,7 +134,7 @@ class Advisory(unittest.TestCase):
         self.assertEqual(advisories(self.s1), [])
 
     def test_a_masked_run_claude_code_flags_as_failed_counts_with_the_markers_code(self):
-        # The live M9 run: `cd ... && npm test 2>&1; echo "EXIT CODE: $?"`, which Claude Code flags hiddenRunFailure.
+        # `cd ... && npm test 2>&1; echo "EXIT CODE: $?"`, which Claude Code flags hiddenRunFailure.
         for n, sess in enumerate((self.s1, self.s2)):
             hooks.post_tool_use(sess, {"tool_name": "Bash", "tool_input": {"command": f'cd {self.root}/packages/billing && npm test 2>&1; echo "EXIT CODE: $?"'},
                                        "tool_response": {"stdout": "Error: ENOENT: no such file or directory\nEXIT CODE: 1",
@@ -192,7 +192,7 @@ class Advisory(unittest.TestCase):
             self.assertIn("Norma advisory", spec.get("additionalContext", ""))
 
     def test_a_retry_chained_with_other_commands_is_still_told_before_it_runs(self):
-        # RC live run: `cd packages/billing && npm test 2>&1; echo "exit=$?"; cd <root> && node --test ...; echo ...`
+        # A retry chained with other commands: `cd packages/billing && npm test 2>&1; echo "exit=$?"; cd <root> && node --test ...; echo ...`
         self.twice()
         chained = (f'cd {self.root}/packages/billing && npm test 2>&1; echo "exit=$?"; '
                    f'cd {self.root} && node --test packages/billing/test/invoices.test.js 2>&1; echo "exit=$?"')

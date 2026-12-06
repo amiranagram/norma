@@ -1,8 +1,5 @@
-"""The staged check that takes effect matches what the user asked in that turn (M8 policy-capture pass).
-
-Replays the live M8 verification failures: v1 ("also check my commits against that freeze" read as an audit),
-v2 ("the README in there" stored as README*), v3 ("its README.md can still change" refused, then folded into the
-rule's wording, which the commit check does not read)."""
+"""The staged check that takes effect matches what the user asked in that turn: "check my commits" means from now
+on, "the README in there" means that one file, and a stated exception is recorded, not folded into the wording."""
 import json
 import os
 import unittest
@@ -149,7 +146,7 @@ class Capture(unittest.TestCase):
         self.assertNotIn("staged_check", open(os.path.join(self.root, ".norma/local/unresolved-exceptions.json")).read())
 
     def test_a_rule_without_a_file_guard_is_told_how_to_add_one_and_keep_its_exceptions(self):
-        # RC live run: the freeze was recorded without a guard; Claude undid it to add one and lost the exception.
+        # A freeze recorded without a guard gets one added without losing its exception.
         rule = self.a.record(json.dumps({"kind": "constraint", "speaker": "user", "resolution": {"new": True},
                                          "statement": "Do not modify migrations/legacy/ until the migration branch is merged.",
                                          "scope": {"paths": ["migrations/legacy/**"]},

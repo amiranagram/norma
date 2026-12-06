@@ -24,8 +24,8 @@ SOFTWARE.
 Scope
 
 This license covers the original Norma code and documentation: solution/
-(except solution/.claude-plugin/plugin.json as first supplied), e2e/, docs/ and
-this repository's README.md.
+(except solution/.claude-plugin/plugin.json as first supplied), docs/ and this
+repository's README.md.
 
 The following files come from Proxify's "Never say it twice" challenge starter
 kit (https://github.com/proxify-hackathons/never-say-it-twice-starter) and are

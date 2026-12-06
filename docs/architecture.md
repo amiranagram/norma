@@ -186,12 +186,12 @@ As built in M3 (`solution/norma/lifecycle.py`):
   - Order in `PreToolUse`: Norma's own CLI → first-write gate (context, not counted) → guards → command delivery. A reminder is `additionalContext` on an allowed call (it reaches Claude with the result); a block is `permissionDecision: deny`. An exception that permits the command is delivered as context, never held.
   - An unscoped rule whose guard protects paths is projected into a rule file for those paths, not `global.md`.
 - **Hold:** a prompt that says not to remember something, or asks for no file writes, makes every hook for that prompt read-only. Later hooks find the prompt by `prompt_id` in the transcript, waiting briefly when the transcript lags. Nothing is written: no cue, failure journal, lock, ledger or attempt, and `norma record` is denied. A request to leave code untouched is not a hold.
-- **Changed by the M6 held-out evaluation** (`eval/RESULTS.md`):
+- **Changed by the M6 held-out evaluation**:
   - Our own CLI may be prefixed by `cd <project root> &&`. Any other command chained with a `norma` call is denied with "run it as a Bash call of its own", instead of being left to Claude Code's heredoc check, which refused it opaquely.
   - (Reverted in M6.1, as agreed: only a session that had the rule in context is told it ended; an uninvolved session gets nothing.)
   - New cues: team procedures ("we run X with Y"), "every/all … must" with an end condition, and decisions attributed to a named person.
   - Task tools named in the command (`unittest`, `pytest`, `jest`, `eslint`, `mypy` …) give the task goal for failure journaling.
-- **Changed by the M6.1 pass** (`eval/RESULTS-M6.1.md`):
+- **Changed by the M6.1 pass**:
   - Consolidation: a project-wide rule overlaps every path-scoped one, so a paraphrased, unscoped revision is offered as the scoped rule's replacement instead of being added beside it.
   - Superseding moves the old rule's active exceptions onto the new one (undo moves them back). A revision that states no end keeps the end conditions of the rule it replaces, and the reply says so.
   - An exception ends with its rule (condition met or `norma end`), in the same undo entry.

@@ -1,7 +1,6 @@
 """Every write Norma makes under .norma/, .claude/rules/norma/ or to CLAUDE.md happens while the store lock is
 held, because taking the lock deletes leftover temp files (`store._clean_stale_temp`): a write staged outside the
-lock can lose its temp file to another session and fail (M7 consistency pass: session pruning and the
-first-use .gitignore were written outside the lock)."""
+lock can lose its temp file to another session and fail."""
 import fcntl
 import json
 import os

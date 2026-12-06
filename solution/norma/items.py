@@ -1,7 +1,7 @@
 """Domain core: Items, record validation and the consolidation decision. Pure: no I/O.
 
-Vocabulary: docs/glossary.md. Every input here is untrusted (it comes from the model, which may
-have read it from repository files or tool output), so validation is strict and total.
+Every input is untrusted (it comes from the model, which may have read it from files or tool
+output), so validation is strict and total.
 """
 from __future__ import annotations
 
@@ -251,8 +251,7 @@ def _static_prefix(glob: str) -> str:
 
 def scopes_overlap(a: Dict[str, Any], b: Dict[str, Any]) -> bool:
     pa, pb = a.get("paths", []), b.get("paths", [])
-    # A project-wide rule covers every area, so it overlaps any path-scoped one (M6 evaluation: an unscoped
-    # paraphrase of a services/api/** rule was added beside it instead of being offered as its revision).
+    # A project-wide rule covers every area, so it overlaps any path-scoped one.
     unscoped = lambda x: not (x.get("paths") or x.get("tasks") or x.get("commands"))
     if (unscoped(a) and pb) or (unscoped(b) and pa):
         return True
@@ -273,9 +272,7 @@ def new_item_id(statement: str, now_iso: str, taken: set) -> str:
 
 
 def orphaned(item: Dict[str, Any], items: List[Dict[str, Any]]) -> bool:
-    """An exception whose rule is no longer in force (forgotten, ended, superseded without re-pointing):
-    it has nothing left to be an exception to. Stores written before exceptions were retired with their
-    rule can hold one; it is treated as inactive everywhere until session start retires it."""
+    """An exception whose rule is no longer in force: treated as inactive until session start retires it."""
     parent_id = item.get("narrows")
     if not parent_id or not str(parent_id).startswith("k-"):
         return False
@@ -284,8 +281,8 @@ def orphaned(item: Dict[str, Any], items: List[Dict[str, Any]]) -> bool:
 
 
 def suspended(item: Dict[str, Any], items: List[Dict[str, Any]]) -> bool:
-    """An exception whose rule needs review: it waits with that rule (kept active, so it resumes when the rule is
-    confirmed) and is not delivered, projected or enforced on its own meanwhile (M7 consistency pass)."""
+    """An exception whose rule needs review: kept active but not delivered, projected or enforced until the rule
+    is confirmed."""
     parent_id = item.get("narrows")
     if not parent_id or not str(parent_id).startswith("k-"):
         return False
@@ -428,8 +425,7 @@ def apply_record(record: Dict[str, Any], items: List[Dict[str, Any]], today: str
         else:
             old = find_item(items, sid)
             retire(old, "superseded", today, by=item_id)
-            # A revision that states no end keeps the old rule's end (M6.1 variation: the revised rule
-            # outlived the merge that ended the original). The caller says so, so it can be corrected.
+            # A revision that states no end keeps the old rule's end; the reply says so, so it can be corrected.
             if old.get("conditions") and not record["conditions"] and not item.get("conditions"):
                 item["conditions"] = [dict(c) for c in old["conditions"]]
                 result["kept_conditions"] = sid

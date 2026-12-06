@@ -1,6 +1,6 @@
 """SecretGuard: decides whether a piece of text may be persisted.
 
-Layers (see docs/adr/0004): known values from the project's .env files and secret-named
+Layers: known values from the project's .env files and secret-named
 environment variables, provider token formats, credential assignments and flags, and
 high-entropy strings. Findings name the rule that tripped, never the matched value.
 """

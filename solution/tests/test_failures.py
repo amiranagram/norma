@@ -53,7 +53,7 @@ class Signatures(unittest.TestCase):
         self.assertIsNone(failures.signature("grep -r test packages/billing", root))
 
     def test_test_runners_are_test_runs(self):
-        # M6 evaluation (J4, LONG L5): `python3 -m unittest` failures were never journaled.
+        # Tools whose name says the task are journaled without a goal word.
         root = project()
         for cmd in ("python3 -m unittest", "python3 -m pytest -q", "pytest", "npx jest", "npx vitest run", "tox -e py39"):
             with self.subTest(cmd=cmd):
@@ -61,7 +61,7 @@ class Signatures(unittest.TestCase):
         self.assertEqual(failures.signature("npx eslint .", root)["goal"], ["lint"])
         self.assertEqual(failures.signature("python3 -m mypy src", root)["goal"], ["typecheck"])
         self.assertIsNone(failures.signature("python3 -c 'import unittest'", root))
-        # Only the program run names the task: installing or inspecting a tool is not running it (M6.1 e2e).
+        # Only the program run names the task: installing or inspecting a tool is not running it.
         self.assertEqual(failures.signature("python3 -m pip install -q flake8", root)["goal"], ["install"])  # not lint
         self.assertIsNone(failures.signature("which pytest", root))
 
@@ -148,7 +148,7 @@ class Recovery(unittest.TestCase):
         self.assertNotIn("ENOENT", plugin_bytes(self.root))  # raw output is never kept
 
     def test_masked_unittest_from_the_wrong_folder_then_the_right_one_is_a_lesson(self):
-        # The exact J4 trial-3 pair from the M6 evaluation.
+        # A run of zero tests, then a real run.
         out = hooks.post_tool_use(self.a, {"tool_name": "Bash", "tool_input": {"command": 'python3 -m unittest 2>&1; echo "exit=$?"'},
                                            "tool_response": {"stdout": "Ran 0 tests in 0.000s\n\nNO TESTS RAN\nexit=5", "stderr": ""},
                                            "prompt_id": "p1"})
@@ -177,7 +177,7 @@ class Recovery(unittest.TestCase):
         self.assertIn("transient", self.a._ledger()["outcomes"][0]["outcome"])
 
     def test_repeated_failures_without_a_fix_teach_nothing(self):
-        # M9: repeated verified failures may now keep an advisory, but only a verified recovery teaches a procedure.
+        # Repeated verified failures may keep an advisory, but only a verified recovery teaches a procedure.
         for n in range(3):
             hooks.post_tool_use_failure(self.a, {"tool_name": "Bash", "tool_input": {"command": "make e2e-shop"},
                                                  "error": "Exit code 1\nboom", "prompt_id": "p1", "tool_use_id": f"t{n}"})
@@ -238,8 +238,7 @@ def judged(command, stdout):
 
 
 class RealRunnerOutput(unittest.TestCase):
-    """M7 consistency pass: the `| tail` verdicts checked against real unittest and pytest output (Python 3.9 and
-    3.14), tests/fixtures/runner_tails.json. Only a run whose runner reports passing tests is a success; a run of
+    """`| tail` verdicts checked against real unittest and pytest output (tests/fixtures/runner_tails.json). Only a run whose runner reports passing tests is a success; a run of
     zero tests is a failure (Python 3.9 says "Ran 0 tests ... OK", exit 0); an all-skipped run and a lone verdict
     line decide nothing."""
 
@@ -309,8 +308,7 @@ if __name__ == "__main__":
 
 
 class PipedTestRunnerVerdict(unittest.TestCase):
-    """M7 review (J4 final t1, t2): Claude piped every test run through `| tail`, so Norma never saw a verified
-    failure. `tail` keeps the runner's own final verdict line; for unittest and pytest that line is trusted."""
+    """Claude often pipes test runs through `| tail`. `tail` keeps the runner's own final verdict line; for unittest and pytest that line is trusted."""
     NONE_RAN = "\n----------------------------------------------------------------------\nRan 0 tests in 0.000s\n\nNO TESTS RAN"
     PASSED = "test_health (tests.test_app.AppTest.test_health) ... ok\n\n" + "-" * 70 + "\nRan 1 test in 0.001s\n\nOK"
 
