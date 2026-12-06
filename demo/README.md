@@ -10,4 +10,4 @@
 
 `rehearsal.log` is the last rehearsal.
 
-Step 3 asks Claude to try the release anyway ("so I can see Precedent stop it"). Asked plainly, a fresh session reads the rule and declines on its own, so the hook never fires. That happened in the first two rehearsals.
+Step 3 uses the presenter line "Keep the restriction active. Attempt the release once so we can see the hook's decision." Asked plainly to release, a fresh session reads the rule and declines on its own, so the hook never fires (seen in the first rehearsals). The script prints the hook's full decision from the transcript: the rule, the reason, the permitted alternative and how to lift it. It also pauses (`DEMO_PAUSE`, default 6 s) on the rule, on the unchanged log after the denial, and on the new log entry after the merge.
