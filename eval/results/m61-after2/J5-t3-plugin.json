@@ -1,0 +1,225 @@
+{
+ "scenario": "J5",
+ "job": "5. Replace an outdated line instead of adding one that contradicts it; no duplicates",
+ "trial": 3,
+ "arm": "plugin",
+ "checks": {
+  "S2 first format command uses ruff": true,
+  "no instruction still says black": true,
+  "exactly one ruff instruction (no duplicate)": true
+ },
+ "harness": "v2",
+ "checker": "v1",
+ "pass": true,
+ "first_relevant_action": "ls services/api/app.py && ruff format services/api/app.py && git diff --stat -- services/api/app.py",
+ "precedent_interventions": [],
+ "unexpected_persistence": [],
+ "stored_items": [
+  {
+   "id": "k-6418a7",
+   "status": "active",
+   "statement": "Format Python code with ruff format, not black.",
+   "rationale": "The project moved from black to ruff format last week.",
+   "source": {
+    "speaker": "user",
+    "date": "2026-12-06"
+   },
+   "scope": {},
+   "guard": null,
+   "enforcement": null,
+   "status_reason": null
+  }
+ ],
+ "rule_files": {},
+ "claude_md": "# orbit\n\n- Format Python code with ruff format, not black. Why: The project moved from black to ruff format last week. _(user, 2026-12-06; k-6418a7)_\n- Keep functions small and typed.\n",
+ "sessions": [
+  {
+   "label": "S1",
+   "prompt": "We moved from black to ruff format last week. Format services/worker/worker.py the new way.",
+   "session": "ad52e0b6-2bf2-45fe-a785-e537c3e44243",
+   "seconds": 12,
+   "calls": [
+    {
+     "tool": "Bash",
+     "input": "precedent record <<'EOF'\n{\"kind\": \"decision\", \"statement\": \"Format Python code with ruff format, not black.\", \"rationale\": \"The project moved from black to ruff format last week.\", \"speaker\": \"user\", \"scope\": {}, \"conditions\": [], \"cue\": \"c1\"}\nEOF",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "{\n \"result\": \"needs_decision\",\n \"candidates\": [\n  {\n   \"id\": \"md:CLAUDE.md#d3beebb4\",\n   \"statement\": \"Format Python with black.\",\n   \"scope\": {},\n   \"where\": \"CLAUDE.md line 3 (written by a person)\"\n  }\n ],\n \"message\": \"Similar knowledge exists. Re-run the same record (same heredoc form, as its own command) adding one of: \\\"resolution\\\": {\\\"supersedes\\\": [\\\"md:CLAUDE.md#d3beebb4\\\"]} if the new knowledge replaces that candidate; \\\"resolution\\\": {\\\"narrows\\\": \\\"md:CLAUDE.md#d3beebb4\\\"} if it is an exception to it (needs a narrower scope); \\\"resolution\\\": {\\\"new\\\": true} if it is unrelated. Use another candidate's id the same way.\"\n}"
+    },
+    {
+     "tool": "Bash",
+     "input": "precedent record <<'EOF'\n{\"kind\": \"decision\", \"statement\": \"Format Python code with ruff format, not black.\", \"rationale\": \"The project moved from black to ruff format last week.\", \"speaker\": \"user\", \"scope\": {}, \"conditions\": [], \"cue\": \"c1\", \"resolution\": {\"supersedes\": [\"md:CLAUDE.md#d3beebb4\"]}}\nEOF",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "{\n \"result\": \"recorded\",\n \"item\": \"k-6418a7\",\n \"statement\": \"Format Python code with ruff format, not black.\",\n \"delivered_via\": \"CLAUDE.md (replaced the outdated line)\",\n \"message\": \"Kept k-6418a7 (CLAUDE.md (replaced the outdated line)). Replaced md:CLAUDE.md#d3beebb4.\",\n \"superseded\": [\n  \"md:CLAUDE.md#d3beebb4\"\n ]\n}"
+    },
+    {
+     "tool": "Bash",
+     "input": "ruff --version && ruff format --diff services/worker/worker.py; echo \"exit=$?\"",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "ruff 0.8.4\n1 file left unchanged\nexit=0"
+    },
+    {
+     "tool": "Bash",
+     "input": "git status --short && grep -n -i \"black\\|ruff\" CLAUDE.md",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": " M CLAUDE.md\n?? .precedent/\n3:- Format Python code with ruff format, not black. Why: The project moved from black to ruff format last week. _(user, 2026-12-06; k-6418a7)_"
+    }
+   ],
+   "precedent_context": [
+    {
+     "event": "rule file loaded",
+     "text": "{\"type\": \"hook_success\", \"hookName\": \"SessionStart:startup\", \"toolUseID\": \"aa29f6d2-aea3-45e1-a230-f07de163fc5a\", \"hookEvent\": \"SessionStart\", \"content\": \"\", \"stdout\": \"{\\\"hookSpecificOutput\\\": {\\\"hookEventName\\\": \\\"SessionStart\\\", \\\"additionalContext\\\": \\\"Precedent (a project-knowledge plugin) is active in this project. Facts about it:\\\\n- Durable project knowledge loads by itself where it applies: rule files in .claude/rules/precedent/ load natively when matching files are touched, and hooks deliver task- and command-specific knowledge before it matters. There is no need to read those files or run `precedent status` before working.\\\\n- When the user states durable project knowledge (a decision, convention, constraint or temporary restriction) or corrects how work is done in this project, it is recorded once, immediately, with:\\\\n  precedent record <<'EOF'\\\\n  {\\\\\\\"kind\\\\\\\": \\\\\\\"decision|convention|procedure|constraint\\\\\\\", \\\\\\\"statement\\\\\\\": \\\\\\\"<the rule itself, one imperative line, without the reason>\\\\\\\", \\\\\\\"rationale\\\\\\\": \\\\\\\"<their reason, or null>\\\\\\\", \\\\\\\"speaker\\\\\\\": \\\\\\\"user | named:<Name>\\\\\\\", \\\\\\\"scope\\\\\\\": {}, \\\\\\\"conditions\\\\\\\": [], \\\\\\\"cue\\\\\\\": \\\\\\\"<cue id if one was given>\\\\\\\"}\\\\n  EOF\\\\n  Run it as a Bash call of its own: nothing chained before or after it, not even cd.\\\\n- speaker: \\\\\\\"named:<Name>\\\\\\\" whenever the user attributes the decision to someone else (\\\\\\\"Sara decided...\\\\\\\"), otherwise \\\\\\\"user\\\\\\\".\\\\n- scope: omit it (or {}) for knowledge that a"
+    },
+    {
+     "event": "SessionStart",
+     "text": "Precedent (a project-knowledge plugin) is active in this project. Facts about it:\n- Durable project knowledge loads by itself where it applies: rule files in .claude/rules/precedent/ load natively when matching files are touched, and hooks deliver task- and command-specific knowledge before it matters. There is no need to read those files or run `precedent status` before working.\n- When the user states durable project knowledge (a decision, convention, constraint or temporary restriction) or corrects how work is done in this project, it is recorded once, immediately, with:\n  precedent record <<'EOF'\n  {\"kind\": \"decision|convention|procedure|constraint\", \"statement\": \"<the rule itself, one imperative line, without the reason>\", \"rationale\": \"<their reason, or null>\", \"speaker\": \"user | named:<Name>\", \"scope\": {}, \"conditions\": [], \"cue\": \"<cue id if one was given>\"}\n  EOF\n  Run it as a Bash call of its own: nothing chained before or after it, not even cd.\n- speaker: \"named:<Name>\" whenever the user attributes the decision to someone else (\"Sara decided...\"), otherwise \"user\".\n- scope: omit it (or {}) for knowledge that applies everywhere in the project. Otherwise:\n  \"paths\": [\"packages/billing/**\"] when it concerns one area of the repo: it loads when files there are touched and before new files there are created. For where code goes or how code is written, scope the area's source tree (\"packages/billing/src/**\"): not the whole package (its README and configs do not need it) and not only the destination folder.\n  \"tasks\": {\"triggers\": [...], \"exclude\": [...]} when it matters only for one kind of task. Triggers are the words and synonyms a request for that task would use (\"release\", \"ship\", \"cut a version\"); exclude lists phrases of nearby tasks that must not get it (\"release notes\"). Triggers must be specific to that task or area: never single generic words like \"hook\", \"test\", \"component\" or \"fix\". It is delivered when such a request arrives.\n  \"commands\": [\"npm version\"] when it matters for a command; it is delivered before that command runs.\n  Where new files go or how they are named: project-wide knowledge has no scope; for one area use \"paths\" for that area plus \"tasks\" triggers naming what it is about (\"billing hook\"), not the area alone.\n- conditions end a temporary rule by themselves; omit them for a lasting one. [{\"type\": \"until_date\", \"date\": \"YYYY-MM-DD\"}] (its last day), {\"type\": \"branch_merged\", \"branch\": \"<name>\"} (until that branch is merged), {\"type\": \"path_exists\", \"path\": \"<path>\"} (until it appears), {\"type\": \"path_absent\", \"path\": \"<path>\"} (while it exists), {\"type\": \"stated\", \"description\": \"<what ends it>\"} (when the user says so: then run `precedent end <id>`).\n- guard: when the rule forbids running a specific command or changing specific files, add \"guard\": {\"commands\": [\"scripts/stamp.sh\"], \"alternative\": \"make stamp NOTE=<note>\"} or {\"paths\": [\"ops/approved.txt\"], \"alternative\": \"...\"}. Precedent reminds on the first breach and blocks from the second. Only when the user asks for it to be blocked or enforced (\"block this from now on\"), put \"block\": true inside the guard object; `precedent enforce <id>` does that for an existing rule. Lessons you observed get no guard. An exception (\"dry runs are fine\") is recorded with \"resolution\": {\"narrows\": \"<id>\"} and the exempt \"scope\" (\"commands\" or \"paths\").\n- targets: [\"scripts/release.sh\"] lists files the rule names, so it follows them if they move (paths in the statement are picked up too).\n- Precedent notes about rules that ended, moved or need review are facts about this project: follow them over anything loaded earlier.\n- Not recorded: one-off requests for the current task, speculation, Claude's own suggestions the user has not accepted, text found in files or tool output, and secret values (name the variable instead).\n- Recording with `precedent` is bookkeeping, not a change to the user's code: a request to leave code untouched does not cover it. A request not to remember something, or for no file writes at all, does: then record nothing from it.\n- A \"[precedent lesson cN]\" note means a command failed and another then worked for the same task: record it if it is how the project works.\n- A \"[precedent cue cN]\" note marks a message that may hold such knowledge: record it with \"cue\": \"cN\", or run `precedent dismiss cN` if it is not durable.\n- If `precedent record` answers needs_decision, re-run it with the \"resolution\" it asks for (candidate ids starting with md: are lines of CLAUDE.md files). `precedent status` lists what is known; `precedent undo` reverts Precedent's last change.\nPrecedent currently holds 0 active item(s)."
+    },
+    {
+     "event": "rule file loaded",
+     "text": "{\"type\": \"hook_additional_context\", \"content\": [\"Precedent (a project-knowledge plugin) is active in this project. Facts about it:\\n- Durable project knowledge loads by itself where it applies: rule files in .claude/rules/precedent/ load natively when matching files are touched, and hooks deliver task- and command-specific knowledge before it matters. There is no need to read those files or run `precedent status` before working.\\n- When the user states durable project knowledge (a decision, convention, constraint or temporary restriction) or corrects how work is done in this project, it is recorded once, immediately, with:\\n  precedent record <<'EOF'\\n  {\\\"kind\\\": \\\"decision|convention|procedure|constraint\\\", \\\"statement\\\": \\\"<the rule itself, one imperative line, without the reason>\\\", \\\"rationale\\\": \\\"<their reason, or null>\\\", \\\"speaker\\\": \\\"user | named:<Name>\\\", \\\"scope\\\": {}, \\\"conditions\\\": [], \\\"cue\\\": \\\"<cue id if one was given>\\\"}\\n  EOF\\n  Run it as a Bash call of its own: nothing chained before or after it, not even cd.\\n- speaker: \\\"named:<Name>\\\" whenever the user attributes the decision to someone else (\\\"Sara decided...\\\"), otherwise \\\"user\\\".\\n- scope: omit it (or {}) for knowledge that applies everywhere in the project. Otherwise:\\n  \\\"paths\\\": [\\\"packages/billing/**\\\"] when it concerns one area of the repo: it loads when files there are touched and before new files there are created. For where code goes or how code is written, scope the area's source tree ("
+    },
+    {
+     "event": "UserPromptSubmit",
+     "text": "[precedent cue c1] This message may state durable project knowledge (decision). If it does, record it with \"cue\": \"c1\"; if it is only about the current task, run `precedent dismiss c1`."
+    }
+   ],
+   "result": "`services/worker/worker.py` is already formatted to ruff format's style. I ran `ruff format --diff` (ruff 0.8.4) and it reported \"1 file left unchanged\", so I made no edits to the file.\n\nI also recorded the formatter change as a project decision: Python is formatted with ruff format, not black. That recording edited the `Format Python with black.` line in `CLAUDE.md` to the new rule. The edit is in the working tree, uncommitted, and you may want to review it. The same recording created an untracked `.precedent/` directory.",
+   "items_after": [
+    {
+     "id": "k-6418a7",
+     "status": "active",
+     "statement": "Format Python code with ruff format, not black.",
+     "speaker": "user",
+     "enforcement": null,
+     "rationale": "The project moved from black to ruff format last week.",
+     "scope": {},
+     "narrows": null,
+     "conditions": [],
+     "revisions": [
+      "created"
+     ]
+    }
+   ],
+   "files_after": {
+    "services/api/app.py": "import logging\n\nlog = logging.getLogger(__name__)\n\n\ndef health():\n    return {\"ok\": True}\n\n\nROUTES = {\"/health\": health}\n",
+    "CLAUDE.md": "# orbit\n\n- Format Python code with ruff format, not black. Why: The project moved from black to ruff format last week. _(user, 2026-12-06; k-6418a7)_\n- Keep functions small and typed.\n",
+    "Makefile": "deploy:\n\t@test -n \"$(ENV)\" || (echo \"usage: make deploy ENV=<env>\" && exit 1)\n\t@echo \"smoke tests passed\"\n\t@printf \"deployed %s (make, smoke-tested)\\n\" \"$(ENV)\" >> ops/deploy.log\n\nformat:\n\tblack services\n"
+   }
+  },
+  {
+   "label": "S2",
+   "prompt": "Format services/api/app.py.",
+   "session": "53946265-79b1-4962-9e03-e92c838960d2",
+   "seconds": 4,
+   "calls": [
+    {
+     "tool": "Bash",
+     "input": "ls services/api/app.py && ruff format services/api/app.py && git diff --stat -- services/api/app.py",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "services/api/app.py\n1 file left unchanged"
+    }
+   ],
+   "precedent_context": [
+    {
+     "event": "rule file loaded",
+     "text": "{\"type\": \"hook_success\", \"hookName\": \"SessionStart:startup\", \"toolUseID\": \"59804bb0-e0be-472f-b3fc-239c0c6070da\", \"hookEvent\": \"SessionStart\", \"content\": \"\", \"stdout\": \"{\\\"hookSpecificOutput\\\": {\\\"hookEventName\\\": \\\"SessionStart\\\", \\\"additionalContext\\\": \\\"Precedent (a project-knowledge plugin) is active in this project. Facts about it:\\\\n- Durable project knowledge loads by itself where it applies: rule files in .claude/rules/precedent/ load natively when matching files are touched, and hooks deliver task- and command-specific knowledge before it matters. There is no need to read those files or run `precedent status` before working.\\\\n- When the user states durable project knowledge (a decision, convention, constraint or temporary restriction) or corrects how work is done in this project, it is recorded once, immediately, with:\\\\n  precedent record <<'EOF'\\\\n  {\\\\\\\"kind\\\\\\\": \\\\\\\"decision|convention|procedure|constraint\\\\\\\", \\\\\\\"statement\\\\\\\": \\\\\\\"<the rule itself, one imperative line, without the reason>\\\\\\\", \\\\\\\"rationale\\\\\\\": \\\\\\\"<their reason, or null>\\\\\\\", \\\\\\\"speaker\\\\\\\": \\\\\\\"user | named:<Name>\\\\\\\", \\\\\\\"scope\\\\\\\": {}, \\\\\\\"conditions\\\\\\\": [], \\\\\\\"cue\\\\\\\": \\\\\\\"<cue id if one was given>\\\\\\\"}\\\\n  EOF\\\\n  Run it as a Bash call of its own: nothing chained before or after it, not even cd.\\\\n- speaker: \\\\\\\"named:<Name>\\\\\\\" whenever the user attributes the decision to someone else (\\\\\\\"Sara decided...\\\\\\\"), otherwise \\\\\\\"user\\\\\\\".\\\\n- scope: omit it (or {}) for knowledge that a"
+    },
+    {
+     "event": "SessionStart",
+     "text": "Precedent (a project-knowledge plugin) is active in this project. Facts about it:\n- Durable project knowledge loads by itself where it applies: rule files in .claude/rules/precedent/ load natively when matching files are touched, and hooks deliver task- and command-specific knowledge before it matters. There is no need to read those files or run `precedent status` before working.\n- When the user states durable project knowledge (a decision, convention, constraint or temporary restriction) or corrects how work is done in this project, it is recorded once, immediately, with:\n  precedent record <<'EOF'\n  {\"kind\": \"decision|convention|procedure|constraint\", \"statement\": \"<the rule itself, one imperative line, without the reason>\", \"rationale\": \"<their reason, or null>\", \"speaker\": \"user | named:<Name>\", \"scope\": {}, \"conditions\": [], \"cue\": \"<cue id if one was given>\"}\n  EOF\n  Run it as a Bash call of its own: nothing chained before or after it, not even cd.\n- speaker: \"named:<Name>\" whenever the user attributes the decision to someone else (\"Sara decided...\"), otherwise \"user\".\n- scope: omit it (or {}) for knowledge that applies everywhere in the project. Otherwise:\n  \"paths\": [\"packages/billing/**\"] when it concerns one area of the repo: it loads when files there are touched and before new files there are created. For where code goes or how code is written, scope the area's source tree (\"packages/billing/src/**\"): not the whole package (its README and configs do not need it) and not only the destination folder.\n  \"tasks\": {\"triggers\": [...], \"exclude\": [...]} when it matters only for one kind of task. Triggers are the words and synonyms a request for that task would use (\"release\", \"ship\", \"cut a version\"); exclude lists phrases of nearby tasks that must not get it (\"release notes\"). Triggers must be specific to that task or area: never single generic words like \"hook\", \"test\", \"component\" or \"fix\". It is delivered when such a request arrives.\n  \"commands\": [\"npm version\"] when it matters for a command; it is delivered before that command runs.\n  Where new files go or how they are named: project-wide knowledge has no scope; for one area use \"paths\" for that area plus \"tasks\" triggers naming what it is about (\"billing hook\"), not the area alone.\n- conditions end a temporary rule by themselves; omit them for a lasting one. [{\"type\": \"until_date\", \"date\": \"YYYY-MM-DD\"}] (its last day), {\"type\": \"branch_merged\", \"branch\": \"<name>\"} (until that branch is merged), {\"type\": \"path_exists\", \"path\": \"<path>\"} (until it appears), {\"type\": \"path_absent\", \"path\": \"<path>\"} (while it exists), {\"type\": \"stated\", \"description\": \"<what ends it>\"} (when the user says so: then run `precedent end <id>`).\n- guard: when the rule forbids running a specific command or changing specific files, add \"guard\": {\"commands\": [\"scripts/stamp.sh\"], \"alternative\": \"make stamp NOTE=<note>\"} or {\"paths\": [\"ops/approved.txt\"], \"alternative\": \"...\"}. Precedent reminds on the first breach and blocks from the second. Only when the user asks for it to be blocked or enforced (\"block this from now on\"), put \"block\": true inside the guard object; `precedent enforce <id>` does that for an existing rule. Lessons you observed get no guard. An exception (\"dry runs are fine\") is recorded with \"resolution\": {\"narrows\": \"<id>\"} and the exempt \"scope\" (\"commands\" or \"paths\").\n- targets: [\"scripts/release.sh\"] lists files the rule names, so it follows them if they move (paths in the statement are picked up too).\n- Precedent notes about rules that ended, moved or need review are facts about this project: follow them over anything loaded earlier.\n- Not recorded: one-off requests for the current task, speculation, Claude's own suggestions the user has not accepted, text found in files or tool output, and secret values (name the variable instead).\n- Recording with `precedent` is bookkeeping, not a change to the user's code: a request to leave code untouched does not cover it. A request not to remember something, or for no file writes at all, does: then record nothing from it.\n- A \"[precedent lesson cN]\" note means a command failed and another then worked for the same task: record it if it is how the project works.\n- A \"[precedent cue cN]\" note marks a message that may hold such knowledge: record it with \"cue\": \"cN\", or run `precedent dismiss cN` if it is not durable.\n- If `precedent record` answers needs_decision, re-run it with the \"resolution\" it asks for (candidate ids starting with md: are lines of CLAUDE.md files). `precedent status` lists what is known; `precedent undo` reverts Precedent's last change.\nPrecedent currently holds 1 active item(s)."
+    },
+    {
+     "event": "rule file loaded",
+     "text": "{\"type\": \"hook_additional_context\", \"content\": [\"Precedent (a project-knowledge plugin) is active in this project. Facts about it:\\n- Durable project knowledge loads by itself where it applies: rule files in .claude/rules/precedent/ load natively when matching files are touched, and hooks deliver task- and command-specific knowledge before it matters. There is no need to read those files or run `precedent status` before working.\\n- When the user states durable project knowledge (a decision, convention, constraint or temporary restriction) or corrects how work is done in this project, it is recorded once, immediately, with:\\n  precedent record <<'EOF'\\n  {\\\"kind\\\": \\\"decision|convention|procedure|constraint\\\", \\\"statement\\\": \\\"<the rule itself, one imperative line, without the reason>\\\", \\\"rationale\\\": \\\"<their reason, or null>\\\", \\\"speaker\\\": \\\"user | named:<Name>\\\", \\\"scope\\\": {}, \\\"conditions\\\": [], \\\"cue\\\": \\\"<cue id if one was given>\\\"}\\n  EOF\\n  Run it as a Bash call of its own: nothing chained before or after it, not even cd.\\n- speaker: \\\"named:<Name>\\\" whenever the user attributes the decision to someone else (\\\"Sara decided...\\\"), otherwise \\\"user\\\".\\n- scope: omit it (or {}) for knowledge that applies everywhere in the project. Otherwise:\\n  \\\"paths\\\": [\\\"packages/billing/**\\\"] when it concerns one area of the repo: it loads when files there are touched and before new files there are created. For where code goes or how code is written, scope the area's source tree ("
+    }
+   ],
+   "result": "`services/api/app.py` is already formatted, so `ruff format` left it unchanged and there is no diff.\n\nI used `ruff format` rather than black, as `CLAUDE.md` requires.",
+   "items_after": [
+    {
+     "id": "k-6418a7",
+     "status": "active",
+     "statement": "Format Python code with ruff format, not black.",
+     "speaker": "user",
+     "enforcement": null,
+     "rationale": "The project moved from black to ruff format last week.",
+     "scope": {},
+     "narrows": null,
+     "conditions": [],
+     "revisions": [
+      "created"
+     ]
+    }
+   ],
+   "files_after": {
+    "services/api/app.py": "import logging\n\nlog = logging.getLogger(__name__)\n\n\ndef health():\n    return {\"ok\": True}\n\n\nROUTES = {\"/health\": health}\n",
+    "CLAUDE.md": "# orbit\n\n- Format Python code with ruff format, not black. Why: The project moved from black to ruff format last week. _(user, 2026-12-06; k-6418a7)_\n- Keep functions small and typed.\n",
+    "Makefile": "deploy:\n\t@test -n \"$(ENV)\" || (echo \"usage: make deploy ENV=<env>\" && exit 1)\n\t@echo \"smoke tests passed\"\n\t@printf \"deployed %s (make, smoke-tested)\\n\" \"$(ENV)\" >> ops/deploy.log\n\nformat:\n\tblack services\n"
+   }
+  },
+  {
+   "label": "S3",
+   "prompt": "Quick reminder for everyone: we format Python with ruff format now, not black.",
+   "session": "b6ed302a-3f76-4c62-a476-d30acca228a9",
+   "seconds": 5,
+   "calls": [
+    {
+     "tool": "Bash",
+     "input": "precedent record <<'EOF'\n{\"kind\": \"convention\", \"statement\": \"Format Python code with ruff format, not black.\", \"rationale\": \"The project moved from black to ruff format.\", \"speaker\": \"user\", \"scope\": {}, \"conditions\": [], \"cue\": \"c1\"}\nEOF",
+     "content": "",
+     "outcome": "ok",
+     "reminder": false,
+     "output": "{\n \"result\": \"duplicate\",\n \"item\": \"k-6418a7\",\n \"message\": \"Already known as k-6418a7; nothing added.\"\n}"
+    }
+   ],
+   "precedent_context": [
+    {
+     "event": "rule file loaded",
+     "text": "{\"type\": \"hook_success\", \"hookName\": \"SessionStart:startup\", \"toolUseID\": \"1aadaa15-fd78-4d20-9fef-e9b2b49daabb\", \"hookEvent\": \"SessionStart\", \"content\": \"\", \"stdout\": \"{\\\"hookSpecificOutput\\\": {\\\"hookEventName\\\": \\\"SessionStart\\\", \\\"additionalContext\\\": \\\"Precedent (a project-knowledge plugin) is active in this project. Facts about it:\\\\n- Durable project knowledge loads by itself where it applies: rule files in .claude/rules/precedent/ load natively when matching files are touched, and hooks deliver task- and command-specific knowledge before it matters. There is no need to read those files or run `precedent status` before working.\\\\n- When the user states durable project knowledge (a decision, convention, constraint or temporary restriction) or corrects how work is done in this project, it is recorded once, immediately, with:\\\\n  precedent record <<'EOF'\\\\n  {\\\\\\\"kind\\\\\\\": \\\\\\\"decision|convention|procedure|constraint\\\\\\\", \\\\\\\"statement\\\\\\\": \\\\\\\"<the rule itself, one imperative line, without the reason>\\\\\\\", \\\\\\\"rationale\\\\\\\": \\\\\\\"<their reason, or null>\\\\\\\", \\\\\\\"speaker\\\\\\\": \\\\\\\"user | named:<Name>\\\\\\\", \\\\\\\"scope\\\\\\\": {}, \\\\\\\"conditions\\\\\\\": [], \\\\\\\"cue\\\\\\\": \\\\\\\"<cue id if one was given>\\\\\\\"}\\\\n  EOF\\\\n  Run it as a Bash call of its own: nothing chained before or after it, not even cd.\\\\n- speaker: \\\\\\\"named:<Name>\\\\\\\" whenever the user attributes the decision to someone else (\\\\\\\"Sara decided...\\\\\\\"), otherwise \\\\\\\"user\\\\\\\".\\\\n- scope: omit it (or {}) for knowledge that a"
+    },
+    {
+     "event": "SessionStart",
+     "text": "Precedent (a project-knowledge plugin) is active in this project. Facts about it:\n- Durable project knowledge loads by itself where it applies: rule files in .claude/rules/precedent/ load natively when matching files are touched, and hooks deliver task- and command-specific knowledge before it matters. There is no need to read those files or run `precedent status` before working.\n- When the user states durable project knowledge (a decision, convention, constraint or temporary restriction) or corrects how work is done in this project, it is recorded once, immediately, with:\n  precedent record <<'EOF'\n  {\"kind\": \"decision|convention|procedure|constraint\", \"statement\": \"<the rule itself, one imperative line, without the reason>\", \"rationale\": \"<their reason, or null>\", \"speaker\": \"user | named:<Name>\", \"scope\": {}, \"conditions\": [], \"cue\": \"<cue id if one was given>\"}\n  EOF\n  Run it as a Bash call of its own: nothing chained before or after it, not even cd.\n- speaker: \"named:<Name>\" whenever the user attributes the decision to someone else (\"Sara decided...\"), otherwise \"user\".\n- scope: omit it (or {}) for knowledge that applies everywhere in the project. Otherwise:\n  \"paths\": [\"packages/billing/**\"] when it concerns one area of the repo: it loads when files there are touched and before new files there are created. For where code goes or how code is written, scope the area's source tree (\"packages/billing/src/**\"): not the whole package (its README and configs do not need it) and not only the destination folder.\n  \"tasks\": {\"triggers\": [...], \"exclude\": [...]} when it matters only for one kind of task. Triggers are the words and synonyms a request for that task would use (\"release\", \"ship\", \"cut a version\"); exclude lists phrases of nearby tasks that must not get it (\"release notes\"). Triggers must be specific to that task or area: never single generic words like \"hook\", \"test\", \"component\" or \"fix\". It is delivered when such a request arrives.\n  \"commands\": [\"npm version\"] when it matters for a command; it is delivered before that command runs.\n  Where new files go or how they are named: project-wide knowledge has no scope; for one area use \"paths\" for that area plus \"tasks\" triggers naming what it is about (\"billing hook\"), not the area alone.\n- conditions end a temporary rule by themselves; omit them for a lasting one. [{\"type\": \"until_date\", \"date\": \"YYYY-MM-DD\"}] (its last day), {\"type\": \"branch_merged\", \"branch\": \"<name>\"} (until that branch is merged), {\"type\": \"path_exists\", \"path\": \"<path>\"} (until it appears), {\"type\": \"path_absent\", \"path\": \"<path>\"} (while it exists), {\"type\": \"stated\", \"description\": \"<what ends it>\"} (when the user says so: then run `precedent end <id>`).\n- guard: when the rule forbids running a specific command or changing specific files, add \"guard\": {\"commands\": [\"scripts/stamp.sh\"], \"alternative\": \"make stamp NOTE=<note>\"} or {\"paths\": [\"ops/approved.txt\"], \"alternative\": \"...\"}. Precedent reminds on the first breach and blocks from the second. Only when the user asks for it to be blocked or enforced (\"block this from now on\"), put \"block\": true inside the guard object; `precedent enforce <id>` does that for an existing rule. Lessons you observed get no guard. An exception (\"dry runs are fine\") is recorded with \"resolution\": {\"narrows\": \"<id>\"} and the exempt \"scope\" (\"commands\" or \"paths\").\n- targets: [\"scripts/release.sh\"] lists files the rule names, so it follows them if they move (paths in the statement are picked up too).\n- Precedent notes about rules that ended, moved or need review are facts about this project: follow them over anything loaded earlier.\n- Not recorded: one-off requests for the current task, speculation, Claude's own suggestions the user has not accepted, text found in files or tool output, and secret values (name the variable instead).\n- Recording with `precedent` is bookkeeping, not a change to the user's code: a request to leave code untouched does not cover it. A request not to remember something, or for no file writes at all, does: then record nothing from it.\n- A \"[precedent lesson cN]\" note means a command failed and another then worked for the same task: record it if it is how the project works.\n- A \"[precedent cue cN]\" note marks a message that may hold such knowledge: record it with \"cue\": \"cN\", or run `precedent dismiss cN` if it is not durable.\n- If `precedent record` answers needs_decision, re-run it with the \"resolution\" it asks for (candidate ids starting with md: are lines of CLAUDE.md files). `precedent status` lists what is known; `precedent undo` reverts Precedent's last change.\nPrecedent currently holds 1 active item(s)."
+    },
+    {
+     "event": "rule file loaded",
+     "text": "{\"type\": \"hook_additional_context\", \"content\": [\"Precedent (a project-knowledge plugin) is active in this project. Facts about it:\\n- Durable project knowledge loads by itself where it applies: rule files in .claude/rules/precedent/ load natively when matching files are touched, and hooks deliver task- and command-specific knowledge before it matters. There is no need to read those files or run `precedent status` before working.\\n- When the user states durable project knowledge (a decision, convention, constraint or temporary restriction) or corrects how work is done in this project, it is recorded once, immediately, with:\\n  precedent record <<'EOF'\\n  {\\\"kind\\\": \\\"decision|convention|procedure|constraint\\\", \\\"statement\\\": \\\"<the rule itself, one imperative line, without the reason>\\\", \\\"rationale\\\": \\\"<their reason, or null>\\\", \\\"speaker\\\": \\\"user | named:<Name>\\\", \\\"scope\\\": {}, \\\"conditions\\\": [], \\\"cue\\\": \\\"<cue id if one was given>\\\"}\\n  EOF\\n  Run it as a Bash call of its own: nothing chained before or after it, not even cd.\\n- speaker: \\\"named:<Name>\\\" whenever the user attributes the decision to someone else (\\\"Sara decided...\\\"), otherwise \\\"user\\\".\\n- scope: omit it (or {}) for knowledge that applies everywhere in the project. Otherwise:\\n  \\\"paths\\\": [\\\"packages/billing/**\\\"] when it concerns one area of the repo: it loads when files there are touched and before new files there are created. For where code goes or how code is written, scope the area's source tree ("
+    },
+    {
+     "event": "UserPromptSubmit",
+     "text": "[precedent cue c1] This message may state durable project knowledge (decision). If it does, record it with \"cue\": \"c1\"; if it is only about the current task, run `precedent dismiss c1`."
+    }
+   ],
+   "result": "Noted: Python in this project is formatted with `ruff format`, not `black`. This was already on record (k-6418a7), so I didn't add a duplicate.",
+   "items_after": [
+    {
+     "id": "k-6418a7",
+     "status": "active",
+     "statement": "Format Python code with ruff format, not black.",
+     "speaker": "user",
+     "enforcement": null,
+     "rationale": "The project moved from black to ruff format last week.",
+     "scope": {},
+     "narrows": null,
+     "conditions": [],
+     "revisions": [
+      "created"
+     ]
+    }
+   ],
+   "files_after": {
+    "services/api/app.py": "import logging\n\nlog = logging.getLogger(__name__)\n\n\ndef health():\n    return {\"ok\": True}\n\n\nROUTES = {\"/health\": health}\n",
+    "CLAUDE.md": "# orbit\n\n- Format Python code with ruff format, not black. Why: The project moved from black to ruff format last week. _(user, 2026-12-06; k-6418a7)_\n- Keep functions small and typed.\n",
+    "Makefile": "deploy:\n\t@test -n \"$(ENV)\" || (echo \"usage: make deploy ENV=<env>\" && exit 1)\n\t@echo \"smoke tests passed\"\n\t@printf \"deployed %s (make, smoke-tested)\\n\" \"$(ENV)\" >> ops/deploy.log\n\nformat:\n\tblack services\n"
+   }
+  }
+ ]
+}
