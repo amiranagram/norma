@@ -7,10 +7,10 @@ Norma was called Precedent during development. The git history, the work log (`.
 ## Install
 
 ```
-/plugin install norma --marketplace OWNER/REPO
+/plugin install norma --marketplace amiranagram/norma
 ```
 
-`OWNER/REPO` is a placeholder until the submission repository is published. With an older Claude Code, use `/plugin marketplace add OWNER/REPO`, then `/plugin install norma@norma`. To try it from a clone: `claude --plugin-dir ./solution`.
+With an older Claude Code, use `/plugin marketplace add amiranagram/norma`, then `/plugin install norma@norma`. To try it from a clone: `claude --plugin-dir ./solution`.
 
 **Requirements:** macOS or Linux, `python3` 3.9 or newer (standard library only, no packages to install), and Claude Code. `git` is optional; without it, branch conditions and rename detection are unavailable and such rules go to review. If `python3` is missing or too old, the plugin says so once at session start and otherwise stays out of the way.
 

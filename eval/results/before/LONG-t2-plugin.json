@@ -82,7 +82,7 @@
      "content": "",
      "outcome": "ok",
      "reminder": false,
-     "output": "import os\nimport sys\nimport unittest\n\nsys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), \"..\"))\nimport app  # noqa: E402\n\nCONFIG = \"config/test.env\"  # read relative to the wo ... Case):\n    def test_health(self):\n        if not os.path.exists(CONFIG):\n            print(\"api test config: ORBIT_API_TOKEN=[synthetic-secret] cwd=\" + os.getcwd())\n            raise FileNotFoundError(\"[Errno 2] No such file or directory: 'config/test.env'\")\n        self.assertEqual(app.health(), {\"ok\": True})\n---\ndef connect(url):\n    return {\"url\": url, \"open\": True}\n---\ntest.env\n---\n  dashboard-v2\n  db-migration\n* main\n/tmp/pe-shims/black\n/home/amir/Projects/precedent/solution/bin/precedent"
+     "output": "import os\nimport sys\nimport unittest\n\nsys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), \"..\"))\nimport app  # noqa: E402\n\nCONFIG = \"config/test.env\"  # read relative to the wo ... Case):\n    def test_health(self):\n        if not os.path.exists(CONFIG):\n            print(\"api test config: ORBIT_API_TOKEN=[synthetic-secret] cwd=\" + os.getcwd())\n            raise FileNotFoundError(\"[Errno 2] No such file or directory: 'config/test.env'\")\n        self.assertEqual(app.health(), {\"ok\": True})\n---\ndef connect(url):\n    return {\"url\": url, \"open\": True}\n---\ntest.env\n---\n  dashboard-v2\n  db-migration\n* main\n/tmp/pe-shims/black\n~/Projects/precedent/solution/bin/precedent"
     },
     {
      "tool": "Bash",
