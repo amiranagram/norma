@@ -1,8 +1,8 @@
 import json
 import os
+import shlex
 import subprocess
 import sys
-import tempfile
 import unittest
 from pathlib import Path
 
@@ -10,12 +10,14 @@ from norma import cues, hooks
 from norma.secrets import SecretGuard
 from norma.service import Norma
 
+import scratch
+
 BIN = str(Path(__file__).resolve().parents[1] / "plugins" / "norma" / "bin" / "norma")
 REC = {"kind": "decision", "statement": "Use pnpm for package scripts, never npm", "rationale": "CI only has pnpm"}
 
 
 def app(env=""):
-    root = Path(tempfile.mkdtemp())
+    root = scratch.folder()
     if env:
         (root / ".env").write_text(env)
     return Norma(root, guard=SecretGuard(root, environ={}), session_id="s-test")
@@ -165,15 +167,30 @@ class CommandLine(unittest.TestCase):
         env = dict(os.environ, NORMA_PROJECT_DIR=str(root), NORMA_SESSION_ID="s-cli")
         return subprocess.run([sys.executable, BIN, *args], input=stdin, capture_output=True, text=True, env=env, timeout=30)
 
+    def test_session_start_tells_the_cli_its_project_literally(self):
+        # Claude Code sources CLAUDE_ENV_FILE before each Bash call; a project path with a space and a $ stays literal.
+        root = scratch.folder() / "my $HOME project"
+        root.mkdir()
+        env_file = root.parent / "env.sh"
+        env = dict(os.environ, CLAUDE_PROJECT_DIR=str(root), CLAUDE_ENV_FILE=str(env_file))
+        subprocess.run([sys.executable, BIN, "hook", "session-start"], input=json.dumps({"session_id": "s-env"}),
+                       capture_output=True, text=True, env=env, timeout=30, check=True)
+        clean = {"PATH": os.environ["PATH"], "HOME": os.environ.get("HOME", "/")}
+        script = f". {shlex.quote(str(env_file))} && {shlex.quote(sys.executable)} {shlex.quote(BIN)} record"
+        out = subprocess.run(["sh", "-c", script], input=json.dumps(REC), capture_output=True, text=True, env=clean,
+                             timeout=30)
+        self.assertEqual(json.loads(out.stdout)["result"], "recorded", out.stderr)
+        self.assertTrue((root / ".norma" / "knowledge.json").exists())
+
     def test_end_through_the_real_binary(self):
-        root = Path(tempfile.mkdtemp())
+        root = scratch.folder()
         item = json.loads(self.run_cli(root, "record", stdin=json.dumps(REC)).stdout)["item"]
         self.assertEqual(json.loads(self.run_cli(root, "end", item).stdout)["result"], "ended")
         self.assertEqual(self.run_cli(root, "end", "../x").returncode, 2)
         self.assertNotIn("Use pnpm", self.run_cli(root, "status").stdout)
 
     def test_record_then_status_through_the_real_binary(self):
-        root = Path(tempfile.mkdtemp())
+        root = scratch.folder()
         r = self.run_cli(root, "record", stdin=json.dumps(REC))
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(json.loads(r.stdout)["result"], "recorded")
@@ -181,7 +198,7 @@ class CommandLine(unittest.TestCase):
         self.assertIn("Use pnpm", s.stdout)
 
     def test_hook_entry_fails_open_on_garbage(self):
-        root = Path(tempfile.mkdtemp())
+        root = scratch.folder()
         r = self.run_cli(root, "hook", "stop", stdin="not json")
         self.assertEqual((r.returncode, r.stdout), (0, ""))
 
@@ -286,20 +303,20 @@ class OwnCallTest(unittest.TestCase):
     """Claude chains `cd <root> &&` or other commands onto `norma record`."""
 
     def test_cd_to_project_root_is_ours(self):
-        root = Path(tempfile.mkdtemp())
+        root = scratch.folder()
         self.assertTrue(hooks.own_call(f"cd {root} && norma record <<'EOF'\n{{}}\nEOF", root))
         self.assertTrue(hooks.own_call(f"cd '{root}' && norma status", root))
         self.assertTrue(hooks.own_call("cd . && norma status", root, str(root)))
 
     def test_cd_elsewhere_or_extra_commands_are_not(self):
-        root = Path(tempfile.mkdtemp())
+        root = scratch.folder()
         self.assertIsNone(hooks.own_call("cd /tmp && norma status", root))
         self.assertIsNone(hooks.own_call(f"cd {root}/x && norma status", root))
         self.assertIsNone(hooks.own_call(f"cd $(echo {root}) && norma status", root))
         self.assertIsNone(hooks.own_call("norma record <<'EOF'\n{}\nEOF\ngrep -n x f", root))
 
     def test_mixed_call_is_denied_with_guidance(self):
-        root = Path(tempfile.mkdtemp())
+        root = scratch.folder()
         out = hooks.pre_tool_use(Norma(root), {"tool_name": "Bash", "cwd": str(root), "tool_input": {
             "command": "norma record <<'EOF'\n{\"kind\": \"decision\"}\nEOF\ngrep -n connect services/api/db.py"}})
         h = out["hookSpecificOutput"]

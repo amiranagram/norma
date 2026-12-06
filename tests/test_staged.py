@@ -6,7 +6,6 @@ import hashlib
 import json
 import os
 import subprocess
-import tempfile
 import unittest
 from pathlib import Path
 
@@ -14,6 +13,7 @@ from norma import staged, store
 from norma.secrets import SecretGuard
 from norma.service import Norma
 
+import scratch
 from test_lifecycle import DAY, Clock
 
 BIN = str(Path(__file__).resolve().parents[1] / "plugins" / "norma" / "bin" / "norma")
@@ -52,7 +52,7 @@ README_OK = dict(statement="The README under migrations/legacy/ may still be edi
 
 def project(enable=True, commit_policy=True):
     """main with migrations/legacy/{0001_init.sql,README.md}, a migration branch, the rule and its exception."""
-    root = Path(tempfile.mkdtemp())
+    root = scratch.folder()
     git(root, "init", "-q", "-b", "main")
     write(root, "migrations/legacy/0001_init.sql", "create table t (id int);\n")
     write(root, "migrations/legacy/README.md", "# legacy migrations\n")
@@ -206,7 +206,7 @@ class WhatCountsAsPolicy(unittest.TestCase):
         self.assertEqual(check(root)[0], 1)
 
     def test_unconfigured_projects_pass_and_say_why(self):
-        root = Path(tempfile.mkdtemp())
+        root = scratch.folder()
         git(root, "init", "-q", "-b", "main")
         write(root, "a.txt", "a\n")
         git(root, "add", "-A")
@@ -248,14 +248,14 @@ class WhatCountsAsPolicy(unittest.TestCase):
         self.assertIn("this commit removes .norma/knowledge.json", lines[0])
 
     def test_outside_a_repository_is_an_operational_error(self):
-        code, lines = check(Path(tempfile.mkdtemp()))
+        code, lines = check(scratch.folder())
         self.assertEqual(code, 2)
         self.assertIn("not inside a git work tree", lines[0])
 
 
 class InitialCommit(unittest.TestCase):
     def setUp(self):
-        self.root = Path(tempfile.mkdtemp())
+        self.root = scratch.folder()
         git(self.root, "init", "-q", "-b", "main")
         a = app(self.root)
         k = record(a, statement="Never change files under vendor/; they are generated.",

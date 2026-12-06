@@ -1,6 +1,4 @@
-import tempfile
 import unittest
-from pathlib import Path
 
 from norma import projector
 from norma.items import apply_record, validate_record
@@ -8,11 +6,13 @@ from norma.secrets import SecretGuard
 from norma.store import (Paths, SecretRejected, StoreCorrupt, load_knowledge, locked, persist, repair,
                              save_knowledge)
 
+import scratch
+
 TODAY, NOW = "2026-12-06", "2026-12-06T10:00:00Z"
 
 
 def project(env=""):
-    root = Path(tempfile.mkdtemp())
+    root = scratch.folder()
     if env:
         (root / ".env").write_text(env)
     return root, Paths(root), SecretGuard(root, environ={})

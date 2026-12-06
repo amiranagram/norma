@@ -1,15 +1,15 @@
 import json
-import tempfile
 import unittest
-from pathlib import Path
 
 from norma import hooks
+
+import scratch
 
 TOKEN = "heron7cluster"
 
 
 def project():
-    root = Path(tempfile.mkdtemp())
+    root = scratch.folder()
     (root / ".git").mkdir()
     (root / "packages/billing").mkdir(parents=True)
     return root

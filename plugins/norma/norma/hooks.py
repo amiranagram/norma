@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shlex
 import sys
 import time
 from pathlib import Path
@@ -155,8 +156,8 @@ def session_start(app: Norma, data: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     env_file = os.environ.get("CLAUDE_ENV_FILE")
     if env_file and data.get("session_id"):
         with open(env_file, "a") as f:  # tells our CLI (run by Claude via Bash) where the project and session are
-            f.write(f"export NORMA_PROJECT_DIR={json.dumps(str(app.root))}\n")
-            f.write(f"export NORMA_SESSION_ID={json.dumps(str(data['session_id']))}\n")
+            f.write(f"export NORMA_PROJECT_DIR={shlex.quote(str(app.root))}\n")
+            f.write(f"export NORMA_SESSION_ID={shlex.quote(str(data['session_id']))}\n")
     notices: list = []
     user_notices: list = []
     context_notices: list = []

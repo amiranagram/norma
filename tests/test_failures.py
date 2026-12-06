@@ -1,5 +1,4 @@
 import json
-import tempfile
 import unittest
 from pathlib import Path
 
@@ -7,11 +6,13 @@ from norma import failures, hooks
 from norma.secrets import SecretGuard
 from norma.service import Norma
 
+import scratch
+
 SECRET = "bsk_4Rt9wXq2Lm7Z"
 
 
 def project():
-    root = Path(tempfile.mkdtemp())
+    root = scratch.folder()
     for d in ("packages/billing/test", "packages/shop/src", "scripts"):
         (root / d).mkdir(parents=True)
     (root / ".env").write_text(f"BILLING_SANDBOX_KEY={SECRET}\n")

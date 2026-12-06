@@ -1,12 +1,12 @@
-import tempfile
 import unittest
-from pathlib import Path
 
 from norma.secrets import SecretGuard
 
+import scratch
+
 
 def guard_for(env_files=None, environ=None):
-    root = Path(tempfile.mkdtemp())
+    root = scratch.folder()
     for rel, text in (env_files or {}).items():
         p = root / rel
         p.parent.mkdir(parents=True, exist_ok=True)

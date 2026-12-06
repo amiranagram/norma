@@ -1,13 +1,14 @@
 import datetime as dt
 import json
 import subprocess
-import tempfile
 import unittest
 from pathlib import Path
 
 from norma import hooks
 from norma.secrets import SecretGuard
 from norma.service import Norma
+
+import scratch
 
 DAY = dt.datetime(2026, 12, 6, 10, 0, tzinfo=dt.timezone.utc)
 
@@ -18,7 +19,7 @@ def git(root, *args):
 
 
 def repo():
-    root = Path(tempfile.mkdtemp())
+    root = scratch.folder()
     git(root, "init", "-q", "-b", "main")
     (root / "scripts").mkdir()
     (root / "scripts" / "release.sh").write_text("#!/bin/sh\nset -e\n" + "".join(f"echo step {n}\n" for n in range(8)))

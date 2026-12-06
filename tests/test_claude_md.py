@@ -1,11 +1,11 @@
 import json
-import tempfile
 import unittest
-from pathlib import Path
 
 from norma import instructions
 from norma.secrets import SecretGuard
 from norma.service import Norma
+
+import scratch
 
 CLAUDE_MD = """# acme
 
@@ -24,7 +24,7 @@ PNPM = "- Use pnpm for all package scripts; never npm or yarn."
 
 
 def setup():
-    root = Path(tempfile.mkdtemp())
+    root = scratch.folder()
     (root / "CLAUDE.md").write_text(CLAUDE_MD)
     return Norma(root, guard=SecretGuard(root, environ={}), session_id="s")
 

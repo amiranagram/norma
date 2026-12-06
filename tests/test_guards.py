@@ -1,11 +1,11 @@
 import json
-import tempfile
 import unittest
-from pathlib import Path
 
 from norma import enforce, hooks
 from norma.secrets import SecretGuard
 from norma.service import Norma
+
+import scratch
 
 STAMP = {"kind": "constraint", "speaker": "user", "statement": "Never run scripts/stamp.sh directly; stamp with make stamp.",
          "rationale": "make stamp runs the release checks first.",
@@ -19,7 +19,7 @@ LESSON = {"kind": "procedure", "speaker": "observed",  # an observed lesson with
 
 
 def project():
-    root = Path(tempfile.mkdtemp())
+    root = scratch.folder()
     for d in ("ops", "scripts", "packages/billing"):
         (root / d).mkdir(parents=True)
     (root / "scripts/stamp.sh").write_text("#!/bin/sh\n")

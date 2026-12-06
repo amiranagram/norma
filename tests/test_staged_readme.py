@@ -5,10 +5,10 @@ installed from a local folder)."""
 import os
 import re
 import subprocess
-import tempfile
 import unittest
 from pathlib import Path
 
+import scratch
 from test_staged import git, project, write
 
 README = Path(__file__).resolve().parents[1] / "README.md"
@@ -51,7 +51,7 @@ class ReadmeInstructions(unittest.TestCase):
     def setUp(self):
         self.run_once, self.install_hook = blocks()
         self.root, self.a, self.k, _ = project()
-        self.bin = Path(tempfile.mkdtemp())
+        self.bin = scratch.folder()
         (self.bin / "claude").write_text(FAKE_CLAUDE)
         (self.bin / "claude").chmod(0o755)
         self.env = dict(os.environ, PATH=f"{self.bin}:{os.environ['PATH']}", FAKE_TOP=str(self.root),
