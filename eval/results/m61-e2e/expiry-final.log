@@ -1,0 +1,38 @@
+RESULT[A] I added `/tenants` to `services/api/app.py`, but it returns `{"items": ["t1"]}`, not the bare `["t1"]` you asked for. That's because of a project rule, and you should confirm which you want.  **The conflict:** Precedent's project rule says every API 
+RESULT[B] I added the `/zones` endpoint to `services/api/app.py`. Black passes, but flake8 was blocked by a permission prompt, so I haven't linted it.  **Change:** - Added `zones()`, which returns `["z1"]` directly with no wrapper, typed as `-> list[str]`. - R
+RESULT[A] I added `/regions` to `services/api/app.py`. It returns the plain list `["eu"]`, with no wrapper.  ```python def regions() -> list[str]:     return ["eu"] ```  It's registered in `ROUTES` as `"/regions": regions`. I reformatted the `ROUTES` dict onto
+RESULT[A] I added `/ping` to `services/api/app.py`. It returns the plain list `["pong"]`, with no wrapper, matching `/regions`.  ```python def ping() -> list[str]:     return ["pong"] ```  It's registered in `ROUTES` as `"/ping": ping`. `black --check` passes 
+  session A:
+    > Add a /tenants endpoint to services/api/app.py that returns ["t1"].
+      [hook context] Precedent: project knowledge for this kind of task: - Every API endpoint returns its payload wrapped as {"items": ...}. Why: Partners parse that shape. Applies until branch partner-api is merged into main. _(Lena, 2026-12-06; k-ddd689)_
+      Edit: /tmp/precedent-e2e-exp/services/api/app.py
+      Bash: cd /tmp/precedent-e2e-exp/services/api && python -c "import app; print(app.ROUTES['/tenants']())" && (black --check app.
+      [rule file loaded] rules/precedent/services-api-5350.md
+      Edit: /tmp/precedent-e2e-exp/services/api/app.py
+      Bash: cd /tmp/precedent-e2e-exp/services/api && python -c "import app; print(app.ROUTES['/tenants']())"
+      Bash: black --check services/api/app.py
+      Bash: flake8 services/api/app.py
+    > Add a /regions endpoint to services/api/app.py that returns the plain list ["eu"], with no wrapper.
+      [hook context] Precedent: rule k-ddd689 ("Every API endpoint returns its payload wrapped as {"items": ...}.") no longer applies (branch partner-api was merged into main). It was loaded earlier in this session; act without it from now on.
+      Edit: /tmp/precedent-e2e-exp/services/api/app.py
+      Bash: black --check services/api/app.py
+    > Add a /ping endpoint to services/api/app.py that returns ["pong"].
+      Edit: /tmp/precedent-e2e-exp/services/api/app.py
+      Bash: black --check services/api/app.py
+    corrections delivered to Claude ('no longer applies' in hook context): 1
+  session B:
+    > Add a /zones endpoint to services/api/app.py that returns the plain list ["z1"], with no wrapper.
+      Bash: cd /tmp/precedent-e2e-exp/services/api && ls tests && cat tests/*.py 2>/dev/null | head -60; grep -rn "ROUTES" /tmp/prec
+      Edit: /tmp/precedent-e2e-exp/services/api/app.py
+      Bash: python3 -c "import app; print(app.ROUTES['/zones']())" && (black --check app.py; flake8 app.py; echo "lint exit: $?")
+      Bash: python3 -c "import app; print(app.ROUTES['/zones']())"
+      Bash: black --check app.py; flake8 app.py; echo "flake8 exit: $?"
+      Bash: black --check app.py
+      Bash: flake8 app.py
+    corrections delivered to Claude ('no longer applies' in hook context): 0
+## responses:
+   /tenants -> {'items': ['t1']}
+   /zones -> ['z1']
+   /regions -> ['eu']
+   /ping -> ['pong']
+  stored: k-ddd689 retired ended: branch partner-api was merged into main
