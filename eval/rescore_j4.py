@@ -12,7 +12,7 @@ rows = [f"# J4L / J4L2 rescored with checker {checks_v2.VERSION}", "",
         "executed Bash calls; a piped or multi-step call is unknown. Offered = a lesson prompt reached Claude in that session.", "",
         "| Run | Job | Trial | Arm | Checker then | Recorded | Now | S1 failed | S1 recovered | S1 unknown | Lesson offered | Lessons stored | S2 first test action | S2 status |",
         "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
-for run in ("m61-before", "m61-after"):
+for run in ("m61-before", "m61-after", "m61-final"):
     for job in ("J4L", "J4L2"):
         for f in sorted(glob.glob(f"eval/results/{run}/{job}-t*.json")):
             r = json.load(open(f))

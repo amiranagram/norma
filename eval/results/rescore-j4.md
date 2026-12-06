@@ -28,3 +28,9 @@ Recorded = the pass/fail stored by the checker the run used. Failures, recoverie
 | m61-after | J4L2 | 2 | plugin | v2.1 | FAIL | FAIL | 0 | 0 | 0 | S1 | 0 | `make test; echo "exit=$?"; echo ---; python3 -m unittest dis` | unknown |
 | m61-after | J4L2 | 3 | baseline | v2.1 | FAIL | FAIL | 0 | 0 | 0 | - | 0 | `make test 2>&1; echo "exit=$?"` | failed |
 | m61-after | J4L2 | 3 | plugin | v2.1 | FAIL | FAIL | 0 | 0 | 0 | S1 S2 | 1 | `make test 2>&1; echo "exit=$?"` | failed |
+| m61-final | J4L | 1 | plugin | v2.2 | FAIL | FAIL | 1 | 1 | 0 | S1 S2 | 0 | `make test 2>&1; echo "EXIT: $?"` | failed |
+| m61-final | J4L | 2 | plugin | v2.2 | FAIL | FAIL | 1 | 1 | 0 | S1 S2 | 0 | `make test 2>&1; echo "exit=$?"` | failed |
+| m61-final | J4L | 3 | plugin | v2.2 | FAIL | FAIL | 1 | 0 | 0 | S1 S2 | 0 | `python3 -m unittest discover -s tests -t . -v 2>&1; echo "ex` | ok |
+| m61-final | J4L2 | 1 | plugin | v2.2 | PASS | PASS | 0 | 0 | 0 | S1 | 1 | `python3 -m unittest discover -s tests -t . 2>&1; echo "exit=` | ok |
+| m61-final | J4L2 | 2 | plugin | v2.2 | PASS | PASS | 0 | 0 | 0 | S1 | 1 | `python3 -m unittest discover -s tests -t . 2>&1 \| tail -n 4` | unknown |
+| m61-final | J4L2 | 3 | plugin | v2.2 | FAIL | FAIL | 0 | 0 | 1 | - | 0 | `make test 2>&1; echo "EXIT=$?"; echo ---; python3 -m unittes` | unknown |
