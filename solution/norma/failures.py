@@ -71,8 +71,14 @@ MAX_TRUSTED_OUTPUT = 20000
 # for unittest and pytest is its verdict (M7 review: J4 final t1 and t2 piped every run, so nothing was verified).
 TAIL = re.compile(r"^(?P<body>[^|;&`$()]*?(?:&&[^|;&`$()]*?)*)\s*\|\s*tail(?:\s+-n\s*\d+|\s+-\d+)?\s*$", re.S)
 RUNNER = re.compile(r"(?:^|&&)\s*(?:python3?\s+-m\s+(?P<mod>unittest|pytest)|(?P<bin>pytest))\b(?!\S)")
-UNITTEST_VERDICT = re.compile(r"^(?P<ok>OK(?: \([a-z_]+=\d+(?:, [a-z_]+=\d+)*\))?)$|^(?:FAILED \([a-z_]+=\d+(?:, [a-z_]+=\d+)*\)|NO TESTS RAN)$")
-PYTEST_VERDICT = re.compile(r"^=+ (?P<summary>[^=]+?) in [\d.]+s(?: \([\d:]+\))? =+$")
+# What the runners really print last (checked against Python 3.9/3.14 unittest and pytest 8/9 output in
+# tests/fixtures/runner_tails.json). unittest: "Ran N test(s) in Xs", a blank line, then the verdict. pytest: one
+# summary line of counts, with `=` bars unless -q.
+UNITTEST_RAN = re.compile(r"^Ran (?P<n>\d+) tests? in [\d.]+s$")
+UNITTEST_VERDICT = re.compile(r"^(?P<word>OK|FAILED)(?: \((?P<counts>[a-z_ ]+=\d+(?:, [a-z_ ]+=\d+)*)\))?$|^(?P<none>NO TESTS RAN)$")
+PYTEST_WORDS = {"passed", "failed", "error", "errors", "skipped", "deselected", "xfailed", "xpassed", "warning",
+                "warnings", "rerun"}
+PYTEST_SUMMARY = re.compile(r"^(?:=+ )?(?P<summary>no tests ran|\d+ [a-z]+(?:, \d+ [a-z]+)*) in [\d.]+s(?: \([\d:]+\))?(?: =+)?$")
 
 
 def _tail_pipe(command: str) -> Optional[str]:
@@ -82,26 +88,51 @@ def _tail_pipe(command: str) -> Optional[str]:
 
 
 def _runner_verdict(body: str, text: str) -> Optional[str]:
-    """'ok' or 'failed' from a unittest or pytest run's final line (as kept by tail), or None."""
+    """The runner's own verdict on a unittest or pytest run, from the lines tail kept: 'ok', 'failed' or None.
+
+    'ok' only when the runner reports tests that ran and passed: a run of zero tests is 'failed' (Python 3.9
+    prints "Ran 0 tests ... OK" and exits 0), an all-skipped run decides nothing, and so does a verdict line
+    without its count ("OK" alone, `tail -n 1`). This is the runner's report, not a process exit: the pipe's
+    status is tail's."""
     m = RUNNER.search(body.replace("2>&1", " "))
     lines = [l.strip() for l in text.rstrip().split("\n") if l.strip()]
     if not m or not lines or len(text) > MAX_TRUSTED_OUTPUT:
         return None
-    last = lines[-1]
     if m.group("mod") == "unittest":
-        v = UNITTEST_VERDICT.match(last)
-        return None if not v else "ok" if v.group("ok") else "failed"
-    v = PYTEST_VERDICT.match(last)
+        ran = UNITTEST_RAN.match(lines[-2]) if len(lines) > 1 else None
+        v = UNITTEST_VERDICT.match(lines[-1])
+        if not ran or not v:
+            return None
+        n = int(ran.group("n"))
+        if v.group("none") or n == 0:
+            return "failed"
+        if v.group("word") == "FAILED":
+            return "failed"
+        counts = dict((k.strip(), int(c)) for k, c in (x.split("=") for x in (v.group("counts") or "").split(", ") if x))
+        return "ok" if n - counts.get("skipped", 0) > 0 else None
+    v = PYTEST_SUMMARY.match(lines[-1])
     if not v:
         return None
-    words = v.group("summary")
-    if re.search(r"\b(failed|errors?)\b", words) or words.strip() == "no tests ran":
+    if v.group("summary") == "no tests ran":
         return "failed"
-    return "ok" if re.search(r"\bpassed\b", words) else None
+    counts = {}
+    for part in v.group("summary").split(", "):
+        c, word = part.split(" ")
+        if word not in PYTEST_WORDS:
+            return None
+        counts[word] = counts.get(word, 0) + int(c)
+    if counts.get("failed") or counts.get("error") or counts.get("errors"):
+        return "failed"
+    if counts.get("passed"):
+        return "ok"
+    ran = sum(counts.get(w, 0) for w in ("skipped", "xfailed", "xpassed", "rerun"))
+    return "failed" if not ran and counts.get("deselected") else None  # none selected: nothing ran
 
 
 def outcome(command: str, response: Any) -> Tuple[str, str, Optional[int]]:
     """How the task step of a command that exited 0 really went: ("ok" | "failed" | "unknown", step, code).
+    `code` is the step's process exit only when known; it is None when the runner's own verdict line decided
+    (`runner | tail`), because the shell's status is then tail's.
 
     Execution metadata wins: the hook event itself (PostToolUse means exit 0) and Claude Code's
     `hiddenRunFailure`, which it sets when a failure was masked. `cmd; echo "exit=$?"` always
@@ -118,8 +149,8 @@ def outcome(command: str, response: Any) -> Tuple[str, str, Optional[int]]:
         step = _tail_pipe(command)
         if step and not hidden and not response.get("interrupted"):
             verdict = _runner_verdict(step, stdout)
-            if verdict:
-                return verdict, step, (0 if verdict == "ok" else None)
+            if verdict:  # the runner's report on its own step; its exit status stays unknown (None)
+                return verdict, step, None
         return ("failed", command, None) if hidden else ("ok", command, 0)
     body = m.group("body")
     if hidden:
@@ -130,7 +161,7 @@ def outcome(command: str, response: Any) -> Tuple[str, str, Optional[int]]:
     if step:  # `runner | tail; echo $?`: the marker is tail's status, so only the runner's verdict line decides
         lines = stdout.rstrip("\n").split("\n")
         verdict = _runner_verdict(step, "\n".join(lines[:-1])) if len(lines) > 1 else None
-        return (verdict, step, (0 if verdict == "ok" else None)) if verdict else ("unknown", body, None)
+        return (verdict, step, None) if verdict else ("unknown", body, None)
     last = stdout.rstrip("\n").rsplit("\n", 1)[-1].strip()
     hit = re.fullmatch(re.escape(m.group("label").strip()) + r"\s*(\d{1,3})", last)
     if not hit:

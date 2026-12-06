@@ -219,6 +219,86 @@ class Recovery(unittest.TestCase):
         self.assertEqual(self.a._ledger().get("failures", []), [])
 
 
+
+RUNS = json.loads((Path(__file__).parent / "fixtures" / "runner_tails.json").read_text())["runs"]
+
+
+def judged(command, stdout):
+    """'ok' or 'failed' when the runner's own verdict decided, else None (the pipe as a whole, which proves nothing)."""
+    state, step, code = failures.outcome(command, {"stdout": stdout})
+    if step == command:
+        return None
+    assert code is None, (command, code)  # a verdict never poses as a known process exit
+    return state
+
+
+class RealRunnerOutput(unittest.TestCase):
+    """M7 consistency pass: the `| tail` verdicts checked against real unittest and pytest output (Python 3.9 and
+    3.14), tests/fixtures/runner_tails.json. Only a run whose runner reports passing tests is a success; a run of
+    zero tests is a failure (Python 3.9 says "Ran 0 tests ... OK", exit 0); an all-skipped run and a lone verdict
+    line decide nothing."""
+
+    EXPECTED = {"pass": "ok", "fail": "failed", "zero": "failed", "skip": None, "broken": "failed"}
+
+    def test_every_captured_run(self):
+        self.assertEqual(len(RUNS), 90)
+        for e in RUNS:
+            want = self.EXPECTED[e["case"]]
+            if "unittest" in e["command"] and e["command"].endswith("tail -n 1"):
+                want = None  # only "OK" / "FAILED (...)" survives: no test count, so no verdict
+            with self.subTest(python=e["python"], case=e["case"], command=e["command"]):
+                self.assertEqual(judged(e["command"], e["stdout"]), want)
+
+    def test_never_a_success_where_the_runner_failed_or_ran_nothing(self):
+        for e in RUNS:
+            if judged(e["command"], e["stdout"]) == "ok":
+                self.assertEqual(e["runner_exit"], 0, e["command"])
+                self.assertEqual(e["case"], "pass", e["command"])
+
+    def test_the_pipe_exit_is_tails_not_the_runners(self):
+        self.assertEqual({e["pipeline_exit"] for e in RUNS}, {0})
+        self.assertIn(1, {e["runner_exit"] for e in RUNS})
+
+    def test_lines_that_only_look_like_a_verdict(self):
+        u, p = "python3 -m unittest 2>&1 | tail -n 3", "python3 -m pytest -q 2>&1 | tail -n 3"
+        for command, stdout, want in [
+                (u, "OK", None),                                                      # standalone
+                (u, "checking stations\nOK", None),                                  # no test count before it
+                (u, "Ran 2 tests in 0.001s\n\nOK (expected failures=1)", "ok"),
+                (u, "Ran 2 tests in 0.001s\n\nOK (skipped=2)", None),               # nothing actually ran
+                (u, "Ran 2 tests in 0.001s\n\nOK\nextra line", None),              # the verdict is not last
+                (p, "2 passed, 1 warning in 0.01s", "ok"),
+                (p, "3 deselected in 0.01s", "failed"),                               # none selected
+                (p, "1 xfailed in 0.01s", None),
+                (p, "build done in 0.5s", None),                                      # not a pytest summary
+                (p, "note: 1 passed in 0.1s", None)]:
+            with self.subTest(stdout=stdout):
+                self.assertEqual(judged(command, stdout), want)
+
+    def by(self, python, case, runner, n=15):
+        return next(e for e in RUNS if e["python"] == python and e["case"] == case
+                    and e["command"] == f"python3 -m {runner} 2>&1 | tail -n {n}")
+
+    def test_a_zero_test_run_after_a_failure_is_no_recovery_and_does_not_clear_it(self):
+        a = app(project())
+        fail(a, "cd packages/billing && python3 -m unittest", "Exit code 1\nFAILED (failures=1)")
+        zero = self.by("3.9", "zero", "unittest")
+        out = hooks.post_tool_use(a, {"tool_name": "Bash", "tool_input": {"command": zero["command"]},
+                                      "tool_response": {"stdout": zero["stdout"]}})
+        self.assertNotIn("[norma lesson", json.dumps(out or {}))
+        self.assertEqual(len(a._ledger()["failures"]), 2)  # the first failure is kept, and the zero run joins it
+
+    def test_a_real_zero_run_then_a_real_passing_run_offers_the_lesson(self):
+        a = app(project())
+        zero, passed = self.by("3.14", "zero", "unittest"), self.by("3.9", "pass", "pytest -q")
+        hooks.post_tool_use(a, {"tool_name": "Bash", "tool_input": {"command": zero["command"]},
+                                "tool_response": {"stdout": zero["stdout"]}})
+        command = "cd packages/billing && " + passed["command"]
+        out = hooks.post_tool_use(a, {"tool_name": "Bash", "tool_input": {"command": command},
+                                      "tool_response": {"stdout": passed["stdout"]}})
+        self.assertIn("[norma lesson", out["hookSpecificOutput"]["additionalContext"])
+
+
 if __name__ == "__main__":
     unittest.main()
 
@@ -233,9 +313,9 @@ class PipedTestRunnerVerdict(unittest.TestCase):
         o = failures.outcome
         self.assertEqual(o("python3 -m unittest 2>&1 | tail -15", {"stdout": self.NONE_RAN}), ("failed", "python3 -m unittest 2>&1", None))
         self.assertEqual(o("cd services/api && python3 -m unittest -v 2>&1 | tail -n 5", {"stdout": self.PASSED}),
-                         ("ok", "cd services/api && python3 -m unittest -v 2>&1", 0))
-        self.assertEqual(o("python3 -m unittest | tail", {"stdout": "Ran 3 tests\n\nFAILED (failures=1, errors=1)\n"})[0], "failed")
-        self.assertEqual(o("python3 -m unittest | tail", {"stdout": "Ran 3 tests\n\nOK (skipped=1)"})[0], "ok")
+                         ("ok", "cd services/api && python3 -m unittest -v 2>&1", None))  # a verdict, not a known exit
+        self.assertEqual(o("python3 -m unittest | tail", {"stdout": "Ran 3 tests in 0.004s\n\nFAILED (failures=1, errors=1)\n"})[0], "failed")
+        self.assertEqual(o("python3 -m unittest | tail", {"stdout": "Ran 3 tests in 0.004s\n\nOK (skipped=1)"})[0], "ok")
         self.assertEqual(o("pytest -q 2>&1 | tail -3", {"stdout": "...\n========== 3 passed in 0.12s =========="})[0], "ok")
         self.assertEqual(o("python3 -m pytest 2>&1 | tail -3", {"stdout": "==== 1 failed, 2 passed in 0.30s ===="})[0], "failed")
         self.assertEqual(o("pytest | tail -2", {"stdout": "======= no tests ran in 0.01s ======="})[0], "failed")
