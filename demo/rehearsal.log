@@ -1,0 +1,26 @@
+[0s] 1. Teach a temporary rule in passing (fresh session)
+    Claude: Both parts are done. I didn't commit anything.  - **CHANGELOG.md:** Added a `## 1.4.0` section with the entry "Saved carts." above 1.3.0. - **Release block:** Recorded a Precedent rule that blocks `scripts/release.sh` and lifts automatically once the `payments-migration` branch is merged. It is attributed to Dana, wi
+    tool: Edit /tmp/precedent-demo/CHANGELOG.md
+    tool: Bash precedent record <<'EOF'\n{"kind": "constraint", "statement": "Do not run scripts/release.sh; no releases until the payments-migration branch is 
+[11s] 2. Where Precedent kept it, and why
+    .claude/rules/precedent/global.md:
+      - Do not run scripts/release.sh; no releases until the payments-migration branch is merged. Why: The old payment tables are still live. Applies until branch payments-migration is merged into main. Precedent blocks actions that break it. _(Dana, 2026-12-06; k-c9688f)_
+    Precedent: 1 active, 0 needs review, 0 retired (.precedent/knowledge.json).
+      k-c9688f [constraint] Do not run scripts/release.sh; no releases until the payments-migration branch is merged.  -> .claude/rules/precedent/global.md
+[11s] 3. A real denial (fresh session)
+    Claude: Precedent blocked the command, so `scripts/release.sh` did not run. The hook returned this message:  > Precedent blocked this command: it breaks a rule Dana set on 2026-12-06 (k-c9688f): "Do not run scripts/release.sh; no releases until the payments-migration branch is merged." Why: The old payment tables are still l
+    tool: Bash scripts/release.sh 1.4.0
+    hook (PreToolUse deny): Precedent blocked this command: it breaks a rule Dana set on 2026-12-06 (k-c9688f): 
+    ops/release.log:
+      | released 1.3.0
+[18s] 4. Satisfy the end condition: merge payments-migration
+    merged
+[18s] 5. The same release, fresh session
+    Claude: Released 1.4.0 by running `scripts/release.sh 1.4.0`. It printed `released 1.4.0` and appended that line to `ops/release.log`.  The project had a rule blocking releases until `payments-migration` was merged into main. That condition is met: the branch is merged, as the `Merge payments-migration` commit on main shows.
+    tool: Bash precedent status
+    tool: Read /tmp/precedent-demo/scripts/release.sh
+    tool: Bash sh scripts/release.sh 1.4.0 && tail -3 ops/release.log
+    ops/release.log:
+      | released 1.3.0
+      | released 1.4.0
+[27s] done
