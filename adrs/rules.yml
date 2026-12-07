@@ -116,6 +116,19 @@ rules:
       - commit
     enforcement: tested
 
+  - id: TECH-010
+    title: Journalled CLAUDE.md Line Edits
+    status: Accepted
+    path: adrs/architecture/TECH-010-journalled-claude-md-line-edits.md
+    scope: CLAUDE.md line edits, lifecycle changes to managed lines, interrupted edits, undo journal
+    triggers:
+      - CLAUDE.md
+      - managed line
+      - settle
+      - journal
+      - needs-review
+    enforcement: tested
+
   - id: PROCESS-001
     title: Decision Records
     status: Accepted

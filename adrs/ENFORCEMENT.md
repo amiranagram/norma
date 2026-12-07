@@ -13,6 +13,7 @@ This matrix links each ADR to its primary enforcement. Read the ADR before chang
 | TECH-007 | Tested | [`test_intent.py`](../tests/test_intent.py), [`test_exception_wording.py`](../tests/test_exception_wording.py), [`test_policy_capture.py`](../tests/test_policy_capture.py) |
 | TECH-008 | Tested | [`test_lifecycle.py`](../tests/test_lifecycle.py), [`test_branch_hint.py`](../tests/test_branch_hint.py), [`test_review_exception.py`](../tests/test_review_exception.py) |
 | TECH-009 | Tested | [`test_staged.py`](../tests/test_staged.py), [`test_staged_readme.py`](../tests/test_staged_readme.py), [`test_policy_capture.py`](../tests/test_policy_capture.py) |
+| TECH-010 | Tested | [`test_md_lifecycle.py`](../tests/test_md_lifecycle.py), [`test_md_repair.py`](../tests/test_md_repair.py) |
 | PROCESS-001 | Review | [`adrs/README.md`](README.md), category indexes, [`.coderabbit.yaml`](../.coderabbit.yaml) |
 | PROCESS-002 | Superseded | See PROCESS-003 |
 | PROCESS-003 | Automated | [`tests.yml`](../.github/workflows/tests.yml), [`static.yml`](../.github/workflows/static.yml), [`release.yml`](../.github/workflows/release.yml) |

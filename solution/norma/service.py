@@ -84,7 +84,7 @@ class Norma:
         self.guard = guard or SecretGuard(self.root)
         self.now = now
         self.session_id = session_id if session_id is not None else os.environ.get("NORMA_SESSION_ID")
-        self._md_pending: List[Any] = []
+        self._md_notes: List[str] = []  # CLAUDE.md lines left as they are in the current change, for the person
         # Set for a prompt that asked not to remember anything or for no file writes: hooks then
         # read, deliver and enforce, but write nothing (no ledger, no journal, no store change).
         self.read_only = read_only
@@ -122,6 +122,7 @@ class Norma:
         if name:
             return {"result": "rejected", "field": "conditions", "reason": f"the statement waits for branch {name} to merge, "
                     f"but the record has no end condition: add \"conditions\": [{{\"type\": \"branch_merged\", \"branch\": \"{name}\"}}]"}
+        self._md_notes = []
         try:
             with self._lock():
                 data = load_knowledge(self.paths)
@@ -145,17 +146,19 @@ class Norma:
                     if lesson:
                         item["evidence"].update(how="a failed command, then a verified recovery in the same session",
                                                 failed=lesson["failed"], worked=lesson["worked"])
+                    self._md_notes = self.settle_md_edits()  # an interrupted edit is finished before a new one is planned
                     edit = self._plan_md_edit(result, item)
+                    if edit:
+                        item["projection"]["line_hash"] = instructions.line_hash(edit["after"])
                     # Undo data first (secret-checked), then the store, then the person's file.
-                    op = self._append_undo(dict({"date": today, "added": item["id"],
-                                                 "retired": [r for r in result["superseded"] if r.startswith("k-")],
-                                                 "md": {k: edit[k] for k in ("file", "before", "after")} if edit else None},
-                                                **({"md_check": True} if edit else {})))
+                    self._append_undo(dict({"date": today, "added": item["id"],
+                                            "retired": [r for r in result["superseded"] if r.startswith("k-")],
+                                            "md": {k: edit[k] for k in ("file", "before", "after")} if edit else None},
+                                           **({"md_check": True} if edit else {})))
                     data["items"] = new_items
                     save_knowledge(self.paths, data, self.guard)
                     if edit:
-                        persist(self.root / edit["file"], edit["new_text"], self.guard, check=edit["after"])
-                        self._append_undo({"md_settled": op, "state": "done", "date": today})
+                        self._md_notes += self.settle_md_edits()
                         result["md_file"] = edit["file"]
                     projector.reconcile(self.paths, data["items"], self.guard)
                 if result["action"] in ("added", "duplicate") and record["cue"]:
@@ -173,7 +176,7 @@ class Norma:
             return {"result": "rejected", "field": "record", "reason": str(e)}
         except StoreCorrupt as e:
             return {"result": "error", "reason": str(e) + ". Nothing was changed; run `norma repair` to restore the last good copy."}
-        out = self._describe(result, data["items"], record)
+        out = self._with_notes(self._describe(result, data["items"], record))
         if self._resolved_scope and out.get("result") == "recorded":
             out["scope_resolved"] = self._resolved_scope
             out["message"] += f" Scope: {self._resolved_scope}."
@@ -275,8 +278,8 @@ class Norma:
             path = self.root / target["file"]
             text = path.read_text(encoding="utf-8")
             after = (target["prefix"] or "- ") + new_line
-            return {"file": target["file"], "before": target["raw"], "after": after,
-                    "new_text": instructions.replace_line(text, target["raw"], after)}
+            instructions.replace_line(text, target["raw"], after)  # raises LineChanged if the line moved on
+            return {"file": target["file"], "before": target["raw"], "after": after}
         if result.get("takeover"):
             rel = item["projection"]["file"]
             text = (self.root / rel).read_text(encoding="utf-8")
@@ -286,8 +289,7 @@ class Norma:
                 return None
             m = instructions.PREFIX.match(before)
             after = (m.group("prefix") if m else "- ") + new_line
-            return {"file": rel, "before": before, "after": after,
-                    "new_text": instructions.replace_line(text, before, after)}
+            return {"file": rel, "before": before, "after": after}
         return None
 
     def _undo_entries(self) -> List[Dict[str, Any]]:
@@ -322,7 +324,8 @@ class Norma:
             self.settle_md_edits()  # an interrupted CLAUDE.md edit is finished first, so it can be reverted
             entries = self._undo_entries()
             done = {e["undo_of"] for e in entries if "undo_of" in e}
-            live = [e for e in entries if "op" in e and e["op"] not in done]
+            # Journal entries of a rename or a review only follow the item's status; they are not changes to undo.
+            live = [e for e in entries if "op" in e and _undo_ids(e) and e["op"] not in done]
             todo = [e for e in live if target is None or target in _undo_ids(e)]
             if target is None and self.session_id:
                 own = [e for e in todo if e.get("session") == str(self.session_id)[:80]]
@@ -352,7 +355,8 @@ class Norma:
                 text = path.read_text(encoding="utf-8")
                 try:
                     if md["after"] is None:
-                        new_text = instructions.insert_after(text, md.get("anchor"), md["before"], md.get("following"))
+                        new_text = instructions.put_back(text, md["before"], md.get("anchor"), md.get("following"),
+                                                         md.get("prev"), md.get("next"))
                     else:
                         new_text = instructions.replace_line(text, md["after"], md["before"])
                 except instructions.LineChanged as e:
@@ -452,38 +456,33 @@ class Norma:
             item = domain.find_item(data["items"], item_id)
             if item is None or item["status"] not in ("active", "needs-review"):
                 return {"result": "rejected", "reason": f"{item_id} is not an active item"}
-            self._md_pending = []
+            self.settle_md_edits()
+            self._md_notes = []
             self._retire_with_undo(item, "forgotten at the user's request", today, data["items"])
             save_knowledge(self.paths, data, self.guard)
-            self._apply_md_pending()
+            self._md_notes += self.settle_md_edits()
             projector.reconcile(self.paths, data["items"], self.guard)
-        return {"result": "retired", "item": item_id}
+        return self._with_notes({"result": "retired", "item": item_id})
+
+    def _with_notes(self, result: Dict[str, Any]) -> Dict[str, Any]:
+        if self._md_notes:
+            result["md_conflicts"] = list(self._md_notes)
+        return result
 
     def _retire_with_undo(self, item: Dict[str, Any], reason: str, today: str,
-                          items: Optional[List[Dict[str, Any]]] = None) -> None:
-        """Retire an item (recording undo data first); a CLAUDE.md line it lives in is removed after saving.
+                          items: Optional[List[Dict[str, Any]]] = None) -> bool:
+        """Retire an item (recording undo data first); a CLAUDE.md line it lives in is removed after saving (True).
         Its active exceptions end with it, in the same undo entry."""
-        md, new_text = None, None
-        if item.get("projection"):
-            rel = item["projection"]["file"]
-            text = (self.root / rel).read_text(encoding="utf-8")
-            raw = instructions.managed_line_for(text, item["id"])
-            if raw is not None:
-                lines = text.split("\n")
-                idx = lines.index(raw)
-                md = {"file": rel, "before": raw, "after": None, "anchor": lines[idx - 1] if idx > 0 else None,
-                      "following": lines[idx + 1] if idx + 1 < len(lines) else None}
-                new_text = instructions.replace_line(text, raw, None)
+        md = self._removal(item, "remove")
         children = [c for c in items or [] if c.get("narrows") == item["id"] and c["status"] in ("active", "needs-review")
                     and (reason.startswith("ended") or reason.startswith("forgotten"))]
-        op = self._append_undo(dict({"date": today, "added": None, "retired": [item["id"]] + [c["id"] for c in children],
-                                     "md": md}, **({"md_check": True} if md else {})))
+        self._append_undo(dict({"date": today, "added": None, "retired": [item["id"]] + [c["id"] for c in children],
+                                "md": md}, **({"md_check": True} if md else {})))
         domain.retire(item, reason, today)
         for c in children:
             how = "was forgotten" if reason.startswith("forgotten") else "ended"
             domain.retire(c, f"ended: the rule it was an exception to ({item['id']}) {how}", today)
-        if md:
-            self._md_pending.append((md["file"], new_text, op))
+        return md is not None
 
     def retire_orphans(self) -> List[str]:
         """Retire exceptions whose rule is no longer in force. Undoing their rule's retirement restores them."""
@@ -503,18 +502,81 @@ class Norma:
                 projector.reconcile(self.paths, data["items"], self.guard)
         return [i["id"] for i in gone]
 
-    def _apply_md_pending(self) -> None:
-        for rel, new_text, op in getattr(self, "_md_pending", []):
-            persist(self.root / rel, new_text, self.guard, check="")
-            if op:
-                self._append_undo({"md_settled": op, "state": "done", "date": self.now().date().isoformat()})
-        self._md_pending = []
+    # ---- CLAUDE.md lines: planned into the journal, applied by settle_md_edits
+    def _norma_line(self, item: Dict[str, Any], verb: str) -> Optional[Tuple[str, str, str]]:
+        """(file, text, line) of the CLAUDE.md line Norma wrote for the item. A line a person edited since is left
+        alone and reported (None)."""
+        proj = item.get("projection") or {}
+        if not proj.get("file"):
+            return None
+        try:
+            text = (self.root / proj["file"]).read_text(encoding="utf-8")
+        except OSError:
+            return None
+        raw = instructions.managed_line_for(text, item["id"])
+        if raw is None:
+            return None
+        if proj.get("line_hash") and instructions.line_hash(raw) != proj["line_hash"]:
+            self._md_notes.append(f"{proj['file']}: the line of {item['id']} was edited by hand, so Norma did not "
+                                  f"{verb} it; it is kept as it is")
+            return None
+        return proj["file"], text, raw
 
-    # ---- CLAUDE.md edits an interrupted change left undone
+    def _removal(self, item: Dict[str, Any], verb: str) -> Optional[Dict[str, Any]]:
+        found = self._norma_line(item, verb)
+        if not found:
+            return None
+        rel, text, raw = found
+        lines = text.split("\n")
+        return dict({"file": rel, "before": raw, "after": None}, **instructions.neighbours(lines, lines.index(raw)))
+
+    def _journal_line(self, item: Dict[str, Any], expect: str, md: Dict[str, Any], today: str) -> None:
+        """A CLAUDE.md edit that follows the item into `expect`; written before the store, applied after it."""
+        self._append_undo({"date": today, "item": item["id"], "expect": expect, "md": md, "md_check": True})
+
+    def _hold_line(self, item: Dict[str, Any], today: str) -> bool:
+        """A rule awaiting review leaves CLAUDE.md (it is not an instruction while uncertain); its place is kept
+        in the store so confirming it puts it back."""
+        md = self._removal(item, "take out while it awaits review")
+        if not md:
+            return False
+        m = instructions.PREFIX.match(md["before"])
+        item["projection"]["held"] = dict({k: md[k] for k in ("anchor", "following", "prev", "next")},
+                                          prefix=m.group("prefix") if m else "- ")
+        self._journal_line(item, "needs-review", md, today)
+        return True
+
+    def _return_line(self, item: Dict[str, Any], today: str) -> None:
+        """A confirmed rule goes back to its place in CLAUDE.md, or to a rule file if that place is gone."""
+        proj = item.get("projection") or {}
+        held = proj.pop("held", None)
+        if held is None:
+            return
+        after = held.pop("prefix", "- ") + projector.line(item)[2:]
+        try:
+            text = (self.root / proj["file"]).read_text(encoding="utf-8")
+            instructions.put_back(text, after, held["anchor"], held["following"], held.get("prev"), held.get("next"))
+        except (OSError, instructions.LineChanged):
+            item.pop("projection", None)
+            return
+        proj["line_hash"] = instructions.line_hash(after)
+        self._journal_line(item, "active", dict({"file": proj["file"], "before": None, "after": after}, **held), today)
+
+    def _rewrite_line(self, item: Dict[str, Any], found: Optional[Tuple[str, str, str]], today: str) -> bool:
+        if not found:
+            return False
+        rel, _, raw = found
+        m = instructions.PREFIX.match(raw)
+        after = (m.group("prefix") if m else "- ") + projector.line(item)[2:]
+        item["projection"]["line_hash"] = instructions.line_hash(after)
+        self._journal_line(item, "active", {"file": rel, "before": raw, "after": after}, today)
+        return True
+
     def settle_md_edits(self) -> List[str]:
-        """Under the lock: finish each flagged CLAUDE.md edit that has no settled mark. Completed when the line is
-        still as the change left it, recognised when the edit already landed, and kept when a person changed the
-        line meanwhile (returned once, as a conflict). Each entry is settled once, so a second run changes nothing."""
+        """Under the lock: the one path that changes CLAUDE.md lines. Applies each journalled edit that has no settled
+        mark, in order, each against the file as the edits before it left it, so edits to one file compose. An edit
+        is completed when the line is still as planned, recognised when it already landed (an interrupted run), and
+        kept when a person changed the line meanwhile (returned once, as a conflict). A second run changes nothing."""
         if self.read_only:
             return []
         try:
@@ -537,31 +599,46 @@ class Norma:
                 except SecretRejected:
                     state = "withheld"
             if state in ("conflict", "withheld"):
-                conflicts.append(f"{md['file']}: an interrupted change ({e.get('added') or e['retired'][0]}) could not "
-                                 f"be finished because the line was changed since; it is kept as it is"
+                conflicts.append(f"{md['file']}: a change to the line of {self._md_subject(e)[0]} could not be made "
+                                 f"because the line or the lines around it were changed by hand; it is kept as it is"
                                  if state == "conflict" else f"{md['file']}: an interrupted change was withheld (possible secret)")
             self._append_undo({"md_settled": op, "state": state, "date": today})
         return conflicts
 
+    @staticmethod
+    def _md_subject(entry: Dict[str, Any]) -> Tuple[str, str]:
+        """The item a journalled edit follows, and the status that item must still have for the edit to apply."""
+        if entry.get("added"):
+            return entry["added"], "active"
+        if entry.get("retired"):
+            return entry["retired"][0], "retired"
+        return entry.get("item") or "?", entry.get("expect") or "?"
+
     def _md_settlement(self, entry: Dict[str, Any], md: Dict[str, Any], items: List[Dict[str, Any]]):
+        rid, expect = self._md_subject(entry)
+        item = domain.find_item(items, rid)
+        if item is None or item["status"] != expect:
+            return "obsolete", None
         try:
             text = (self.root / md["file"]).read_text(encoding="utf-8")
         except OSError:
             return "conflict", None
         lines = text.split("\n")
+        if md["before"] is None:  # a confirmed rule's line goes back to its place
+            if md["after"] in lines:
+                return "landed", None
+            try:
+                return "finished", instructions.put_back(text, md["after"], md.get("anchor"), md.get("following"),
+                                                         md.get("prev"), md.get("next"))
+            except instructions.LineChanged:
+                return "conflict", None
         if md["after"] is not None:  # a replacement: the new line takes the old one's place
-            item = domain.find_item(items, entry.get("added") or "")
-            if item is None or item["status"] != "active":
-                return "obsolete", None
             if md["after"] in lines:
                 return "landed", None
             if lines.count(md["before"]) == 1:
                 return "finished", instructions.replace_line(text, md["before"], md["after"])
             return "conflict", None
-        rid = (entry.get("retired") or [None])[0]  # a removal (forget, end): the retired rule's line goes
-        item = domain.find_item(items, rid or "")
-        if item is None or item["status"] != "retired":
-            return "obsolete", None
+        # a removal (forget, end, review): the line goes
         if lines.count(md["before"]) == 1:
             return "finished", instructions.replace_line(text, md["before"], None)
         if md["before"] not in lines and instructions.managed_line_for(text, rid) is None:
@@ -594,8 +671,9 @@ class Norma:
                 data = load_knowledge(self.paths)
             except StoreCorrupt:
                 return []
+            notes = self.settle_md_edits()  # an interrupted edit lands before new ones are planned from the file
             before = json.dumps(data, sort_keys=True)
-            self._md_pending = []
+            self._md_notes = []
             for item in data["items"]:
                 if item["status"] not in ("active", "needs-review"):
                     continue
@@ -604,39 +682,30 @@ class Norma:
                     ev = lifecycle.check_targets(repo, item)
                 if ev is None:
                     continue
+                journalled = False
                 if ev["event"] == "ended":
-                    self._retire_with_undo(item, "ended: " + ev["reason"], today, data["items"])
+                    journalled = self._retire_with_undo(item, "ended: " + ev["reason"], today, data["items"])
                 elif ev["event"] == "review" and item["status"] == "active":
                     item["status"] = "needs-review"
                     item["status_reason"] = ev["reason"]
                     item["rev"] += 1
                     item["revisions"].append({"rev": item["rev"], "date": today, "change": "needs review: " + ev["reason"]})
+                    journalled = self._hold_line(item, today)
                 elif ev["event"] == "updated":
-                    old_line = self._managed_line(item)
+                    found = self._norma_line(item, "update")
                     lifecycle.rewrite_reference(item, ev["old"], ev["new"], repo, today)
-                    if old_line:
-                        rel, raw, text = old_line
-                        m = instructions.PREFIX.match(raw)
-                        after = (m.group("prefix") if m else "- ") + projector.line(item)[2:]
-                        self._md_pending.append((rel, instructions.replace_line(text, raw, after)))
+                    journalled = self._rewrite_line(item, found, today)
                     ev["statement"] = item["statement"]
+                if journalled:
+                    ev["md_file"] = item["projection"]["file"]
                 events.append(ev)
             if json.dumps(data, sort_keys=True) != before:
                 save_knowledge(self.paths, data, self.guard)
-                self._apply_md_pending()
+                notes += self.settle_md_edits()
                 projector.reconcile(self.paths, data["items"], self.guard)
+        for note in dict.fromkeys(self._md_notes + notes):
+            events.append({"event": "conflict", "reason": note})
         return events
-
-    def _managed_line(self, item: Dict[str, Any]):
-        if not item.get("projection"):
-            return None
-        rel = item["projection"]["file"]
-        try:
-            text = (self.root / rel).read_text(encoding="utf-8")
-        except OSError:
-            return None
-        raw = instructions.managed_line_for(text, item["id"])
-        return (rel, raw, text) if raw else None
 
     def _set_status(self, item_id: str, allowed: tuple, apply: Callable[[Dict[str, Any], str], None]) -> Optional[str]:
         today = self.now().date().isoformat()
@@ -645,11 +714,12 @@ class Norma:
             item = domain.find_item(data["items"], item_id)
             if item is None or item["status"] not in allowed:
                 return None
-            self._md_pending = []
+            self.settle_md_edits()
+            self._md_notes = []
             self._items = data["items"]
             apply(item, today)
             save_knowledge(self.paths, data, self.guard)
-            self._apply_md_pending()
+            self._md_notes += self.settle_md_edits()
             projector.reconcile(self.paths, data["items"], self.guard)
         return item_id
 
@@ -668,6 +738,7 @@ class Norma:
             item["evidence"]["commit"] = git_head(self.root) or item["evidence"].get("commit")
             item["rev"] += 1
             item["revisions"].append({"rev": item["rev"], "date": today, "change": "confirmed after review"})
+            self._return_line(item, today)
         done = self._set_status(item_id, ("needs-review",), apply)
         if not done:  # an active lesson Norma observed: the user confirms it, so it may guard
 
@@ -677,13 +748,13 @@ class Norma:
                     item["rev"] += 1
                     item["revisions"].append({"rev": item["rev"], "date": today, "change": "confirmed by the user"})
             done = self._set_status(item_id, ("active",), confirm_observed)
-        return {"result": "confirmed", "item": item_id} if done else {"result": "rejected", "reason": f"{item_id} is not waiting for review"}
+        return self._with_notes({"result": "confirmed", "item": item_id}) if done else {"result": "rejected", "reason": f"{item_id} is not waiting for review"}
 
     def end(self, item_id: str) -> Dict[str, Any]:
         """The user said the item's condition is met."""
         done = self._set_status(item_id, ("active", "needs-review"),
                                 lambda item, today: self._retire_with_undo(item, "ended: the user said it no longer applies", today, self._items))
-        return {"result": "ended", "item": item_id} if done else {"result": "rejected", "reason": f"{item_id} is not an active item"}
+        return self._with_notes({"result": "ended", "item": item_id}) if done else {"result": "rejected", "reason": f"{item_id} is not an active item"}
 
     def reconcile(self, force: bool = False) -> Dict[str, List[str]]:
         with self._lock():

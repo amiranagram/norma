@@ -13,3 +13,4 @@ Open only the decisions relevant to the change.
 | [TECH-007](TECH-007-exceptions-need-the-users-words.md) | Accepted | A narrower rule is an exception only when the user's own words limit it. |
 | [TECH-008](TECH-008-observable-end-conditions-and-watched-targets.md) | Accepted | Rules end on observable conditions; moved targets are followed only on certain evidence. |
 | [TECH-009](TECH-009-read-only-staged-commit-check.md) | Accepted | `norma check --staged` reads the policy from the index and writes nothing. |
+| [TECH-010](TECH-010-journalled-claude-md-line-edits.md) | Accepted | Every change to a Norma line in CLAUDE.md is journalled, composed per file, and finished after an interruption. |

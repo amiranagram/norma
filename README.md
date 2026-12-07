@@ -137,7 +137,7 @@ The check compares staged paths with `HEAD`, lets exceptions through, evaluates 
 | `.claude/rules/norma/*.md` | yes | Rule files generated from the store; hand edits are detected and kept |
 | `.norma/local/` | no, it ignores itself | A lock, a backup, the undo log and session metadata (pruned after 7 days) |
 
-Norma changes a `CLAUDE.md` file only when a rule replaces one of its lines: that one line, in place.
+Norma changes a `CLAUDE.md` file only when a rule replaces one of its lines: that one line, in place. Afterwards it changes only the lines it wrote: it removes one when its rule ends, renames a file in it when that file moves, and takes it out while the rule awaits review (`norma confirm` puts it back). A line you edited is left as you wrote it, and Norma tells you. An edit interrupted mid-way is finished at the next session start.
 
 - Norma stores rules, never prompts, transcripts or command output. To tell an exception from a replacement, it reads the relevant turns of the current transcript at that moment and keeps nothing from them.
 - Every write is checked against the values in your `.env*` files, secret-named environment variables and known token formats. A match is refused before it reaches disk.

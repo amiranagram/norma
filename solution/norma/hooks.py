@@ -199,9 +199,9 @@ def session_start(app: Norma, data: Dict[str, Any]) -> Optional[Dict[str, Any]]:
             notices.append(f"Norma removed {purged} stored item(s) that matched a secret value.")
         app.retire_orphans()
         events = app.check_lifecycle()
-        if events:  # the person sees every change; Claude's fresh context already reflects them
+        if events:  # the person sees every change; Claude, those its context may not reflect yet
             user_notices.append(lifecycle_notice(events))
-            context_notices.extend(lifecycle_notice([e for e in events if e["event"] in ("review", "note")]).split("\n"))
+            context_notices.extend(lifecycle_notice([e for e in events if in_context(e)]).split("\n"))
         if data.get("source") == "resume":
             context_notices.append(correction_notice(app.corrections()))
         report = app.reconcile()
@@ -243,6 +243,12 @@ def correction_notice(changes) -> str:
     return "\n".join(lines)
 
 
+def in_context(event) -> bool:
+    """Events Claude is told about at once: reviews and notes, and any change to a CLAUDE.md line, since that file
+    may have been read before the change."""
+    return event["event"] in ("review", "note") or bool(event.get("md_file"))
+
+
 def lifecycle_notice(events) -> str:
     """One line per lifecycle event; each event happens once, so each is explained once."""
     lines = []
@@ -256,6 +262,8 @@ def lifecycle_notice(events) -> str:
             lines.append(f"Norma: rule {e['item']} (\"{e['statement']}\") needs review: {e['reason']}. It is not applied "
                          f"until confirmed. Ask the user; then `norma confirm {e['item']}` if it still holds as written, "
                          f"`norma forget {e['item']}` if not, or record a corrected rule that supersedes it.")
+        elif e["event"] == "conflict":
+            lines.append(f"Norma: {e['reason']}.")
         elif e["event"] == "note":
             lines.append(f"Norma: {e['reason']} ({e['item']}: \"{e['statement']}\"). "
                          f"If the user says it is over, run `norma end {e['item']}`.")
@@ -504,7 +512,7 @@ def post_tool_use(app: Norma, data: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         if GIT_OR_MOVE.search(command + " "):
             events = app.check_lifecycle()
             parts += [correction_notice(app.corrections()),
-                      lifecycle_notice([e for e in events if e["event"] in ("review", "note")])]
+                      lifecycle_notice([e for e in events if in_context(e) or e["event"] == "conflict"])]
         if any(parts):
             return _ctx("PostToolUse", "\n".join(p for p in parts if p))
         return None

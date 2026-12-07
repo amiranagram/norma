@@ -113,16 +113,49 @@ def managed_line_for(text: str, item_id: str) -> Optional[str]:
     return hits[0] if len(hits) == 1 else None
 
 
-def insert_after(text: str, anchor: Optional[str], raw: str, following: Optional[str] = None) -> str:
-    """Put a deleted line back between its former neighbours (`anchor` before it, `following` after it)."""
+def is_managed(raw: str) -> bool:
+    return bool(MANAGED.search(raw))
+
+
+def line_hash(raw: str) -> str:
+    """What Norma wrote on a line, kept with the item, so a line a person edited since is told apart."""
+    return hashlib.sha1(raw.encode()).hexdigest()[:8]
+
+
+def neighbours(lines: List[str], idx: int) -> Dict[str, Optional[str]]:
+    """Where lines[idx] is: the nearest lines around it that Norma does not manage (they still mark the place after
+    other Norma lines beside it are removed or rewritten), and its immediate neighbours (its place among those)."""
+    return {"anchor": next((lines[i] for i in range(idx - 1, -1, -1) if not is_managed(lines[i])), None),
+            "following": next((lines[i] for i in range(idx + 1, len(lines)) if not is_managed(lines[i])), None),
+            "prev": lines[idx - 1] if idx > 0 else None, "next": lines[idx + 1] if idx + 1 < len(lines) else None}
+
+
+def put_back(text: str, raw: str, anchor: Optional[str], following: Optional[str] = None,
+             prev: Optional[str] = None, nxt: Optional[str] = None) -> str:
+    """Put a removed line back between `anchor` and `following`, with only Norma lines allowed between the two;
+    among those, after `prev` or before `nxt` when either is still there, otherwise last."""
     lines = text.split("\n")
     if raw in lines:
         raise LineChanged("the line is already there")
-    if anchor is None:
-        return "\n".join([raw] + lines)
-    hits = [i for i, l in enumerate(lines) if l == anchor
-            and (following is None or (i + 1 < len(lines) and lines[i + 1] == following))]
+
+    def gap_end(i: int) -> Optional[int]:
+        j = i + 1
+        while j < len(lines) and lines[j] != following and is_managed(lines[j]):
+            j += 1
+        if following is None:
+            return j
+        return j if j < len(lines) and lines[j] == following else None
+    starts = [-1] if anchor is None else [i for i, l in enumerate(lines) if l == anchor]
+    hits = [(i, gap_end(i)) for i in starts if gap_end(i) is not None]
     if len(hits) != 1:
         raise LineChanged("the lines around it changed, so it is unclear where it was")
-    lines.insert(hits[0] + 1, raw)
+    i, j = hits[0]
+    gap = lines[i + 1:j]
+    if prev is not None and (prev == anchor or prev in gap):
+        at = i + 1 + (gap.index(prev) + 1 if prev in gap else 0)
+    elif nxt is not None and nxt in gap:
+        at = i + 1 + gap.index(nxt)
+    else:
+        at = j
+    lines.insert(at, raw)
     return "\n".join(lines)
