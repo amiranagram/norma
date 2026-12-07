@@ -143,7 +143,8 @@ class Capture(unittest.TestCase):
         self.assertEqual(self.enable()["result"], "pending")
         self.assertEqual(self.exception("migrations/legacy/README.md", said="Only migrations/legacy/README.md is exempt.")["result"], "recorded")
         self.assertEqual(self.enable()["result"], "enabled")
-        self.assertNotIn("staged_check", open(os.path.join(self.root, ".norma/local/unresolved-exceptions.json")).read())
+        with open(os.path.join(self.root, ".norma/local/unresolved-exceptions.json")) as f:
+            self.assertNotIn("staged_check", f.read())
 
     def test_a_rule_without_a_file_guard_is_told_how_to_add_one_and_keep_its_exceptions(self):
         # A freeze recorded without a guard gets one added without losing its exception.

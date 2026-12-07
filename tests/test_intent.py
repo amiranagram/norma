@@ -18,7 +18,10 @@ REVISED = {"kind": "decision", "statement": "Use the wrapper key \"result\" inst
 def say(app, text):
     """A typed user turn, as Claude Code writes it to the session transcript, then the hook's note."""
     path = app.root / ".transcript.jsonl"
-    n = sum(1 for _ in open(path)) if path.exists() else 0
+    n = 0
+    if path.exists():
+        with open(path) as f:
+            n = sum(1 for _ in f)
     with open(path, "a") as f:
         f.write(json.dumps({"type": "user", "promptId": f"p{n}", "message": {"role": "user", "content": text}}) + "\n")
     app.note_transcript(str(path))
