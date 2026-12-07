@@ -512,6 +512,24 @@ class ChainedFailureAttribution(unittest.TestCase):
         self.assertEqual(self.a._ledger().get("failures", []), [])
         self.assertEqual(tally(self.root), {})
 
+    def test_a_cd_that_failed_means_the_runner_never_started(self):
+        import subprocess
+        command = "cd missing-package && " + self.RUN
+        run = subprocess.run(["bash", "-c", command], cwd=self.root, capture_output=True, text=True)
+        self.assertEqual(run.returncode, 1)
+        self.assertIn("No such file or directory", run.stderr)  # bash's own cd error, no runner output
+        fail(self.a, command, f"Exit code {run.returncode}\n{run.stderr}")
+        self.hidden(command + ' 2>&1; echo "exit=$?"', run.stderr + "exit=1\n", tid="m1")
+        self.assertEqual(self.a._ledger().get("failures", []), [])
+        self.assertEqual(tally(self.root), {})
+        # The control: the directory exists and the runner itself fails.
+        command = "cd packages/billing && " + self.RUN
+        hooks.post_tool_use_failure(self.a, {"tool_name": "Bash", "tool_input": {"command": command}, "prompt_id": "p1",
+                                             "error": "Exit code 1\n" + self.failed, "tool_use_id": "c1",
+                                             "cwd": str(self.root)})
+        self.assertEqual([(f["cmd"], f["exit"]) for f in self.a._ledger()["failures"]], [(command, 1)])
+        self.assertEqual([(p["cmd"], len(p["events"])) for p in tally(self.root).values()], [(command, 1)])
+
     def test_an_exit_that_is_the_steps_own_still_counts(self):
         for command in ("npm test", "cd packages/billing && npm test", "make setup; npm test", "cat input | npm test"):
             fail(self.a, command)

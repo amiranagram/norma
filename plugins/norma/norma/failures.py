@@ -268,8 +268,8 @@ def signature(command: str, root: Path) -> Optional[Dict[str, Any]]:
         step = step.replace(prefix, "" if prefix.endswith("/") else ".")
     step = re.sub(r"^cd \.? && ", "", " ".join(step.split()))
     verified = all(sep in ("&&", "") for sep in seps[last_goal:]) and "&" not in seps
-    # A non-zero exit of the whole line is the step's own only when the step ran last and surely ran: nothing
-    # follows it, and only `cd`s are joined to it by `&&` (a failed `cd` fails the step, which includes it).
+    # A non-zero exit of the whole line can be the step's own only when nothing follows it and only `cd`s are
+    # joined to it by `&&`; failed_step() also checks that those `cd`s lead somewhere, so the step ran.
     n = last_goal
     while n > 0 and seps[n - 1] == "&&" and _argv(texts[n - 1])[:1] == ["cd"]:
         n -= 1
@@ -311,15 +311,37 @@ def _reported(command: str, text: str) -> Optional[Tuple[str, str]]:
     return (step, verdict) if verdict else None
 
 
-def failed_step(command: str, code: Optional[int], text: str, root: Path) -> Optional[Tuple[str, Optional[int]]]:
+def _cds_resolve(command: str, cwd: Path) -> bool:
+    """Every `cd` joined by `&&` to the line's last step names a directory that exists, followed from `cwd`.
+    Otherwise a failed `cd` may have ended the line before the step started. A target that cannot be
+    resolved without the shell (`$VAR`, `cd -`, options) counts as not resolved."""
+    texts, seps = split_shell(command)
+    n = max(i for i, t in enumerate(texts) if _argv(t))
+    here = Path(cwd)
+    cds = []
+    while n > 0 and seps[n - 1] == "&&" and _argv(texts[n - 1])[:1] == ["cd"]:
+        n -= 1
+        cds.insert(0, _argv(texts[n]))
+    for argv in cds:
+        if len(argv) != 2 or "$" in argv[1] or argv[1].startswith("-"):
+            return False
+        here = here / os.path.expanduser(argv[1])
+        if not here.is_dir():
+            return False
+    return True
+
+
+def failed_step(command: str, code: Optional[int], text: str, root: Path,
+                cwd: Optional[str] = None) -> Optional[Tuple[str, Optional[int]]]:
     """For a command line that failed as a whole: (the task step the failure is evidence against, its exit code
     or None), or None when the evidence does not identify that step. `code` is the line's exit status, or None
     when Claude Code only flagged a hidden failure; neither names a step by itself. The status counts when it
-    is the step's own (`owns_exit`); otherwise only the runner's own report can name a failed test step."""
+    is the step's own (`owns_exit`) and its `cd`s lead to existing directories (from `cwd`, else the root);
+    otherwise only the runner's own report can name a failed test step."""
     sig = signature(command, root)
     if sig is None:
         return None
-    if code is not None and sig["owns_exit"]:
+    if code is not None and sig["owns_exit"] and _cds_resolve(command, Path(cwd or root)):
         return command, code
     found = _reported(command, text)
     return (found[0], None) if found and found[1] == "failed" else None

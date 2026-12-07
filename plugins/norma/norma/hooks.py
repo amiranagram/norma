@@ -473,7 +473,7 @@ def post_tool_use_failure(app: Norma, data: Dict[str, Any]) -> Optional[Dict[str
     if code:
         error = str(data.get("error") or "")
         # The line's exit names the task step only when it is the step's own, or the runner's report says it failed.
-        found = failed_step(command, code, error.split("\n", 1)[1] if "\n" in error else "", app.root)
+        found = failed_step(command, code, error.split("\n", 1)[1] if "\n" in error else "", app.root, data.get("cwd"))
         if found:
             step, step_code = found
             app.observe_failure(step, step_code, data.get("prompt_id"))
@@ -492,7 +492,7 @@ def post_tool_use(app: Norma, data: Dict[str, Any]) -> Optional[Dict[str, Any]]:
             stdout = str(response.get("stdout") or "")
             text = "\n".join(t for t in (stdout, str(response.get("stderr") or "")) if t)
             # Only the marker's code for its own step, or the runner's own report, names the step that failed.
-            found = failed_step(step, code, text, app.root)
+            found = failed_step(step, code, text, app.root, data.get("cwd"))
             if found:
                 step, code = found
                 app.observe_failure(step, code, data.get("prompt_id"))
