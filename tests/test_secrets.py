@@ -65,6 +65,11 @@ class TokenPatterns(unittest.TestCase):
         self.assertTrue(self.flagged("the value is Zx9Qw2Lm8Np4Rt6Vb1Kc3Hd5Jf7Gs0Ty"))
         self.assertTrue(self.flagged("d41d8cd98f00b204e9800998ecf8427ed41d8cd9"))  # 40 hex
 
+    def test_a_path_is_judged_by_its_long_segments(self):
+        # macOS's per-user temp folder: a lowercase-and-digits segment next to the capital T folder is no secret
+        self.assertFalse(self.flagged("/private/var/folders/q2/p1t6rgxj5fj32g1dc7dmd49r0000gn/T/repo/notes.md"))
+        self.assertTrue(self.flagged("/srv/keys/Zx9Qw2Lm8Np4Rt6Vb1Kc3Hd5Jf7Gs0Ty/config"))
+
 
 class KnownValues(unittest.TestCase):
     def test_values_from_env_files_are_flagged_even_if_innocent_looking(self):

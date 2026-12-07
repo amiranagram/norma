@@ -80,10 +80,12 @@ def looks_random(token: str) -> bool:
     t = token.strip("=.-_/")
     if len(t) < 24:
         return False
-    if "/" in t or t.count(".") >= 2 or t.count("-") >= 3:  # paths, dotted names, kebab words
-        parts = re.split(r"[/.\-]", t)
-        if all(len(p) < 20 for p in parts):
-            return False
+    if "/" in t or t.count(".") >= 2 or t.count("-") >= 3:  # paths, dotted names, kebab words: judge long parts alone
+        return any(_random_chars(p) for p in re.split(r"[/.\-]", t) if len(p) >= 20)
+    return _random_chars(t)
+
+
+def _random_chars(t: str) -> bool:
     classes = sum(bool(re.search(p, t)) for p in (r"[a-z]", r"[A-Z]", r"[0-9]"))
     if classes < 3:
         return False

@@ -5,7 +5,7 @@ import shutil
 import tempfile
 from pathlib import Path
 
-ROOT = tempfile.mkdtemp(prefix="norma-tests-")
+ROOT = os.path.realpath(tempfile.mkdtemp(prefix="norma-tests-"))  # macOS: /var is a link to /private/var
 atexit.register(shutil.rmtree, ROOT, True)
 os.environ["TMPDIR"] = tempfile.tempdir = ROOT
 
