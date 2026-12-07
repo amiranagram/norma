@@ -21,8 +21,9 @@ from .failures import GOAL_WORDS, same_task
 
 THRESHOLD = 2
 MACHINE_EXITS = {124, 126, 127, 130, 137, 139, 143}
+# ENOTFOUND is matched as the exact DNS error code: case-insensitively it is inside "ModuleNotFoundError".
 TRANSIENT = re.compile(
-    r"ETIMEDOUT|ECONNRESET|ECONNREFUSED|EAI_AGAIN|ENOTFOUND|Connection (?:refused|reset|timed out)|Could not resolve host|"
+    r"ETIMEDOUT|ECONNRESET|ECONNREFUSED|EAI_AGAIN|(?-i:\bENOTFOUND\b)|Connection (?:refused|reset|timed out)|Could not resolve host|"
     r"Temporary failure in name resolution|Network is unreachable|timed? ?out|rate.?limit|Too Many Requests|\b(?:429|502|503|504)\b|"
     r"No space left on device|Resource temporarily unavailable|Text file busy|database is locked|\.lock\b|"
     r"another (?:process|instance)|SSL|certificate", re.I)

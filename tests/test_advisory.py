@@ -133,6 +133,24 @@ class Advisory(unittest.TestCase):
                                           "tool_response": {"stdout": "", "hiddenRunFailure": True}, "tool_use_id": f"h{n}"})
         self.assertEqual(advisories(self.s1), [])
 
+    def test_a_missing_python_module_counts_and_a_dns_failure_does_not(self):
+        # Case-insensitively, the DNS code ENOTFOUND sits inside "ModuleNotFoundError"; only the code itself is transient.
+        from test_failures import tally, unittest_run
+        code, out = unittest_run("    import tally_missing_package  # the import path is wrong\n")
+        self.assertEqual(code, 1)
+        self.assertIn("ModuleNotFoundError", out)
+        run = "python3 -m unittest discover -s tests"
+        fail(self.s1, run, f"Exit code 1\n{out}", tid="u1")
+        self.assertEqual((sum(len(p["events"]) for p in tally(self.root).values()), advisories(self.s1)), (1, []))
+        fail(self.s2, run, f"Exit code 1\n{out}", tid="u2")
+        self.assertEqual([a["evidence"]["procedure"] for a in advisories(self.s2)], [run])
+        self.assertEqual([c for s in (self.s1, self.s2) for c in s._ledger().get("cues", []) if c["label"] == "lesson"], [])
+        dns = "Exit code 1\nError: getaddrinfo ENOTFOUND registry.example.invalid\n    at GetAddrInfoReqWrap.onlookup"
+        fail(self.s1, "scripts/sync-rates.sh", dns, tid="d1")
+        fail(self.s2, "scripts/sync-rates.sh", dns, tid="d2")
+        self.assertEqual([p["cmd"] for p in tally(self.root).values()], [run])  # no tally event for the DNS failure
+        self.assertEqual(len(advisories(self.s2)), 1)
+
     def test_a_masked_run_claude_code_flags_as_failed_counts_with_the_markers_code(self):
         # `cd ... && npm test 2>&1; echo "EXIT CODE: $?"`, which Claude Code flags hiddenRunFailure.
         for n, sess in enumerate((self.s1, self.s2)):
