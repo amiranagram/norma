@@ -69,7 +69,9 @@ MAX_TRUSTED_OUTPUT = 20000
 # `<test runner> | tail [-n N]`: the pipe's status is tail's, but tail keeps the runner's own last line, which
 # for unittest and pytest is its verdict.
 TAIL = re.compile(r"^(?P<body>[^|;&`$()]*?(?:&&[^|;&`$()]*?)*)\s*\|\s*tail(?:\s+-n\s*\d+|\s+-\d+)?\s*$", re.S)
-RUNNER = re.compile(r"(?:^|&&)\s*(?:python(?:3(?:\.\d+)?)?\s+-m\s+(?P<mod>unittest|pytest)|(?P<bin>pytest))\b(?!\S)")
+# Leading assignments (`PYTHONPATH=src python3 -m unittest`) do not change which runner reports.
+RUNNER = re.compile(r"(?:^|&&)\s*(?:[A-Za-z_][A-Za-z0-9_]*=(?:'[^']*'|\"[^\"]*\"|[^\s'\"]*)\s+)*"
+                    r"(?:python(?:3(?:\.\d+)?)?\s+-m\s+(?P<mod>unittest|pytest)|(?P<bin>pytest))\b(?!\S)")
 # What the runners print last. unittest: "Ran N test(s) in Xs", a blank line, then the verdict. pytest: one
 # summary line of counts, with `=` bars unless -q.
 UNITTEST_RAN = re.compile(r"^Ran (?P<n>\d+) tests? in [\d.]+s$")
@@ -142,9 +144,10 @@ def outcome(command: str, response: Any) -> Tuple[str, str, Optional[int]]:
     `code` is the step's process exit only when known; it is None when the runner's own verdict line decided
     (`runner | tail`), because the shell's status is then tail's.
 
-    Claude Code's `hiddenRunFailure` wins. A `cmd; echo "exit=$?"` marker is trusted only when it must be
-    the shell's own last line; otherwise the result is unknown, and unknown teaches nothing. A test runner's
-    exit 0 is "ok" only when its report shows tests that ran and passed.
+    Claude Code's `hiddenRunFailure` says the line failed, not which step: it gives "failed" with no code, and
+    `failed_step()` then decides whether the evidence names a step. A `cmd; echo "exit=$?"` marker is trusted
+    only when it must be the shell's own last line; otherwise the result is unknown, and unknown teaches
+    nothing. A test runner's exit 0 is "ok" only when its report shows tests that ran and passed.
     """
     response = response if isinstance(response, dict) else {"stdout": str(response or "")}
     hidden = bool(response.get("hiddenRunFailure"))
@@ -161,8 +164,6 @@ def outcome(command: str, response: Any) -> Tuple[str, str, Optional[int]]:
             return "failed", command, None
         return ("ok", command, 0) if _ran_and_passed(command, stdout, stderr) else ("unknown", command, None)
     body = m.group("body")
-    if hidden:
-        return "failed", body, None
     if response.get("interrupted") or len(stdout) > MAX_TRUSTED_OUTPUT or SKIPS_ECHO.search(body):
         return "unknown", body, None
     step = _tail_pipe(body)
@@ -173,22 +174,13 @@ def outcome(command: str, response: Any) -> Tuple[str, str, Optional[int]]:
     last = stdout.rstrip("\n").rsplit("\n", 1)[-1].strip()
     hit = re.fullmatch(re.escape(m.group("label").strip()) + r"\s*(\d{1,3})", last)
     if not hit:
-        return "unknown", body, None
+        return ("failed", body, None) if hidden else ("unknown", body, None)
     code = int(hit.group(1))
     if code == 0:
+        if hidden:  # the marker says 0 and Claude Code says something failed: nothing is known
+            return "unknown", body, None
         return ("ok", body, 0) if _ran_and_passed(body, stdout.rstrip("\n").rsplit("\n", 1)[0], stderr) else ("unknown", body, None)
     return "failed", body, code
-
-
-def masked_failure(command: str, stdout: str) -> Tuple[bool, Optional[int]]:
-    """For a run Claude Code flagged as a hidden failure: (is it `step; echo "...$?"`, the step's exit code from the
-    marker when the marker is exactly the last line). Only that shape names the step that failed."""
-    m = MASKED.match(command.strip())
-    if not m or SKIPS_ECHO.search(m.group("body")):
-        return False, None
-    last = (stdout or "").rstrip("\n").rsplit("\n", 1)[-1].strip()
-    hit = re.fullmatch(re.escape(m.group("label").strip()) + r"\s*(\d{1,3})", last)
-    return True, (int(hit.group(1)) if hit else None)
 
 
 def split_shell(command: str) -> tuple:
@@ -276,7 +268,61 @@ def signature(command: str, root: Path) -> Optional[Dict[str, Any]]:
         step = step.replace(prefix, "" if prefix.endswith("/") else ".")
     step = re.sub(r"^cd \.? && ", "", " ".join(step.split()))
     verified = all(sep in ("&&", "") for sep in seps[last_goal:]) and "&" not in seps
-    return {"cmd": step[:200], "goal": sorted(goal), "area": sorted(area), "verified": verified}
+    # A non-zero exit of the whole line is the step's own only when the step ran last and surely ran: nothing
+    # follows it, and only `cd`s are joined to it by `&&` (a failed `cd` fails the step, which includes it).
+    n = last_goal
+    while n > 0 and seps[n - 1] == "&&" and _argv(texts[n - 1])[:1] == ["cd"]:
+        n -= 1
+    owns_exit = (not any(_argv(t) for t in texts[last_goal + 1:]) and "&" not in seps
+                 and (n == 0 or seps[n - 1] != "&&"))
+    return {"cmd": step[:200], "goal": sorted(goal), "area": sorted(area), "verified": verified, "owns_exit": owns_exit}
+
+
+def _reported(command: str, text: str) -> Optional[Tuple[str, str]]:
+    """(runner step, 'ok' | 'failed') when the output holds the report of the line's only unittest or pytest
+    step, and that report can only be the runner's own; else None. Last, its report is the output's last
+    lines (or tail's); followed by other steps, it must be the output's one and only report."""
+    if not text or len(text) > MAX_TRUSTED_OUTPUT:
+        return None
+    piped = _tail_pipe(command)
+    if piped:
+        verdict = _runner_verdict(piped, text)
+        return (piped, verdict) if verdict else None
+    texts, seps = split_shell(command)
+    seps = seps + [""]
+    runners = [n for n, t in enumerate(texts) if RUNNER.search(t.replace("2>&1", " ").strip())]
+    if len(runners) != 1 or "&" in seps or seps[runners[0]] == "|":
+        return None
+    n = runners[0]
+    step = texts[n].strip()
+    if n > 0 and seps[n - 1] == "&&" and _argv(texts[n - 1])[:1] == ["cd"]:
+        step = texts[n - 1].strip() + " && " + step
+    if not any(_argv(t) for t in texts[n + 1:]):
+        verdict = _runner_verdict(step, text)
+        return (step, verdict) if verdict else None
+    lines = [l.strip() for l in text.split("\n") if l.strip()]
+    if RUNNER.search(step.replace("2>&1", " ")).group("mod") == "unittest":
+        found = [i for i, l in enumerate(lines) if UNITTEST_RAN.match(l)]
+        block = lines[found[0]:found[0] + 2] if len(found) == 1 else []
+    else:
+        found = [i for i, l in enumerate(lines) if PYTEST_SUMMARY.match(l)]
+        block = lines[found[0]:found[0] + 1] if len(found) == 1 else []
+    verdict = _runner_verdict(step, "\n".join(block)) if block else None
+    return (step, verdict) if verdict else None
+
+
+def failed_step(command: str, code: Optional[int], text: str, root: Path) -> Optional[Tuple[str, Optional[int]]]:
+    """For a command line that failed as a whole: (the task step the failure is evidence against, its exit code
+    or None), or None when the evidence does not identify that step. `code` is the line's exit status, or None
+    when Claude Code only flagged a hidden failure; neither names a step by itself. The status counts when it
+    is the step's own (`owns_exit`); otherwise only the runner's own report can name a failed test step."""
+    sig = signature(command, root)
+    if sig is None:
+        return None
+    if code is not None and sig["owns_exit"]:
+        return command, code
+    found = _reported(command, text)
+    return (found[0], None) if found and found[1] == "failed" else None
 
 
 def exit_code(error: str) -> Optional[int]:

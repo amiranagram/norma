@@ -85,9 +85,10 @@ class Steps(unittest.TestCase):
     def test_exit_status_comes_from_execution_metadata(self):
         o = failures.outcome
         self.assertEqual(o("npm test", {"stdout": "exit=1"}), ("ok", "npm test", 0))  # the hook event says exit 0
-        self.assertEqual(o("npm test | tail", {"stdout": "ok", "hiddenRunFailure": "tests"})[0], "failed")
+        self.assertEqual(o("npm test | tail", {"stdout": "ok", "hiddenRunFailure": "tests"})[0], "failed")  # the line
+        # The marker says the step exited 0; the flag alone cannot say another step failed: nothing is known.
         self.assertEqual(o('npm test; echo "exit=$?"', {"stdout": "exit=0\n", "hiddenRunFailure": "tests"}),
-                         ("failed", "npm test", None))
+                         ("unknown", "npm test", None))
         self.assertEqual(o('npm test 2>&1; echo "exit=$?"', {"stdout": "boom\nexit=1\n"}), ("failed", "npm test 2>&1", 1))
 
     def test_output_resembling_a_marker_never_establishes_success(self):
@@ -362,8 +363,6 @@ class PlainTestRunnerVerdict(unittest.TestCase):
             self.assertIn("[norma lesson", out["hookSpecificOutput"]["additionalContext"])  # the positive control
             self.assertEqual(a._ledger()["failures"], [])
 
-if __name__ == "__main__":
-    unittest.main()
 
 
 class PipedTestRunnerVerdict(unittest.TestCase):
@@ -407,3 +406,121 @@ class PipedTestRunnerVerdict(unittest.TestCase):
                                           "tool_response": {"stdout": stdout}})
         self.assertIn("[norma lesson", out["hookSpecificOutput"]["additionalContext"])
         self.assertIn("`cd packages/billing && python3 -m unittest -v`", out["hookSpecificOutput"]["additionalContext"])
+
+
+class EnvPrefixedRunner(unittest.TestCase):
+    """A leading assignment (`PYTHONPATH=src python3 -m unittest`) keeps the runner's verdict checks: only a run
+    whose tests ran and passed is a success. Python 3.9 exits 0 for zero tests; every version for all-skipped."""
+    FAILED = "python3 -m unittest discover -s tests"
+    PREFIXED = "PYTHONPATH=src python3 -m unittest discover -s tests"
+
+    @classmethod
+    def setUpClass(cls):
+        PlainTestRunnerVerdict.setUpClass()
+        cls.runs = PlainTestRunnerVerdict.runs
+
+    def response(self, case):
+        return {"stdout": "", "stderr": self.runs[case], "interrupted": False}
+
+    def test_the_same_verdicts_as_without_the_assignment(self):
+        for command in (self.PREFIXED, "PYTHONPATH='src lib' DEBUG=1 python3 -m unittest discover -s tests",
+                        "cd packages/billing && PYTHONPATH=src python3 -m unittest"):
+            for case, want in (("zero", "unknown"), ("skipped", "unknown"), ("passed", "ok")):
+                with self.subTest(command=command, case=case):
+                    self.assertEqual(failures.outcome(command, self.response(case))[0], want)
+        self.assertEqual(failures.outcome("PYTHONPATH=src pytest -q", {"stdout": "1 skipped in 0.01s\n"})[0], "unknown")
+        self.assertEqual(failures.outcome("PYTHONPATH=src python3 -m unittest 2>&1 | tail -n 3",
+                                          {"stdout": "Ran 0 tests in 0.000s\n\nOK\n"})[0], "failed")
+
+    def test_only_the_genuine_pass_recovers_the_failure(self):
+        a = app(project())
+        fail(a, self.FAILED, "Exit code 1\nModuleNotFoundError: No module named 'tally'\nFAILED (errors=1)")
+        for case in ("zero", "skipped"):
+            with self.subTest(case=case):
+                out = hooks.post_tool_use(a, {"tool_name": "Bash", "tool_input": {"command": self.PREFIXED},
+                                              "tool_response": self.response(case), "prompt_id": "p1"})
+                self.assertNotIn("[norma lesson", json.dumps(out or {}))
+                self.assertEqual([f["cmd"] for f in a._ledger()["failures"]], [self.FAILED])  # still pending
+                self.assertEqual([c for c in a._ledger().get("cues", []) if c["label"] == "lesson"], [])
+        out = hooks.post_tool_use(a, {"tool_name": "Bash", "tool_input": {"command": self.PREFIXED},
+                                      "tool_response": self.response("passed"), "prompt_id": "p1"})
+        self.assertIn("[norma lesson c1]", out["hookSpecificOutput"]["additionalContext"])  # the positive control
+        self.assertEqual(a._ledger()["failures"], [])
+        self.assertEqual(a._ledger()["cues"][0]["lesson"], {"failed": self.FAILED, "worked": self.PREFIXED})
+
+
+def tally(root):
+    path = root / ".norma" / "local" / "failure-tally.json"
+    return json.loads(path.read_text()).get("procedures", {}) if path.exists() else {}
+
+
+class ChainedFailureAttribution(unittest.TestCase):
+    """A failure counts against a test step only when the evidence names that step: the line's exit when it is
+    the step's own, or the runner's own report. A chain-wide exit or Claude Code's hiddenRunFailure flag alone
+    names no step."""
+    RUN = "python3 -m unittest discover -s tests"
+    YML = "name: CI\njobs:\n  test:\n    steps:\n      - run: PYTHONPATH=src python3 -m unittest discover -s tests -v\n"
+
+    @classmethod
+    def setUpClass(cls):
+        PlainTestRunnerVerdict.setUpClass()
+        code, cls.failed = unittest_run("    def test_a(self):\n        self.assertEqual(1, 2)\n")
+        assert code == 1 and "FAILED (failures=1)" in cls.failed, cls.failed
+        cls.passed = PlainTestRunnerVerdict.runs["passed"]
+
+    def setUp(self):
+        self.root = project()
+        self.a = app(self.root)
+
+    def hidden(self, command, stdout, tid="h1"):
+        return hooks.post_tool_use(self.a, {"tool_name": "Bash", "tool_input": {"command": command}, "prompt_id": "p1",
+                                            "tool_response": {"stdout": stdout, "stderr": "", "hiddenRunFailure": "other"},
+                                            "tool_use_id": tid})
+
+    def test_a_passing_run_then_a_failing_cat_leaves_no_failure_against_the_tests(self):
+        cat = "cat: missing.txt: No such file or directory\n"
+        for n, command in enumerate((self.RUN + "; cat missing.txt", self.RUN + " && cat missing.txt",
+                                     f"cd {self.root}/packages/billing && {self.RUN} 2>&1; cat missing.txt")):
+            with self.subTest(command=command):
+                hooks.post_tool_use_failure(self.a, {"tool_name": "Bash", "tool_input": {"command": command},
+                                                     "error": "Exit code 1\n" + self.passed + cat, "prompt_id": "p1",
+                                                     "tool_use_id": f"c{n}"})
+                self.assertEqual(self.a._ledger().get("failures", []), [])
+                self.assertEqual(tally(self.root), {})
+
+    def test_a_failing_run_then_a_successful_cat_keeps_the_failure_its_report_shows(self):
+        self.hidden(self.RUN + "; cat .github/workflows/ci.yml", self.failed + self.YML)
+        self.assertEqual([(f["cmd"], f["exit"]) for f in self.a._ledger()["failures"]], [(self.RUN, None)])
+        self.assertEqual([p["cmd"] for p in tally(self.root).values()], [self.RUN])  # a verified failure, by its report
+        text = ok(self.a, "PYTHONPATH=src python3 -m unittest discover -s tests", stdout=self.passed)
+        self.assertIn("[norma lesson c1]", text)  # the journaled failure still teaches once a real pass follows
+        self.assertIn(f"`{self.RUN}` failed", text)
+
+    def test_the_same_failure_reported_through_a_chain_wide_exit(self):
+        # Both steps failed: the exit is cat's, but the runner's own report establishes the test failure.
+        fail(self.a, self.RUN + "; cat missing.txt", "Exit code 1\n" + self.failed + "cat: missing.txt: No such file\n")
+        self.assertEqual([(f["cmd"], f["exit"]) for f in self.a._ledger()["failures"]], [(self.RUN, None)])
+
+    def test_a_flag_or_a_chain_exit_alone_names_no_step(self):
+        self.hidden(self.RUN + "; cat .github/workflows/ci.yml", self.YML)                     # no report
+        self.hidden(self.RUN + "; cat old.log", self.failed + self.passed, tid="h2")          # two reports
+        self.hidden("npm test; cat .github/workflows/ci.yml", self.YML, tid="h3")              # no runner report at all
+        self.hidden('npm test; cat x; echo "exit=$?"', "exit=1", tid="h4")                     # the marker is cat's
+        for n, command in enumerate(("npm test; cat missing.txt", "npm test && cat missing.txt",
+                                     "make setup-billing && npm test", "npm test | tee test.log", "npm test & wait")):
+            fail(self.a, command, "Exit code 1\nboom")
+        self.assertEqual(self.a._ledger().get("failures", []), [])
+        self.assertEqual(tally(self.root), {})
+
+    def test_an_exit_that_is_the_steps_own_still_counts(self):
+        for command in ("npm test", "cd packages/billing && npm test", "make setup; npm test", "cat input | npm test"):
+            fail(self.a, command)
+        self.assertEqual(sorted(f["cmd"] for f in self.a._ledger()["failures"]),
+                         ["cd packages/billing && npm test", "npm test"])
+        self.assertEqual(sorted(f["n"] for f in self.a._ledger()["failures"]), [1, 3])
+        self.hidden(f'cd {self.root}/packages/billing && npm test 2>&1; echo "EXIT: $?"', "boom\nEXIT: 2", tid="m1")
+        self.assertEqual([f["exit"] for f in self.a._ledger()["failures"] if f["cmd"].startswith("cd")], [2])
+
+
+if __name__ == "__main__":
+    unittest.main()

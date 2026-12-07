@@ -299,5 +299,25 @@ class PlainTestRun(unittest.TestCase):
         self.assertEqual(advisories(s4), [])  # the positive control
         self.assertEqual([a["id"] for a in advisories(s4, "retired")], [adv[0]["id"]])
 
+    def test_with_a_leading_assignment_only_passing_tests_retire_it(self):
+        from test_failures import PlainTestRunnerVerdict as Runs
+        Runs.setUpClass()
+        root, cmd = project(), "PYTHONPATH=src " + self.CMD
+        for n, sid in enumerate(("s1", "s2")):
+            fail(app(root, sid), cmd, "Exit code 1\nAssertionError: 1 != 2\nFAILED (failures=1)", tid=f"f{n}")
+        adv = advisories(app(root))
+        self.assertEqual([a["evidence"]["procedure"] for a in adv], [cmd])
+        for n, case in enumerate(("zero", "skipped")):
+            with self.subTest(case=case):
+                s3 = app(root, f"z{n}")
+                hooks.post_tool_use(s3, {"tool_name": "Bash", "tool_input": {"command": cmd}, "prompt_id": "p",
+                                         "tool_response": {"stdout": "", "stderr": Runs.runs[case]}, "tool_use_id": f"z{n}"})
+                self.assertEqual([a["id"] for a in advisories(s3)], [adv[0]["id"]])
+                self.assertEqual([c for c in s3._ledger().get("cues", []) if c["label"] == "lesson"], [])
+        s4 = app(root, "s4")
+        hooks.post_tool_use(s4, {"tool_name": "Bash", "tool_input": {"command": cmd}, "prompt_id": "p",
+                                 "tool_response": {"stdout": "", "stderr": Runs.runs["passed"]}, "tool_use_id": "ok"})
+        self.assertEqual([a["id"] for a in advisories(s4, "retired")], [adv[0]["id"]])  # the positive control
+
 if __name__ == "__main__":
     unittest.main()

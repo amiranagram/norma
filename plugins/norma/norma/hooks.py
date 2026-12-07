@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from . import cues, projector
-from .failures import exit_code, masked_failure, outcome
+from .failures import exit_code, failed_step, outcome
 from .items import ITEM_ID
 from .items import active as in_force
 from .service import Norma, find_root
@@ -471,8 +471,13 @@ def post_tool_use_failure(app: Norma, data: Dict[str, Any]) -> Optional[Dict[str
     if data.get("tool_name") == "Bash" and command and not data.get("is_interrupt") and not own_call(command, app.root, data.get("cwd")):
         code = exit_code(str(data.get("error") or ""))
     if code:
-        app.observe_failure(command, code, data.get("prompt_id"))
-        app.observe_procedure_failure(command, code, str(data.get("error") or ""), data.get("tool_use_id"))
+        error = str(data.get("error") or "")
+        # The line's exit names the task step only when it is the step's own, or the runner's report says it failed.
+        found = failed_step(command, code, error.split("\n", 1)[1] if "\n" in error else "", app.root)
+        if found:
+            step, step_code = found
+            app.observe_failure(step, step_code, data.get("prompt_id"))
+            app.observe_procedure_failure(step, step_code, error, data.get("tool_use_id"), verdict=step_code is None)
     return None
 
 
@@ -482,15 +487,15 @@ def post_tool_use(app: Norma, data: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         parts = []
         state, step, code = outcome(command, data.get("tool_response"))
         lesson = None
-        if state == "failed":  # a failure the shell hid (`cmd; echo $?`, a pipe): journal it
-            app.observe_failure(step, code, data.get("prompt_id"))
+        if state == "failed":  # a failure the shell hid (`cmd; echo $?`, a pipe, Claude Code's hiddenRunFailure)
             response = data.get("tool_response") if isinstance(data.get("tool_response"), dict) else {}
             stdout = str(response.get("stdout") or "")
-            verified = True
-            if response.get("hiddenRunFailure"):  # Claude Code says a run failed; only `step; echo $?` says which step
-                verified, marked = masked_failure(command, stdout)
-                code = code if code is not None else marked
-            if verified:
+            text = "\n".join(t for t in (stdout, str(response.get("stderr") or "")) if t)
+            # Only the marker's code for its own step, or the runner's own report, names the step that failed.
+            found = failed_step(step, code, text, app.root)
+            if found:
+                step, code = found
+                app.observe_failure(step, code, data.get("prompt_id"))
                 app.observe_procedure_failure(step, code, stdout, data.get("tool_use_id"), verdict=code is None)
         elif state == "ok":
             lesson = app.observe_success(step, data.get("prompt_id"))
