@@ -154,7 +154,8 @@ class Recovery(unittest.TestCase):
                                            "tool_response": {"stdout": "Ran 0 tests in 0.000s\n\nNO TESTS RAN\nexit=5", "stderr": ""},
                                            "prompt_id": "p1"})
         self.assertIsNone(out)
-        text = ok(self.a, f'cd {self.root}/packages/billing && python3 -m unittest 2>&1; echo "exit=$?"', stdout="OK\nexit=0")
+        text = ok(self.a, f'cd {self.root}/packages/billing && python3 -m unittest 2>&1; echo "exit=$?"',
+                  stdout="Ran 3 tests in 0.002s\n\nOK\nexit=0")
         self.assertIn("[norma lesson c1]", text)
         self.assertIn("cd packages/billing && python3 -m unittest", text)
 
@@ -303,6 +304,63 @@ class RealRunnerOutput(unittest.TestCase):
                                       "tool_response": {"stdout": passed["stdout"]}})
         self.assertIn("[norma lesson", out["hookSpecificOutput"]["additionalContext"])
 
+
+
+def unittest_run(body):
+    """Real output of a plain `python -m unittest discover -s tests` over one test module (exit status, stderr)."""
+    import subprocess, sys
+    root = scratch.folder()
+    (root / "tests").mkdir()
+    (root / "tests" / "test_a.py").write_text("import unittest\n\nclass T(unittest.TestCase):\n" + body)
+    run = subprocess.run([sys.executable, "-m", "unittest", "discover", "-s", "tests"], cwd=root, capture_output=True,
+                         text=True, timeout=60)
+    return run.returncode, run.stderr
+
+
+class PlainTestRunnerVerdict(unittest.TestCase):
+    """An unpiped unittest run that exits 0 proves a recovery only when tests ran and passed. Python 3.9 to 3.11
+    exit 0 for zero tests, and every version exits 0 when all tests are skipped."""
+    FAILED = "python3 -m unittest discover -s tests"
+    OTHER = "python3 -m unittest discover -s tests -p 'check_*.py'"
+
+    @classmethod
+    def setUpClass(cls):
+        zero = next(e for e in RUNS if e["python"] == "3.9" and e["case"] == "zero" and e["command"].endswith("tail -n 15"))
+        skip_code, skipped = unittest_run("    @unittest.skip('later')\n    def test_a(self):\n        pass\n")
+        pass_code, passed = unittest_run("    def test_a(self):\n        pass\n")
+        assert (skip_code, pass_code) == (0, 0), (skipped, passed)
+        assert "Ran 0 tests" in zero["stdout"] and zero["runner_exit"] == 0
+        cls.runs = {"zero": zero["stdout"], "skipped": skipped, "passed": passed}
+
+    def response(self, case, joined):
+        text = self.runs[case]  # unittest reports on stderr; Claude Code may hand it over joined with stdout
+        return {"stdout": text, "stderr": ""} if joined else {"stdout": "", "stderr": text, "interrupted": False}
+
+    def test_zero_or_skipped_tests_are_unknown_and_passing_tests_are_ok(self):
+        for joined in (False, True):
+            for case, want in (("zero", ("unknown", self.FAILED, None)), ("skipped", ("unknown", self.FAILED, None)),
+                               ("passed", ("ok", self.FAILED, 0))):
+                with self.subTest(case=case, joined=joined):
+                    self.assertEqual(failures.outcome(self.FAILED, self.response(case, joined)), want)
+        masked = self.FAILED + ' 2>&1; echo "exit=$?"'
+        self.assertEqual(failures.outcome(masked, {"stdout": self.runs["zero"] + "exit=0\n"})[0], "unknown")
+        self.assertEqual(failures.outcome(masked, {"stdout": self.runs["passed"] + "exit=0\n"})[0], "ok")
+        self.assertEqual(failures.outcome("python3.9 -m unittest", self.response("zero", False))[0], "unknown")
+
+    def test_a_failed_run_is_recovered_only_by_a_run_whose_tests_passed(self):
+        for joined in (False, True):
+            a = app(project())
+            fail(a, self.FAILED, "Exit code 1\nFAILED (failures=1)")
+            for case in ("zero", "skipped"):
+                with self.subTest(case=case, joined=joined):
+                    out = hooks.post_tool_use(a, {"tool_name": "Bash", "tool_input": {"command": self.OTHER},
+                                                  "tool_response": self.response(case, joined), "prompt_id": "p1"})
+                    self.assertNotIn("[norma lesson", json.dumps(out or {}))
+                    self.assertEqual([f["cmd"] for f in a._ledger()["failures"]], [self.FAILED])  # still pending
+            out = hooks.post_tool_use(a, {"tool_name": "Bash", "tool_input": {"command": self.OTHER},
+                                          "tool_response": self.response("passed", joined), "prompt_id": "p1"})
+            self.assertIn("[norma lesson", out["hookSpecificOutput"]["additionalContext"])  # the positive control
+            self.assertEqual(a._ledger()["failures"], [])
 
 if __name__ == "__main__":
     unittest.main()

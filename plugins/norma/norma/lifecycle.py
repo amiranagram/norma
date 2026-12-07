@@ -236,11 +236,15 @@ def _check_branch(repo: Repo, item: Dict[str, Any], c: Dict[str, Any]) -> Option
         return None
     tip = repo.branch_tip(branch)
     if tip:
+        last = c.get("tip")
+        # New work on the branch since it was last seen (it grew from that tip) counts as unmerged work, even
+        # when no session saw it before it merged: a branch recorded at the same commit as its target.
+        grew = bool(last) and tip != last and repo.is_ancestor(last, tip) is True
         c["tip"] = tip
         merged = repo.is_ancestor(tip, into)
         if merged is False:
             c["seen_unmerged"] = True
-        elif merged and c.get("seen_unmerged"):
+        elif merged and (c.get("seen_unmerged") or grew):
             return _event(item, "ended", f"branch {branch} was merged into {into}")
         return None
     last = c.get("tip")
@@ -268,19 +272,22 @@ def check_targets(repo: Repo, item: Dict[str, Any]) -> Optional[Dict[str, Any]]:
 
 
 def rewrite_reference(item: Dict[str, Any], old: str, new: str, repo: Repo, today: str) -> None:
-    """Point the item at the moved file: statement, rationale, targets, scope and guard paths."""
+    """Point the item at the moved file: statement, rationale, targets, and the paths and commands of its scope
+    and guard, so a protected script stays protected under its new name and the old name stops matching."""
     def sub(text: Optional[str]) -> Optional[str]:
-        return re.sub(r"(?<![\w/.-])" + re.escape(old) + r"(?![\w-])", new, text) if text else text
+        # `./scripts/x.sh` names the same file as `scripts/x.sh`; the prefix is kept as written.
+        return re.sub(r"(?<![\w/.-])(\./)?" + re.escape(old) + r"(?![\w-])", lambda m: (m.group(1) or "") + new,
+                      text) if text else text
 
     item["statement"] = sub(item["statement"])
     item["rationale"] = sub(item.get("rationale"))
     item["targets"] = [sub(t) for t in item.get("targets") or []]
-    scope = item.get("scope") or {}
-    if scope.get("paths"):
-        scope["paths"] = [sub(p) for p in scope["paths"]]
-    guard = item.get("guard") or {}
-    if guard.get("paths"):
-        guard["paths"] = [sub(p) for p in guard["paths"]]
+    for part in (item.get("scope") or {}, item.get("guard") or {}):
+        for key in ("paths", "commands"):
+            if part.get(key):
+                part[key] = [sub(p) for p in part[key]]
+    if (item.get("guard") or {}).get("alternative"):
+        item["guard"]["alternative"] = sub(item["guard"]["alternative"])
     for w in item.get("watch") or []:
         if w["path"] == old:
             w.update(path=new, blob=repo.blob(new), size=(repo.root / new).stat().st_size)

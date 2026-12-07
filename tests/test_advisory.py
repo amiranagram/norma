@@ -273,5 +273,31 @@ class Advisory(unittest.TestCase):
         self.assertEqual(before(app(self.root, "s4"), CMD), "")  # no advisory any more
 
 
+
+class PlainTestRun(unittest.TestCase):
+    """A plain unittest run of the advised procedure retires the advisory only when its tests ran and passed."""
+    CMD = "python3 -m unittest discover -s tests"
+
+    def test_zero_or_skipped_tests_leave_the_advisory_and_passing_tests_retire_it(self):
+        from test_failures import PlainTestRunnerVerdict as Runs
+        Runs.setUpClass()
+        root = project()
+        for n, sid in enumerate(("s1", "s2")):
+            fail(app(root, sid), self.CMD, "Exit code 1\nAssertionError: 1 != 2\nFAILED (failures=1)", tid=f"f{n}")
+        adv = advisories(app(root))
+        self.assertEqual(len(adv), 1)
+        for n, case in enumerate(("zero", "skipped")):
+            with self.subTest(case=case):
+                s3 = app(root, f"z{n}")
+                self.assertIn("Norma advisory", before(s3, self.CMD))
+                hooks.post_tool_use(s3, {"tool_name": "Bash", "tool_input": {"command": self.CMD}, "prompt_id": "p",
+                                         "tool_response": {"stdout": "", "stderr": Runs.runs[case]}, "tool_use_id": f"z{n}"})
+                self.assertEqual([a["id"] for a in advisories(s3)], [adv[0]["id"]])
+        s4 = app(root, "s4")
+        hooks.post_tool_use(s4, {"tool_name": "Bash", "tool_input": {"command": self.CMD}, "prompt_id": "p",
+                                 "tool_response": {"stdout": "", "stderr": Runs.runs["passed"]}, "tool_use_id": "ok"})
+        self.assertEqual(advisories(s4), [])  # the positive control
+        self.assertEqual([a["id"] for a in advisories(s4, "retired")], [adv[0]["id"]])
+
 if __name__ == "__main__":
     unittest.main()

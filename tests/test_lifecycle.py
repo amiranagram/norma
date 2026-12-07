@@ -382,5 +382,107 @@ class Hooks(unittest.TestCase):
         self.assertIn("scripts/publish.sh", out)
 
 
+
+BIN = str(Path(__file__).resolve().parents[1] / "plugins" / "norma" / "bin" / "norma")
+
+
+class FreshSessions(unittest.TestCase):
+    """Through the real binary: a rule recorded in one session, git changes made with Norma closed, then the
+    hook decision and the rule as shown in a fresh session."""
+
+    def cli(self, *args, stdin="", sid="s1"):
+        import os, subprocess as sp, sys
+        env = dict(os.environ, NORMA_PROJECT_DIR=str(self.root), NORMA_SESSION_ID=sid)
+        env.pop("CLAUDE_ENV_FILE", None)
+        return sp.run([sys.executable, BIN, *args], input=stdin, capture_output=True, text=True, env=env, timeout=30)
+
+    def record(self, **kw):
+        out = json.loads(self.cli("record", stdin=json.dumps(dict({"kind": "constraint", "speaker": "user",
+                                                                    "resolution": {"new": True}}, **kw))).stdout)
+        self.assertEqual(out["result"], "recorded", out)
+        return out["item"]
+
+    def hook(self, event, sid, **data):
+        out = self.cli("hook", event, stdin=json.dumps(dict({"session_id": sid, "cwd": str(self.root)}, **data)), sid=sid)
+        return json.loads(out.stdout) if out.stdout.strip() else {}
+
+    def run_bash(self, command, sid, n):
+        """The PreToolUse decision on a Bash call: 'deny', 'remind' or None (it runs), with the reason shown."""
+        spec = self.hook("pre-tool-use", sid, tool_name="Bash", tool_input={"command": command},
+                         tool_use_id=f"toolu_{sid}_{n}", prompt_id=f"p{n}").get("hookSpecificOutput") or {}
+        text = spec.get("permissionDecisionReason") or spec.get("additionalContext") or ""
+        if spec.get("permissionDecision") == "deny":
+            return "deny", text
+        return ("remind" if "[norma guard]" in text else None), text
+
+    def status(self):
+        return self.cli("status").stdout
+
+    # ---- a release freeze while migration and main point to the same commit
+    def freeze(self):
+        self.root = repo()
+        git(self.root, "branch", "migration")  # the same commit as main
+        rid = self.record(statement="Do not run scripts/release.sh until the migration branch merges",
+                          scope={"commands": ["scripts/release.sh"]},
+                          guard={"commands": ["scripts/release.sh"], "block": True},
+                          conditions=[{"type": "branch_merged", "branch": "migration"}])
+        self.assertEqual(self.run_bash("sh scripts/release.sh", "s1", 1)[0], "deny")
+        return rid
+
+    def commit_on(self, branch, name):
+        git(self.root, "checkout", "-q", branch)
+        (self.root / name).write_text(name + "\n")
+        git(self.root, "add", "-A")
+        git(self.root, "commit", "-qm", name)
+        git(self.root, "checkout", "-q", "main")
+
+    def test_work_merged_from_migration_while_norma_was_closed_lifts_the_freeze(self):
+        rid = self.freeze()
+        self.commit_on("migration", "schema.sql")
+        git(self.root, "merge", "-q", "--no-ff", "-m", "merge migration", "migration")
+        self.assertIn("was merged into main", self.hook("session-start", "s2", source="startup").get("systemMessage", ""))
+        self.assertEqual(self.run_bash("sh scripts/release.sh", "s2", 1), (None, ""))
+        self.assertIn("Norma: 0 active", self.status())
+        self.assertEqual(item(app_for(self.root), rid)["status"], "retired")
+
+    def test_the_freeze_holds_when_neither_branch_changed_or_only_main_advanced(self):
+        for advance_main in (False, True):
+            with self.subTest(advance_main=advance_main):
+                rid = self.freeze()
+                if advance_main:
+                    self.commit_on("main", "hotfix.txt")
+                self.hook("session-start", "s2", source="startup")
+                decision, reason = self.run_bash("sh scripts/release.sh", "s2", 1)
+                self.assertEqual(decision, "deny")
+                self.assertIn(rid, reason)
+                self.assertEqual(item(app_for(self.root), rid)["status"], "active")
+
+    # ---- a protected script renamed with git mv
+    def test_a_protected_script_renamed_with_git_mv_stays_protected_under_its_new_name_only(self):
+        for blocks, guard in ((False, {"alternative": "make release"}), (True, {"alternative": "make release", "block": True})):
+            with self.subTest(blocks=blocks):
+                self.root = repo()
+                rid = self.record(statement="Never run ./scripts/release.sh by hand; use make release",
+                                  rationale="make release runs the checks first",
+                                  scope={"commands": ["./scripts/release.sh"]},
+                                  guard=dict(guard, commands=["./scripts/release.sh"]))
+                git(self.root, "mv", "scripts/release.sh", "scripts/ship.sh")
+                git(self.root, "commit", "-qm", "rename")
+                self.hook("session-start", "s2", source="startup")
+                self.assertIn("Never run ./scripts/ship.sh by hand", self.status())
+                self.assertNotIn("release.sh", self.status())
+                # the new name: the original reminder (first breach) or block, naming the new path
+                decision, reason = self.run_bash("./scripts/ship.sh", "s2", 1)
+                self.assertEqual(decision, "deny" if blocks else "remind")
+                self.assertIn(f'({rid}): "Never run ./scripts/ship.sh by hand; use make release"', reason)
+                self.assertIn("Instead: make release", reason)
+                # the old name, in another fresh session: no guard, no injected rule
+                self.hook("session-start", "s3", source="startup")
+                self.assertEqual(self.run_bash("./scripts/release.sh", "s3", 1), (None, ""))
+                self.assertEqual(self.run_bash("sh scripts/release.sh", "s3", 2), (None, ""))
+                stored = item(app_for(self.root), rid)
+                self.assertEqual((stored["guard"]["commands"], stored["scope"]["commands"]),
+                                 (["./scripts/ship.sh"], ["./scripts/ship.sh"]))
+
 if __name__ == "__main__":
     unittest.main()

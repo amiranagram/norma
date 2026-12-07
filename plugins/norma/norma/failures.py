@@ -69,7 +69,7 @@ MAX_TRUSTED_OUTPUT = 20000
 # `<test runner> | tail [-n N]`: the pipe's status is tail's, but tail keeps the runner's own last line, which
 # for unittest and pytest is its verdict.
 TAIL = re.compile(r"^(?P<body>[^|;&`$()]*?(?:&&[^|;&`$()]*?)*)\s*\|\s*tail(?:\s+-n\s*\d+|\s+-\d+)?\s*$", re.S)
-RUNNER = re.compile(r"(?:^|&&)\s*(?:python3?\s+-m\s+(?P<mod>unittest|pytest)|(?P<bin>pytest))\b(?!\S)")
+RUNNER = re.compile(r"(?:^|&&)\s*(?:python(?:3(?:\.\d+)?)?\s+-m\s+(?P<mod>unittest|pytest)|(?P<bin>pytest))\b(?!\S)")
 # What the runners print last. unittest: "Ran N test(s) in Xs", a blank line, then the verdict. pytest: one
 # summary line of counts, with `=` bars unless -q.
 UNITTEST_RAN = re.compile(r"^Ran (?P<n>\d+) tests? in [\d.]+s$")
@@ -127,17 +127,29 @@ def _runner_verdict(body: str, text: str) -> Optional[str]:
     return "failed" if not ran and counts.get("deselected") else None  # none selected: nothing ran
 
 
+def _ran_and_passed(step: str, *texts: str) -> bool:
+    """For a unittest or pytest step that exited 0: its own report shows tests that ran and passed. Zero tests
+    (Python 3.9-3.11 exit 0) and all-skipped runs exit 0 without proving anything. Other steps pass as they are.
+    The verdict goes to stderr for unittest and stdout for pytest; Claude Code may also join the two."""
+    if not RUNNER.search(step.replace("2>&1", " ")):
+        return True
+    texts = tuple(t for t in texts if t) + ("\n".join(t for t in texts if t),)
+    return any(_runner_verdict(step, t[-MAX_TRUSTED_OUTPUT:]) == "ok" for t in texts)
+
+
 def outcome(command: str, response: Any) -> Tuple[str, str, Optional[int]]:
     """How the task step of a command that exited 0 really went: ("ok" | "failed" | "unknown", step, code).
     `code` is the step's process exit only when known; it is None when the runner's own verdict line decided
     (`runner | tail`), because the shell's status is then tail's.
 
     Claude Code's `hiddenRunFailure` wins. A `cmd; echo "exit=$?"` marker is trusted only when it must be
-    the shell's own last line; otherwise the result is unknown, and unknown teaches nothing.
+    the shell's own last line; otherwise the result is unknown, and unknown teaches nothing. A test runner's
+    exit 0 is "ok" only when its report shows tests that ran and passed.
     """
     response = response if isinstance(response, dict) else {"stdout": str(response or "")}
     hidden = bool(response.get("hiddenRunFailure"))
     stdout = str(response.get("stdout") or "")
+    stderr = str(response.get("stderr") or "")
     m = MASKED.match(command.strip())
     if not m:
         step = _tail_pipe(command)
@@ -145,7 +157,9 @@ def outcome(command: str, response: Any) -> Tuple[str, str, Optional[int]]:
             verdict = _runner_verdict(step, stdout)
             if verdict:  # the runner's report on its own step; its exit status stays unknown (None)
                 return verdict, step, None
-        return ("failed", command, None) if hidden else ("ok", command, 0)
+        if hidden:
+            return "failed", command, None
+        return ("ok", command, 0) if _ran_and_passed(command, stdout, stderr) else ("unknown", command, None)
     body = m.group("body")
     if hidden:
         return "failed", body, None
@@ -161,7 +175,9 @@ def outcome(command: str, response: Any) -> Tuple[str, str, Optional[int]]:
     if not hit:
         return "unknown", body, None
     code = int(hit.group(1))
-    return ("ok", body, 0) if code == 0 else ("failed", body, code)
+    if code == 0:
+        return ("ok", body, 0) if _ran_and_passed(body, stdout.rstrip("\n").rsplit("\n", 1)[0], stderr) else ("unknown", body, None)
+    return "failed", body, code
 
 
 def masked_failure(command: str, stdout: str) -> Tuple[bool, Optional[int]]:
