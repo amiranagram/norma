@@ -12,7 +12,7 @@ import shlex
 import sys
 import time
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 
 from . import cues, projector
 from .failures import exit_code, masked_failure, outcome
@@ -154,6 +154,25 @@ def own_call(command: str, root: Path, cwd: Optional[str] = None) -> Optional[st
     return command if is_own_command(command) else None
 
 
+def own_subcommands(command: str) -> List[str]:
+    """Each norma subcommand in an own call: the first line's, and those of the calls allowed after a heredoc."""
+    lines = command.strip("\n").split("\n")
+    first = OWN_COMMAND.match(lines[0])
+    if not first:
+        return []
+    subs, rest = [first.group("sub")], []
+    if first.group("heredoc"):
+        delim = first.group("delim")
+        closing = [i for i, l in enumerate(lines) if l.strip() == delim]
+        rest = lines[closing[0] + 1:] if closing else []
+    for extra in rest:
+        for part in re.split(r"\s*(?:;|&&)\s*", extra.strip()):
+            x = OWN_COMMAND.match(part)
+            if x:
+                subs.append(x.group("sub"))
+    return subs
+
+
 def mixed_own_call(command: str) -> bool:
     """A Bash command that calls our CLI but also does something else: never auto-allowed."""
     return bool(OWN_MENTION.search(command))
@@ -253,10 +272,14 @@ def _knowledge_block(intro: str, items) -> str:
 HOLD_NOTICE = {
     "declined": "Norma: the user asked not to remember this. Norma keeps nothing from this request (no cue, "
                 "no failure notes, no record); do not run `norma record` for it, and do not save it anywhere else.",
-    "no-writes": "Norma: the user asked for no file writes. Norma writes nothing during this request, and "
-                 "`norma record` is held; mention anything worth recording in your answer instead.",
+    "no-writes": "Norma: the user asked for no file writes. Norma writes nothing during this request, and every "
+                 "`norma` command that changes something (record, forget, enable-check, disable-check, ...) is held; "
+                 "`norma status`, `norma why` and `norma check --staged` still run. Mention anything worth recording "
+                 "in your answer instead.",
 }
-MUTATING = ("record", "dismiss", "forget", "undo", "end", "confirm", "enforce", "reconcile", "repair")
+# The only own subcommands a held turn may run: they read and write nothing. Every other one, including any
+# added later, changes state and is denied while the user asked for no writes.
+READ_ONLY_SUBCOMMANDS = ("status", "why", "check")
 TRANSCRIPT_TAIL = 2_000_000
 
 
@@ -379,7 +402,7 @@ def pre_tool_use(app: Norma, data: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     command = str((data.get("tool_input") or {}).get("command") or "") if tool == "Bash" else ""
     own = own_call(command, app.root, data.get("cwd")) if command else None
     if own:
-        if app.read_only and own.split()[1] in MUTATING:
+        if app.read_only and any(sub not in READ_ONLY_SUBCOMMANDS for sub in own_subcommands(own)):
             return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
                                            "permissionDecisionReason": "Norma: the user asked in this request not to remember "
                                            "this or not to write files, so nothing is recorded or changed now."}}
