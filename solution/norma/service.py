@@ -348,11 +348,22 @@ class Norma:
                 return {"result": "rejected", "reason": f"change {entry['op']} was changed again by change {e['op']} ({what}); "
                         f"undo that first (`norma undo {e.get('added') or e['retired'][0]}`), or record the rule as it should "
                         "be now. Nothing was undone."}
+            data = load_knowledge(self.paths)
+            missing = self._not_checked_out(entry, data["items"])
+            if missing:
+                name = entry.get("added") or entry["retired"][0]
+                return {"result": "rejected", "reason": f"change {entry['op']} cannot be reverted in this checkout: "
+                        f"{'; '.join(missing)}. The change was probably made on another branch; switch to the checkout "
+                        f"that holds it and run `norma undo {name}` there. Nothing was undone."}
             md = entry.get("md")
             new_text = None
             if md:
                 path = self.root / md["file"]
-                text = path.read_text(encoding="utf-8")
+                try:
+                    text = path.read_text(encoding="utf-8")
+                except OSError:
+                    return {"result": "rejected", "reason": f"cannot undo in {md['file']}: this checkout has no such "
+                            "file; nothing was undone"}
                 try:
                     if md["after"] is None:
                         new_text = instructions.put_back(text, md["before"], md.get("anchor"), md.get("following"),
@@ -361,7 +372,6 @@ class Norma:
                         new_text = instructions.replace_line(text, md["after"], md["before"])
                 except instructions.LineChanged as e:
                     return {"result": "rejected", "reason": f"cannot undo in {md['file']}: {e}; nothing was undone"}
-            data = load_knowledge(self.paths)
             repo = lifecycle.Repo(self.root)
             for rid in entry.get("retired", []):
                 item = domain.find_item(data["items"], rid)
@@ -392,6 +402,19 @@ class Norma:
             projector.reconcile(self.paths, data["items"], self.guard)
         return {"result": "undone", "op": entry["op"], "item": entry.get("added"), "restored": entry.get("retired", []),
                 "file": md["file"] if md else None}
+
+    @staticmethod
+    def _not_checked_out(entry: Dict[str, Any], items: List[Dict[str, Any]]) -> List[str]:
+        """What the store in this checkout lacks of the state a change left: its added item active, each item it
+        retired still retired. The undo log is machine-local and outlives a branch switch; the store does not."""
+        gaps = []
+        for rid, want in [(entry.get("added"), "active")] + [(r, "retired") for r in entry.get("retired") or []]:
+            item = domain.find_item(items, rid) if rid else None
+            if rid and item is None:
+                gaps.append(f"{rid} is not in this checkout's .norma/knowledge.json")
+            elif item is not None and item["status"] != want:
+                gaps.append(f"{rid} is {item['status']} here, not {want}")
+        return gaps
 
     def _field_with(self, raw: Any, text: str, prefix: str = "") -> str:
         if isinstance(raw, dict):
