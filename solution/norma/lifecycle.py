@@ -47,33 +47,48 @@ class Repo:
             self._git_ok = self.git("rev-parse", "--git-dir") is not None
         return self._git_ok
 
-    def branch_tip(self, name: str) -> Optional[str]:
+    def branch_ref(self, name: str) -> Optional[str]:
+        """The one ref a branch name means here: the local branch, else origin's copy of it."""
         if not SAFE_REF.match(name or ""):
             return None
         for ref in (f"refs/heads/{name}", f"refs/remotes/origin/{name}"):
-            out = self.git("rev-parse", "--verify", "--quiet", "--short=12", ref + "^{commit}")
-            if out and out.strip():
-                return out.strip()
+            if self.git("rev-parse", "--verify", "--quiet", ref + "^{commit}"):
+                return ref
         return None
+
+    def branch_tip(self, name: str) -> Optional[str]:
+        ref = self.branch_ref(name)
+        out = self.git("rev-parse", "--verify", "--quiet", "--short=12", ref + "^{commit}") if ref else None
+        return out.strip() if out and out.strip() else None
 
     def default_branch(self) -> Optional[str]:
-        out = self.git("symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD")
-        if out and out.strip():
-            return out.strip()
-        for name in ("main", "master", "trunk", "develop"):
-            if self.git("rev-parse", "--verify", "--quiet", f"refs/heads/{name}"):
-                return name
+        """A branch name (never "origin/..."): origin's HEAD, else a conventional name, local before origin."""
+        out = (self.git("symbolic-ref", "--quiet", "refs/remotes/origin/HEAD") or "").strip()
+        prefix = "refs/remotes/origin/"
+        if out.startswith(prefix) and self.branch_ref(out[len(prefix):]):
+            return out[len(prefix):]
+        names = ("main", "master", "trunk", "develop")
+        for ref in ("refs/heads/", prefix):
+            for name in names:
+                if self.git("rev-parse", "--verify", "--quiet", ref + name + "^{commit}"):
+                    return name
         return None
 
-    def is_ancestor(self, commit: str, branch: str) -> Optional[bool]:
-        if not SAFE_REF.match(commit or "") or not SAFE_REF.match(branch or ""):
+    def is_ancestor(self, commit: str, other: str) -> Optional[bool]:
+        """Whether commit is in other's history; both are commit ids or full refs."""
+        if not SAFE_REF.match(commit or "") or not SAFE_REF.match(other or ""):
             return None
         try:
-            out = subprocess.run(["git", "merge-base", "--is-ancestor", commit, branch], cwd=self.root,
+            out = subprocess.run(["git", "merge-base", "--is-ancestor", commit, other], cwd=self.root,
                                  capture_output=True, timeout=5)
         except (OSError, subprocess.SubprocessError):
             return None
         return {0: True, 1: False}.get(out.returncode)
+
+    def merged_into(self, commit: str, branch: str) -> Optional[bool]:
+        """Whether commit is in the branch, resolved as branch_ref resolves it; None if the branch is not here."""
+        ref = self.branch_ref(branch)
+        return self.is_ancestor(commit, ref) if ref else None
 
     def exists(self, rel: str) -> bool:
         return (self.root / rel).exists()
@@ -200,7 +215,7 @@ def prepare_conditions(repo: Repo, conditions: List[Dict[str, Any]], today: str)
                 raise ValueError("could not tell which branch it merges into; add \"into\": \"<branch>\"")
             c["into"] = into
             c["tip"] = tip
-            c["seen_unmerged"] = repo.is_ancestor(tip, into) is False
+            c["seen_unmerged"] = repo.merged_into(tip, into) is False
         out.append(c)
     return out
 
@@ -241,7 +256,7 @@ def _check_branch(repo: Repo, item: Dict[str, Any], c: Dict[str, Any]) -> Option
         # when no session saw it before it merged: a branch recorded at the same commit as its target.
         grew = bool(last) and tip != last and repo.is_ancestor(last, tip) is True
         c["tip"] = tip
-        merged = repo.is_ancestor(tip, into)
+        merged = repo.merged_into(tip, into)
         if merged is False:
             c["seen_unmerged"] = True
         elif merged and (c.get("seen_unmerged") or grew):
@@ -250,7 +265,7 @@ def _check_branch(repo: Repo, item: Dict[str, Any], c: Dict[str, Any]) -> Option
     # The branch is gone. Only a tip some session saw ahead of `into` tells what its work was; the commit it
     # shared with `into` at record time, or a merge message, proves nothing about work added after it.
     last = c.get("tip")
-    landed = repo.is_ancestor(last, into) if last and c.get("seen_unmerged") else None
+    landed = repo.merged_into(last, into) if last and c.get("seen_unmerged") else None
     if landed:
         return _event(item, "ended", f"branch {branch} was merged into {into} (and then deleted)")
     if not c.get("deleted_unmerged"):

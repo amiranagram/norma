@@ -386,9 +386,8 @@ class Hooks(unittest.TestCase):
 BIN = str(Path(__file__).resolve().parents[1] / "solution" / "bin" / "norma")
 
 
-class FreshSessions(unittest.TestCase):
-    """Through the real binary: a rule recorded in one session, git changes made with Norma closed, then the
-    hook decision and the rule as shown in a fresh session."""
+class BinarySessions(unittest.TestCase):
+    """Sessions driven through the real binary."""
 
     def cli(self, *args, stdin="", sid="s1"):
         import os, subprocess as sp, sys
@@ -417,6 +416,11 @@ class FreshSessions(unittest.TestCase):
 
     def status(self):
         return self.cli("status").stdout
+
+
+class FreshSessions(BinarySessions):
+    """A rule recorded in one session, git changes made with Norma closed, then the hook decision and the rule
+    as shown in a fresh session."""
 
     # ---- a release freeze while migration and main point to the same commit
     def freeze(self):
@@ -531,6 +535,92 @@ class FreshSessions(unittest.TestCase):
                 stored = item(app_for(self.root), rid)
                 self.assertEqual((stored["guard"]["commands"], stored["scope"]["commands"]),
                                  (["./scripts/ship.sh"], ["./scripts/ship.sh"]))
+
+
+class ClonedRepositories(BinarySessions):
+    """Real clones of an upstream fixture, through the real binary. The fixture fetches; Norma only reads
+    what is already local."""
+
+    FREEZE = "Do not run scripts/release.sh until the migration branch merges"
+
+    def upstream(self, default="main"):
+        up = repo()
+        if default != "main":
+            git(up, "branch", "-qm", "main", default)
+        git(up, "branch", "migration")
+        git(up, "checkout", "-q", "migration")
+        (up / "schema.sql").write_text("create table t (id int);\n")
+        git(up, "add", "schema.sql")
+        git(up, "commit", "-qm", "migration work")
+        git(up, "checkout", "-q", default)
+        return up
+
+    def clone(self, up, *args):
+        self.root = scratch.folder() / "consumer"
+        git(up.parent, "clone", "-q", *args, str(up), str(self.root))
+        return self.root
+
+    def record_freeze(self, **condition):
+        return self.record(statement=self.FREEZE, scope={"commands": ["scripts/release.sh"]},
+                           guard={"commands": ["scripts/release.sh"], "block": True},
+                           conditions=[dict({"type": "branch_merged", "branch": "migration"}, **condition)])
+
+    def test_an_ordinary_clone_infers_the_default_branch_from_origin_head(self):
+        for default in ("main", "stable"):
+            with self.subTest(default=default):
+                up = self.upstream(default)
+                self.clone(up)
+                self.assertEqual(subprocess.run(["git", "symbolic-ref", "--short", "refs/remotes/origin/HEAD"],
+                                                cwd=self.root, capture_output=True, text=True).stdout.strip(),
+                                 f"origin/{default}")
+                rid = self.record_freeze()
+                cond = item(app_for(self.root), rid)["conditions"][0]
+                self.assertEqual(cond["into"], default)
+                self.assertTrue(cond["seen_unmerged"])
+                self.assertEqual(self.run_bash("sh scripts/release.sh", "s1", 1)[0], "deny")
+
+    def test_a_feature_branch_clone_retires_the_freeze_only_after_fetching_the_merge(self):
+        up = self.upstream()
+        self.clone(up, "--branch", "migration", "--single-branch")
+        git(self.root, "config", "remote.origin.fetch", "+refs/heads/*:refs/remotes/origin/*")
+        git(self.root, "fetch", "-q", "origin")
+        branches = subprocess.run(["git", "branch", "--format=%(refname:short)"], cwd=self.root,
+                                  capture_output=True, text=True).stdout.split()
+        self.assertEqual(branches, ["migration"])  # main exists only as origin/main
+        rid = self.record_freeze(into="main")
+        self.assertEqual(item(app_for(self.root), rid)["conditions"][0]["into"], "main")
+
+        self.hook("session-start", "s2", source="startup")  # migration is ahead of main: the freeze holds
+        self.assertEqual(self.run_bash("sh scripts/release.sh", "s2", 1)[0], "deny")
+
+        git(up, "merge", "-q", "--no-ff", "-m", "merge migration", "migration")  # upstream only
+        self.hook("session-start", "s3", source="startup")
+        self.assertEqual(self.run_bash("sh scripts/release.sh", "s3", 1)[0], "deny")
+        self.assertEqual(item(app_for(self.root), rid)["status"], "active")
+
+        git(self.root, "fetch", "-q", "origin")
+        start = self.hook("session-start", "s4", source="startup")
+        self.assertIn("was merged into main", start.get("systemMessage", ""))
+        self.assertEqual(self.run_bash("sh scripts/release.sh", "s4", 1), (None, ""))
+        self.assertEqual(item(app_for(self.root), rid)["status"], "retired")
+
+    def test_an_explicit_target_is_kept_over_the_default(self):
+        up = self.upstream()
+        git(up, "branch", "release", "main")
+        self.clone(up)  # release exists here only as origin/release
+        rid = self.record_freeze(into="release")
+        cond = item(app_for(self.root), rid)["conditions"][0]
+        self.assertEqual((cond["into"], cond["seen_unmerged"]), ("release", True))
+        out = json.loads(self.cli("record", stdin=json.dumps({
+            "kind": "constraint", "speaker": "user", "resolution": {"new": True}, "statement": "Do not edit src/invoice.js",
+            "conditions": [{"type": "branch_merged", "branch": "migration", "into": "nope"}]})).stdout)
+        self.assertEqual(out["result"], "rejected")
+
+    def test_a_repository_without_a_remote_still_infers_a_local_default(self):
+        self.root = repo()
+        git(self.root, "branch", "migration")
+        rid = self.record_freeze()
+        self.assertEqual(item(app_for(self.root), rid)["conditions"][0]["into"], "main")
 
 if __name__ == "__main__":
     unittest.main()
