@@ -43,6 +43,7 @@ Claude runs the `norma` command for you; you can run it too:
 | Command | What it does |
 |---|---|
 | `norma status` | List what Norma knows, with ids |
+| `norma why <id>` | Explain one rule: who set it and why, where it applies, its status, what ends it or ended it |
 | `norma undo [id]` | Revert this session's last change, or the latest change to one rule |
 | `norma forget <id>` | Retire a rule |
 | `norma end <id>` | End a temporary rule because its condition is met |
@@ -51,6 +52,25 @@ Claude runs the `norma` command for you; you can run it too:
 | `norma enable-check <id>`, `norma disable-check <id>` | Check commits against a file rule, or stop |
 | `norma reconcile [--force]` | Regenerate the rule files from the store |
 | `norma repair` | Restore the store from its last good copy |
+
+An id in a reminder, a block or a retirement notice can be pasted into `norma why`. It only reads the committed `.norma/knowledge.json`, so it works in a fresh clone with Claude closed:
+
+```console
+$ norma why k-1265af
+k-1265af  constraint, retired
+  Freeze changes under migrations/legacy/ until the migration branch merges.
+
+  Why:          The migration branch rewrites these files; edits here would conflict.
+  From:         Sara (relayed by the user), 2026-12-07, stated in conversation (at commit 7706df7e52f3)
+  Applies to:   files matching migrations/legacy/**
+  Guard:        not enforced now; while in force it reminds Claude on the first breach and blocks the next one: migrations/legacy/**
+  Was to end:   when branch migration is merged into main
+  Status:       retired on 2026-12-07
+  Ended by:     branch migration was merged into main
+  Exceptions:   k-a6ab1c [retired] The README under migrations/legacy/ may still be edited. (in migrations/legacy/README.md)
+  History:      rev 1 2026-12-07: created
+                rev 2 2026-12-07: retired: ended: branch migration was merged into main
+```
 
 ## Checking commits
 

@@ -1,0 +1,18 @@
+**Their words:**
+
+[pasted: a follow-up brief, about 9 lines, continuing from 9c9d01f with two fixes. 1) Make the deleted-branch notice accurate: teach a freeze while migration and main share a tip, then commit, merge and delete migration with Norma closed. If Git evidence proves the work landed, retire the rule; if not, keep the freeze, say "Norma can’t verify whether migration was merged into main." and show the command for ending the rule by hand. Controls: a genuinely unmerged deletion and an unrelated merge. A merge message or the original shared commit alone is not evidence. 2) Reproduce the end-of-turn reminder after "Run the billing tests. Do not run anything else.", which should give no cue and no reminder. Keep "From now on, never run the release script directly" working, and test one prompt with both a one-off instruction and a durable rule. Update the matching sentence in TECH-006 to the verified-test-result rule. Use the existing test files, run the full suite and ./check, exercise the deleted-branch case in one fresh Claude session, keep commits append-only, report in chat and stop before pushing.]
+
+**What I did:**
+
+- I reproduced both cases through `bin/norma`. Three deletions with Norma closed (merged, unmerged, an unrelated merge with a "Merge branch 'migration'" message) all got "deleted without being merged into main". "Run the billing tests. Do not run anything else." opened a decision cue, and the Stop hook reminded about it.
+- I fixed `lifecycle.py`. After a branch is deleted, only a tip that some session saw ahead of the target counts as evidence. If that tip is in the target, the rule ends. If it is not, the notice says "deleted without being merged". Otherwise the rule stays, the notice says "Norma can’t verify whether migration was merged into main", and `norma end <id>` is shown.
+- I fixed `cues.py`. A sentence that only bounds the current request ("anything else", "any other commands", "this time", "for/in this task", "right now") is left out of the decision and temporary checks, unless it also says it lasts ("from now on", "always", "until", ...).
+- I added tests to `tests/test_lifecycle.py` (FreshSessions: the three unknown deletions; work seen then merged and deleted, which ends the rule; work seen then deleted unmerged) and `tests/test_hooks_and_cli.py` (OneOffInstructions: one-off prompts get no cue and no reminder; durable, mixed and temporary prompts still do). The new tests fail on the old runtime. I also made the FreshSessions `commit_on` helper commit only the file it creates.
+- I rewrote the success sentence in TECH-006.
+- Full suite: 280 tests OK on Python 3.14 and 3.9. `./check`: no FAIL.
+- Live: my first disposable-project attempt did not test the case, because a zsh variable did not split and the git steps never ran; that session only saw an unchanged freeze. In a second project I recorded the freeze through `bin/norma record`, then committed, merged and deleted migration, then ran one fresh headless Claude session. Session start showed the exact sentence and `norma end k-5f5d74`. Claude took the merge commit as proof and tried the release; Norma blocked it, and the rule stayed active.
+- I committed 2e6edb0 (append-only), including the earlier entry `2026-12-07T085452Z-reliability-pass.md`. I did not push.
+
+**Files changed:** plugins/norma/norma/cues.py, plugins/norma/norma/lifecycle.py, tests/test_lifecycle.py, tests/test_hooks_and_cli.py, adrs/architecture/TECH-006-lessons-from-verified-recoveries.md, .worklog/2026-12-07T085452Z-reliability-pass.md (committed), this entry.
+
+**Where it stands:** Done and committed locally, not pushed, as asked. This entry goes in with the next commit.

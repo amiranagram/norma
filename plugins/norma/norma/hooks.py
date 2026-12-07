@@ -16,6 +16,7 @@ from typing import Any, Dict, Optional
 
 from . import cues, projector
 from .failures import exit_code, masked_failure, outcome
+from .items import ITEM_ID
 from .items import active as in_force
 from .service import Norma, find_root
 from .store import StoreCorrupt, load_knowledge
@@ -84,13 +85,23 @@ and do not record it yourself.
 run `norma dismiss cN` if it is not durable.
 - If `norma record` answers needs_decision, re-run it with the "resolution" it asks for (candidate ids \
 starting with md: are lines of CLAUDE.md files). `norma status` lists what is known; `norma undo` reverts \
-this session's last Norma change (`norma undo <id>` reverts the latest change to that item)."""
+this session's last Norma change (`norma undo <id>` reverts the latest change to that item).
+- When someone asks about a rule by its id (k-...), run `norma why <id>` and answer from what it prints: it \
+only reads, so it is fine even when no file writes are allowed."""
 
-ALLOWED_SUBCOMMANDS = ("record", "dismiss", "status", "forget", "undo", "end", "confirm", "enforce", "enable-check",
+ALLOWED_SUBCOMMANDS = ("record", "dismiss", "status", "why", "forget", "undo", "end", "confirm", "enforce", "enable-check",
                        "disable-check", "check", "reconcile", "repair")
 ECHO_STATUS = re.compile(r'^\s*echo\s+"[A-Za-z _:=-]*\$\?"\s*$')
 OWN_COMMAND = re.compile(r"^\s*norma\s+(?P<sub>[a-z]+(?:-[a-z]+)?)(?P<args>(?:[ \t]+[A-Za-z0-9_,-]+)*)[ \t]*"
                          r"(?P<heredoc><<[ \t]*'(?P<delim>[A-Z_]{2,12})')?[ \t]*$")
+
+
+def _allowed(m: "re.Match") -> bool:
+    """A subcommand Norma owns; `why` only with exactly one well-formed item id, the lookup it reads."""
+    sub, args = m.group("sub"), m.group("args").split()
+    if sub == "why":
+        return len(args) == 1 and bool(ITEM_ID.match(args[0])) and not m.group("heredoc")
+    return sub in ALLOWED_SUBCOMMANDS
 
 
 def is_own_command(command: str) -> bool:
@@ -101,7 +112,7 @@ def is_own_command(command: str) -> bool:
     """
     lines = command.strip("\n").split("\n")
     m = OWN_COMMAND.match(lines[0])
-    if not m or m.group("sub") not in ALLOWED_SUBCOMMANDS:
+    if not m or not _allowed(m):
         return False
     if not m.group("heredoc"):
         return len(lines) == 1
@@ -117,7 +128,7 @@ def is_own_command(command: str) -> bool:
             if not part or ECHO_STATUS.match(part):
                 continue
             x = OWN_COMMAND.match(part)
-            if not x or x.group("heredoc") or x.group("sub") not in ALLOWED_SUBCOMMANDS:
+            if not x or x.group("heredoc") or not _allowed(x):
                 return False
     return True
 

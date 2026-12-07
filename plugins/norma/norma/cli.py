@@ -11,6 +11,9 @@ USAGE = """usage: norma <command>
   record            read one JSON record on stdin and keep it (see the protocol in the session context)
   dismiss <cN>...   mark cue(s) as not durable
   status            list what Norma knows
+  why <k-id>        explain one rule: what it says, who set it and why, where it applies, its status,
+                    what would end it or what did, its exceptions and replacement (read-only; works without
+                    Claude): exit 0 found, 1 no such rule, 2 the store could not be read
   forget <k-id>     retire an item at the user's request
   undo [k-id]       revert this session's last Norma change (or the latest one about k-id)
   end <k-id>        end a temporary rule because its condition is met
@@ -42,6 +45,8 @@ def main(argv: List[str]) -> int:
         code, lines = evaluate(os.getcwd())
         print("\n".join(lines), file=sys.stderr if code == 2 else sys.stdout)
         return code
+    if cmd == "why":  # read-only: the saved store as it is, no reconcile, no lifecycle check, no file created
+        return why(args)
     from .service import Norma, find_root
     app = Norma(find_root())
     if cmd == "record":
@@ -83,3 +88,25 @@ def main(argv: List[str]) -> int:
         return 0
     print(USAGE, file=sys.stderr)
     return 2
+
+
+def why(args: List[str]) -> int:
+    if len(args) != 1 or not ITEM_ID.match(args[0]):
+        print("usage: norma why <k-id>  (an id like k-3f9a1c, from a reminder, a denial or `norma status`)", file=sys.stderr)
+        return 2
+    from .explain import explain, unknown
+    from .items import find_item
+    from .service import find_root
+    from .store import Paths, StoreCorrupt, load_knowledge
+    paths = Paths(find_root())
+    try:
+        items = load_knowledge(paths)["items"]
+    except (StoreCorrupt, OSError) as e:
+        print(f"norma: cannot read the store: {e}", file=sys.stderr)
+        return 2
+    item = find_item(items, args[0])
+    if item is None:
+        print(unknown(args[0], items, f"{paths.root}/.norma/knowledge.json", paths.knowledge.exists()), file=sys.stderr)
+        return 1
+    print(explain(item, items))
+    return 0
