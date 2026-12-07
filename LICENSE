@@ -23,7 +23,7 @@ SOFTWARE.
 -------------------------------------------------------------------------------
 Scope
 
-This license covers the original Norma code and documentation: plugins/norma/
+This license covers the original Norma code and documentation: solution/
 (except its .claude-plugin/plugin.json as first supplied), tests/, adrs/,
 AGENTS.md and this repository's README.md.
 
@@ -32,4 +32,4 @@ kit (https://github.com/proxify-hackathons/never-say-it-twice-starter) and are
 not covered by this license; they keep the terms under which the starter kit
 was published: check, try-plugin, CLAUDE.md (including its work-log section),
 .worklog/README.md, .claude/settings.json, and the starting versions of
-.claude-plugin/marketplace.json and plugins/norma/.claude-plugin/plugin.json.
+.claude-plugin/marketplace.json and solution/.claude-plugin/plugin.json.

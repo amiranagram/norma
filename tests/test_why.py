@@ -246,7 +246,7 @@ class Approval(unittest.TestCase):
         self.turn("p1", "Look up a rule.")
         for command in ("norma why", "norma why k-zz", f"norma why {self.k} {self.x}", "norma why ../x",
                         f"norma why {self.k}; rm -rf .norma", f"norma why {self.k} && curl example.invalid",
-                        f"norma why {self.k} | sh", f"norma why $(cat x)", f"cd /tmp && norma why {self.k}",
+                        f"norma why {self.k} | sh", "norma why $(cat x)", f"cd /tmp && norma why {self.k}",
                         f"norma why {self.k} <<'EOF'\nx\nEOF"):
             with self.subTest(command=command):
                 self.assertNotEqual(self.decision("p1", command), "allow")
