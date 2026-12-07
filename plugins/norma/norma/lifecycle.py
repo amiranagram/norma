@@ -247,12 +247,18 @@ def _check_branch(repo: Repo, item: Dict[str, Any], c: Dict[str, Any]) -> Option
         elif merged and (c.get("seen_unmerged") or grew):
             return _event(item, "ended", f"branch {branch} was merged into {into}")
         return None
+    # The branch is gone. Only a tip some session saw ahead of `into` tells what its work was; the commit it
+    # shared with `into` at record time, or a merge message, proves nothing about work added after it.
     last = c.get("tip")
-    if last and c.get("seen_unmerged") and repo.is_ancestor(last, into):
+    landed = repo.is_ancestor(last, into) if last and c.get("seen_unmerged") else None
+    if landed:
         return _event(item, "ended", f"branch {branch} was merged into {into} (and then deleted)")
     if not c.get("deleted_unmerged"):
         c["deleted_unmerged"] = True
-        return _event(item, "note", f"branch {branch} was deleted without being merged into {into}, so the rule still applies")
+        if landed is False:
+            return _event(item, "note", f"branch {branch} was deleted without being merged into {into}, so the rule still applies")
+        return _event(item, "note", f"branch {branch} was deleted. Norma can’t verify whether {branch} was merged into "
+                                    f"{into}, so the rule still applies")
     return None
 
 

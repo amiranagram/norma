@@ -432,7 +432,7 @@ class FreshSessions(unittest.TestCase):
     def commit_on(self, branch, name):
         git(self.root, "checkout", "-q", branch)
         (self.root / name).write_text(name + "\n")
-        git(self.root, "add", "-A")
+        git(self.root, "add", name)  # only the work: the store stays uncommitted, as Norma leaves it
         git(self.root, "commit", "-qm", name)
         git(self.root, "checkout", "-q", "main")
 
@@ -456,6 +456,54 @@ class FreshSessions(unittest.TestCase):
                 self.assertEqual(decision, "deny")
                 self.assertIn(rid, reason)
                 self.assertEqual(item(app_for(self.root), rid)["status"], "active")
+
+    # ---- the same freeze after migration is deleted with Norma closed
+    UNKNOWN = "Norma can’t verify whether migration was merged into main"
+
+    def deleted_with_norma_closed(self, how):
+        rid = self.freeze()
+        self.commit_on("migration", "schema.sql")
+        if how == "merged":
+            git(self.root, "merge", "-q", "--no-ff", "-m", "Merge branch 'migration'", "migration")
+        elif how == "unrelated merge":  # another branch merged, with a message that names migration
+            git(self.root, "branch", "docs")
+            self.commit_on("docs", "notes.md")
+            git(self.root, "merge", "-q", "--no-ff", "-m", "Merge branch 'migration'", "docs")
+        git(self.root, "branch", "-qD", "migration")
+        return rid
+
+    def test_a_deleted_branch_whose_work_no_session_saw_keeps_the_freeze_and_says_it_cannot_tell(self):
+        for how in ("merged", "unmerged", "unrelated merge"):
+            with self.subTest(how=how):
+                rid = self.deleted_with_norma_closed(how)
+                start = self.hook("session-start", "s2", source="startup")
+                self.assertIn(self.UNKNOWN, start["systemMessage"])
+                self.assertIn(f"`norma end {rid}`", start["systemMessage"])
+                self.assertNotIn("without being merged", start["systemMessage"])
+                self.assertIn(self.UNKNOWN, start["hookSpecificOutput"]["additionalContext"])  # Claude hears it too
+                self.assertEqual(self.run_bash("sh scripts/release.sh", "s2", 1)[0], "deny")
+                self.assertEqual(item(app_for(self.root), rid)["status"], "active")
+                self.assertNotIn("systemMessage", self.hook("session-start", "s3", source="startup"))  # said once
+
+    def test_a_deleted_branch_whose_work_a_session_saw_ends_when_that_work_landed(self):
+        for merged in (True, False):
+            with self.subTest(merged=merged):
+                rid = self.freeze()
+                self.commit_on("migration", "schema.sql")
+                self.hook("session-start", "s2", source="startup")  # Norma sees migration ahead of main
+                if merged:
+                    git(self.root, "merge", "-q", "--no-ff", "-m", "merge", "migration")
+                git(self.root, "branch", "-qD", "migration")
+                start = self.hook("session-start", "s3", source="startup")
+                if merged:
+                    self.assertIn("was merged into main (and then deleted)", start["systemMessage"])
+                    self.assertEqual(self.run_bash("sh scripts/release.sh", "s3", 1), (None, ""))
+                    self.assertEqual(item(app_for(self.root), rid)["status"], "retired")
+                else:  # the genuinely unmerged deletion: its work is known not to be in main
+                    self.assertIn("migration was deleted without being merged into main", start["systemMessage"])
+                    self.assertNotIn(self.UNKNOWN, start["systemMessage"])
+                    self.assertEqual(self.run_bash("sh scripts/release.sh", "s3", 1)[0], "deny")
+                    self.assertEqual(item(app_for(self.root), rid)["status"], "active")
 
     # ---- a protected script renamed with git mv
     def test_a_protected_script_renamed_with_git_mv_stays_protected_under_its_new_name_only(self):

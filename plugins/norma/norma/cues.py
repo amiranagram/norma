@@ -66,6 +66,20 @@ def hold(prompt: str) -> Optional[str]:
     return None
 
 
+# A sentence that only bounds the request at hand ("Do not run anything else."), unless it also says it lasts.
+ONE_OFF = re.compile(r"\b(anything|nothing) else\b|\b(any )?other (commands?|files?|changes|tests|steps)\b"
+                     r"|\b(this|that) time\b|\b(for|in) this (task|request|turn|session|change|run|one)\b|\bright now\b"
+                     r"|\bbeyond (this|that)\b", re.I)
+LASTING = re.compile(r"\b(from now on|going forward|from here on|always|ever|every ?time|whenever|in (this|the) "
+                     r"(repo|repository|project|codebase)|until|for now|for the time being|temporarily)\b", re.I)
+SENTENCE = re.compile(r"(?<=[.!?;])\s+|\n+")
+
+
+def _lasting_part(prompt: str) -> str:
+    """The prompt without its sentences that only bound the current request."""
+    return " ".join(s for s in SENTENCE.split(prompt) if not ONE_OFF.search(s) or LASTING.search(s))
+
+
 def detect(prompt: str) -> Optional[str]:
     """Return a cue label ('remember', 'correction', 'temporary', 'decision') or None."""
     if not prompt or prompt.lstrip().startswith("/") or len(prompt) > MAX_PROMPT:
@@ -74,9 +88,10 @@ def detect(prompt: str) -> Optional[str]:
         return "remember"
     if CORRECTION.search(prompt):
         return "correction"
-    if TEMPORARY.search(prompt) and RESTRICT.search(prompt):
+    lasting = _lasting_part(prompt)
+    if TEMPORARY.search(lasting) and RESTRICT.search(lasting):
         return "temporary"
-    if DECISION.search(prompt):
+    if DECISION.search(lasting):
         return "decision"
     return None
 

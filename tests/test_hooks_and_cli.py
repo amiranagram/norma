@@ -62,6 +62,41 @@ class Cues(unittest.TestCase):
                 self.assertIsNone(cues.detect(text))
 
 
+class OneOffInstructions(unittest.TestCase):
+    """A sentence that only bounds the current request opens no cue, so the turn ends without a reminder; a
+    durable rule in the same prompt still opens one. Through the real binary's prompt and stop hooks."""
+    ONE_OFF = "Run the billing tests. Do not run anything else."
+    DURABLE = "From now on, never run the release script directly"
+
+    def turn(self, prompt, sid):
+        root = scratch.folder()
+        env = dict(os.environ, NORMA_PROJECT_DIR=str(root))
+        env.pop("CLAUDE_ENV_FILE", None)
+
+        def hook(event, **data):
+            out = subprocess.run([sys.executable, BIN, "hook", event], capture_output=True, text=True, env=env, timeout=30,
+                                 input=json.dumps(dict({"session_id": sid, "cwd": str(root)}, **data))).stdout
+            return ((json.loads(out) if out.strip() else {}).get("hookSpecificOutput") or {}).get("additionalContext", "")
+        return hook("user-prompt-submit", prompt=prompt, prompt_id="p1"), hook("stop")
+
+    def test_a_one_off_instruction_opens_no_cue_and_gets_no_reminder(self):
+        for prompt in (self.ONE_OFF, "Just fix the typo this time, and do not change anything else.",
+                       "Run the tests in this task only; don't run any other commands."):
+            with self.subTest(prompt=prompt):
+                self.assertIsNone(cues.detect(prompt))
+                self.assertEqual(self.turn(prompt, "one-off"), ("", ""))
+
+    def test_a_durable_rule_still_opens_a_cue_alone_or_beside_a_one_off_instruction(self):
+        for prompt in (self.DURABLE, f"{self.ONE_OFF} {self.DURABLE}.", f"{self.DURABLE}. {self.ONE_OFF}",
+                       "Run the billing tests and do not run anything else; from now on, never run the release script directly.",
+                       "Don't run anything else, and from now on never run the release script directly.",
+                       "Do not run any other commands until the migration branch merges."):
+            with self.subTest(prompt=prompt):
+                self.assertIn(cues.detect(prompt), ("decision", "temporary"))
+                prompted, stopped = self.turn(prompt, "durable")
+                self.assertIn("[norma cue c1]", prompted)
+                self.assertIn("cue(s) c1", stopped)
+
 class OwnCommand(unittest.TestCase):
     def test_accepts_plain_calls_and_heredoc(self):
         self.assertTrue(hooks.is_own_command("norma status"))
