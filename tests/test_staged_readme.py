@@ -12,7 +12,7 @@ import scratch
 from test_staged import git, project, write
 
 README = Path(__file__).resolve().parents[1] / "README.md"
-PLUGIN = Path(__file__).resolve().parents[1] / "plugins" / "norma"
+PLUGIN = Path(__file__).resolve().parents[1] / "solution"
 
 FAKE_CLAUDE = r'''#!/usr/bin/env python3
 # What Claude Code 2.1.337 prints (probed in an isolated config): "enabled" is whether norma@norma is enabled by the

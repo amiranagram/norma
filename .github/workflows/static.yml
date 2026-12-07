@@ -30,10 +30,10 @@ jobs:
         run: python -m pip install pyflakes==4.1.0
 
       - name: Run Pyflakes
-        run: python -m pyflakes plugins/norma plugins/norma/bin/norma tests
+        run: python -m pyflakes solution solution/bin/norma tests
 
       - name: Run ShellCheck
-        run: shellcheck plugins/norma/hooks/run.sh
+        run: shellcheck solution/hooks/run.sh
 
       - name: Check whitespace
         # .worklog/ quotes messages verbatim, trailing spaces included
@@ -48,7 +48,7 @@ jobs:
         run: npm install --global @anthropic-ai/claude-code
 
       - name: Validate plugin
-        run: claude plugin validate plugins/norma
+        run: claude plugin validate solution
 
       - name: Validate marketplace
         run: claude plugin validate .

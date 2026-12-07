@@ -10,10 +10,10 @@ Everything under the plugin folder is copied to every user's machine on install,
 
 ## Decision
 
-- Only [`plugins/norma/`](../../plugins/norma/) ships. Tests, ADRs and repository tooling live outside it.
+- Only [`solution/`](../../solution/) ships. Tests, ADRs and repository tooling live outside it.
 - Tests use the standard library's `unittest`, sit in [`tests/`](../../tests/), and run against the plugin source. Every behaviour change comes with tests for its success, failure and edge paths.
 - `claude plugin validate` passes for the plugin and the marketplace.
-- Every change to shipped behaviour bumps `version` in [`plugin.json`](../../plugins/norma/.claude-plugin/plugin.json), following semantic versioning.
+- Every change to shipped behaviour bumps `version` in [`plugin.json`](../../solution/.claude-plugin/plugin.json), following semantic versioning.
 
 ## Consequences
 
@@ -24,7 +24,7 @@ Everything under the plugin folder is copied to every user's machine on install,
 
 ### Negative
 
-- Tests need `PYTHONPATH=plugins/norma` to import the package.
+- Tests need `PYTHONPATH=solution` to import the package.
 - A forgotten version bump leaves users on the old release.
 
 ## Enforcement

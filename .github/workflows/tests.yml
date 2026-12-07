@@ -39,5 +39,5 @@ jobs:
 
       - name: Run tests
         env:
-          PYTHONPATH: plugins/norma
+          PYTHONPATH: solution
         run: python -m unittest discover -s tests

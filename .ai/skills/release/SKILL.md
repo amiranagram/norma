@@ -7,7 +7,7 @@ disable-model-invocation: true
 
 # Stable Norma Release
 
-Prepare and publish a stable release of `amiranagram/norma`. A release is the version in `plugins/norma/.claude-plugin/plugin.json` changing on `master`: Claude Code installs a new version when that number changes. The `Release` workflow (`.github/workflows/release.yml`) makes the bump commit, the tag and the GitHub release. This skill audits, writes the notes, previews, and starts that workflow. A release is a remote mutation: perform every validation and preview the complete release before asking for approval.
+Prepare and publish a stable release of `amiranagram/norma`. A release is the version in `solution/.claude-plugin/plugin.json` changing on `master`: Claude Code installs a new version when that number changes. The `Release` workflow (`.github/workflows/release.yml`) makes the bump commit, the tag and the GitHub release. This skill audits, writes the notes, previews, and starts that workflow. A release is a remote mutation: perform every validation and preview the complete release before asking for approval.
 
 ## Input
 
@@ -37,7 +37,7 @@ Use tags in strict `vMAJOR.MINOR.PATCH` form. Pre-release and build metadata are
 
 6. Stop if version-like tags are malformed or the candidate tag or release already exists locally or on GitHub.
 7. Choose the greatest strict stable SemVer tag by numeric version, not tag date or lexical ordering.
-8. Read `version` from `plugins/norma/.claude-plugin/plugin.json` at the target SHA. When a stable tag exists, stop unless it equals that tag's version.
+8. Read `version` from `solution/.claude-plugin/plugin.json` at the target SHA. When a stable tag exists, stop unless it equals that tag's version.
 
 When no stable tag exists, use `v0.0.0` only as the arithmetic baseline. Otherwise calculate the next version mechanically:
 
@@ -61,7 +61,7 @@ Use GitHub CLI data to require the newest runs of both `.github/workflows/tests.
 
 ## 3. Audit the SemVer bump
 
-Inspect the commits, changed files, relevant diffs, and associated pull requests in the committed release range. Commit or PR prefixes are evidence, not the final classification. Only changes under `plugins/norma/` and `.claude-plugin/` reach users; tests, ADRs and repository tooling are internal.
+Inspect the commits, changed files, relevant diffs, and associated pull requests in the committed release range. Commit or PR prefixes are evidence, not the final classification. Only changes under `solution/` and `.claude-plugin/` reach users; tests, ADRs and repository tooling are internal.
 
 Classify observable compatibility across Norma's contracts: the `norma` CLI and its JSON output, the record format Claude writes, the store (`.norma/knowledge.json`) and rule files (`.claude/rules/norma/`), hook behaviour and delivery, guards and the staged commit check with its exit codes, the supported Python version, and behaviour documented in `README.md`:
 

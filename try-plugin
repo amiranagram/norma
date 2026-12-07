@@ -3,7 +3,7 @@
 #
 # This is a helper, not a rule. You don't have to use it, and it isn't the only way to run your plugin.
 # It's one command, shown here so you can see what it does and change it or write your own. Other ways work too:
-#   - plain `claude --plugin-dir /full/path/to/plugins/norma` in any project (your own setup then comes along);
+#   - plain `claude --plugin-dir /full/path/to/solution` in any project (your own setup then comes along);
 #   - installing it from your repo's marketplace: /plugin marketplace add <path or owner/repo>, then /plugin install;
 #   - your own scripts, a container, a separate machine, `claude plugin eval`: whatever helps you test it.
 #
@@ -21,13 +21,13 @@
 # What it does: starts Claude in another project with your plugin loaded and your own setup left out, close to
 # how we run your plugin in the final round. Your own setup can make a plugin look better than it is: a rule
 # already in your personal CLAUDE.md passes without your plugin doing anything.
-#   Loaded:   your plugin in plugins/norma/, and the project's own CLAUDE.md and .claude/ settings.
+#   Loaded:   your plugin in solution/, and the project's own CLAUDE.md and .claude/ settings.
 #   Left out: your own CLAUDE.md, settings, hooks, plugins, skills, MCP servers, claude.ai connectors, and
 #             Claude's own auto memory.
 #
 # The same by hand, from the project's folder:
 #   CLAUDE_CODE_DISABLE_AUTO_MEMORY=1 ENABLE_CLAUDEAI_MCP_SERVERS=false \
-#     claude --setting-sources project,local --plugin-dir /full/path/to/this-repo/plugins/norma
+#     claude --setting-sources project,local --plugin-dir /full/path/to/this-repo/solution
 set -euo pipefail
 repo="$(cd "$(dirname "$0")" && pwd)"
 
@@ -77,4 +77,4 @@ unset CLAUDE_CODE_PLUGIN_DIRS
 # Not --strict-mcp-config: it would also turn off the MCP servers your plugin brings.
 CLAUDE_CODE_DISABLE_AUTO_MEMORY=1 \
 ENABLE_CLAUDEAI_MCP_SERVERS=false \
-exec claude --setting-sources project,local --plugin-dir "$repo/plugins/norma" "$@"
+exec claude --setting-sources project,local --plugin-dir "$repo/solution" "$@"

@@ -12,7 +12,7 @@ Deciding whether a remark is durable knowledge, who said it, why, and whether it
 
 Norma calls no model. The working session is the extractor:
 
-- At session start a hook gives Claude the record protocol (`PROTOCOL` in [`hooks.py`](../../plugins/norma/norma/hooks.py)).
+- At session start a hook gives Claude the record protocol (`PROTOCOL` in [`hooks.py`](../../solution/norma/hooks.py)).
 - Hooks raise deterministic cues: lexical prompt cues and verified failure–recovery pairs.
 - Claude records with `norma record` (one validated JSON record on stdin) or dismisses the cue with `norma dismiss`.
 - The `Stop` hook reminds once about a cue that was neither recorded nor dismissed.

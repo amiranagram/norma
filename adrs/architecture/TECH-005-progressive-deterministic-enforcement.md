@@ -11,7 +11,7 @@ A reminder that keeps being ignored is noise, but blocking a rule on first sight
 ## Decision
 
 - **Who can guard:** an item carries a guard (forbidden commands or protected paths, plus the permitted alternative) only when the user stated it or confirmed it. Observed lessons stay advisory until confirmed.
-- **Matching:** [`enforce.py`](../../plugins/norma/norma/enforce.py) normalises a tool call into an Action and matches it deterministically. Active exceptions are subtracted first.
+- **Matching:** [`enforce.py`](../../solution/norma/enforce.py) normalises a tool call into an Action and matches it deterministically. Active exceptions are subtracted first.
 - **Escalation:** the first distinct violation runs, with the rule as a reminder. The second distinct violation, in any session, escalates: a revision sets the guard to block, and later attempts get a `PreToolUse` deny with the rule, reason, who set it and the alternative. `norma enforce` escalates at once.
 - **Distinct attempts:** counted per item, normalised action and prompt. Repeated hook events and attempts already blocked are not counted. Counters are hashed and local; the escalation is recorded on the item.
 

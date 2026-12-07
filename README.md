@@ -145,11 +145,11 @@ Norma changes a `CLAUDE.md` file only when a rule replaces one of its lines: tha
 
 ## Contributing
 
-Norma is Python 3.9 with the standard library only. Hooks in `plugins/norma/hooks/` call `plugins/norma/bin/norma`, and every hook fails open. [`AGENTS.md`](AGENTS.md) holds the conventions and [`adrs/`](adrs/README.md) the design decisions.
+Norma is Python 3.9 with the standard library only. Hooks in `solution/hooks/` call `solution/bin/norma`, and every hook fails open. [`AGENTS.md`](AGENTS.md) holds the conventions and [`adrs/`](adrs/README.md) the design decisions.
 
 ```
-PYTHONPATH=plugins/norma python3 -m unittest discover -s tests
-claude plugin validate plugins/norma
+PYTHONPATH=solution python3 -m unittest discover -s tests
+claude plugin validate solution
 ```
 
 ## License

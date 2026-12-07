@@ -383,7 +383,7 @@ class Hooks(unittest.TestCase):
 
 
 
-BIN = str(Path(__file__).resolve().parents[1] / "plugins" / "norma" / "bin" / "norma")
+BIN = str(Path(__file__).resolve().parents[1] / "solution" / "bin" / "norma")
 
 
 class FreshSessions(unittest.TestCase):

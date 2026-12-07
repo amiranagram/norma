@@ -10,10 +10,10 @@ Everything under the plugin folder is copied to every user's machine on install.
 
 ## Decision
 
-- Only [`plugins/norma/`](../../plugins/norma/) ships. Tests, ADRs and repository tooling live outside it.
+- Only [`solution/`](../../solution/) ships. Tests, ADRs and repository tooling live outside it.
 - Tests use the standard library's `unittest`, sit in [`tests/`](../../tests/), and run against the plugin source. Every behaviour change comes with tests for its success, failure and edge paths.
 - Every pull request and push to `master` runs the [Tests](../../.github/workflows/tests.yml) workflow (Python 3.9 and 3.14) and the [Static Checks](../../.github/workflows/static.yml) workflow (Pyflakes, ShellCheck, whitespace, `claude plugin validate` for the plugin and the marketplace).
-- A release is a `version` bump in [`plugin.json`](../../plugins/norma/.claude-plugin/plugin.json) on `master`, following semantic versioning, and nothing else changes the version. The `/release` skill audits the bump, writes the notes and, once approved, starts the [Release](../../.github/workflows/release.yml) workflow, which commits the bump and publishes tag `vX.Y.Z` with a GitHub release.
+- A release is a `version` bump in [`plugin.json`](../../solution/.claude-plugin/plugin.json) on `master`, following semantic versioning, and nothing else changes the version. The `/release` skill audits the bump, writes the notes and, once approved, starts the [Release](../../.github/workflows/release.yml) workflow, which commits the bump and publishes tag `vX.Y.Z` with a GitHub release.
 
 ## Consequences
 
@@ -25,7 +25,7 @@ Everything under the plugin folder is copied to every user's machine on install.
 
 ### Negative
 
-- Tests need `PYTHONPATH=plugins/norma` to import the package.
+- Tests need `PYTHONPATH=solution` to import the package.
 - The release workflow pushes to `master`, so branch protection must allow it.
 
 ## Enforcement

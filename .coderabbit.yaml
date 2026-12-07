@@ -19,7 +19,7 @@ reviews:
         and plugin.json as the source of truth for current behavior; ask for an ADR
         only when a change alters a recorded decision.
 
-    - path: 'plugins/norma/**'
+    - path: 'solution/**'
       instructions: |
         ## Shipped Plugin
 
@@ -35,7 +35,7 @@ reviews:
         - Runs a git command that writes, or passes a store value to git unvalidated (TECH-008).
         - Lets an observed lesson or an unconfirmed item block an action (TECH-005).
         - Changes shipped behavior without bumping `version` in `.claude-plugin/plugin.json` (PROCESS-002).
-        - Adds tests, docs or tooling under `plugins/norma/` (PROCESS-002).
+        - Adds tests, docs or tooling under `solution/` (PROCESS-002).
 
     - path: 'tests/**'
       instructions: |

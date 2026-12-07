@@ -42,7 +42,7 @@ jobs:
       SHA: ${{ inputs.sha }}
       TITLE: ${{ inputs.title }}
       NOTES: ${{ inputs.notes }}
-      MANIFEST: plugins/norma/.claude-plugin/plugin.json
+      MANIFEST: solution/.claude-plugin/plugin.json
       GH_TOKEN: ${{ github.token }}
     steps:
       - name: Checkout

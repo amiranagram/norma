@@ -22,7 +22,7 @@ Route a task with [`rules.yml`](rules.yml). Find the checks behind a decision in
 
 - ADRs own decision rationale.
 - [`README.md`](../README.md) owns user-facing behaviour: install, commands, and what is written where.
-- Code, tests and [`plugin.json`](../plugins/norma/.claude-plugin/plugin.json) own executable behaviour.
+- Code, tests and [`plugin.json`](../solution/.claude-plugin/plugin.json) own executable behaviour.
 
 Link to these sources instead of copying them into an ADR.
 

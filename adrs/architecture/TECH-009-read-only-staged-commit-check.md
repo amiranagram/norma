@@ -10,7 +10,7 @@ A file restriction should also hold for commits made outside Claude. A check tha
 
 ## Decision
 
-`norma check --staged` ([`staged.py`](../../plugins/norma/norma/staged.py)):
+`norma check --staged` ([`staged.py`](../../solution/norma/staged.py)):
 
 - Reads the policy from `.norma/knowledge.json` in the index, so an unstaged edit cannot change a verdict. A commit that changes a rule together with its files is judged by the staged rule, and the report says the policy changed.
 - Checks only rules the user enabled with `norma enable-check`, and only user-stated path restrictions.

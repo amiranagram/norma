@@ -19,20 +19,20 @@ check() {
 
   # Your plugin
   if command -v claude >/dev/null; then
-    if out="$(claude plugin validate plugins/norma 2>&1)"; then
+    if out="$(claude plugin validate solution 2>&1)"; then
       say PASS "your plugin is valid" "claude plugin validate"
     else
-      say FAIL "your plugin is valid" "claude plugin validate found errors" "run: claude plugin validate plugins/norma"
+      say FAIL "your plugin is valid" "claude plugin validate found errors" "run: claude plugin validate solution"
       printf '%s\n' "$out" | sed 's/^/        /' | head -20
     fi
   else
     say WARN "your plugin is valid" "Claude Code is not installed, so it was not checked"
   fi
-  n="$(find plugins/norma -type f ! -path 'plugins/norma/.claude-plugin/plugin.json' ! -name '.DS_Store' | wc -l | tr -d ' ')"
+  n="$(find solution -type f ! -path 'solution/.claude-plugin/plugin.json' ! -name '.DS_Store' | wc -l | tr -d ' ')"
   if [ "$n" -gt 0 ]; then
     say PASS "your plugin has something in it" "$n files besides plugin.json"
   else
-    say FAIL "your plugin has something in it" "plugins/norma/ holds only plugin.json" "build your plugin in plugins/norma/"
+    say FAIL "your plugin has something in it" "solution/ holds only plugin.json" "build your plugin in solution/"
   fi
 
   # README

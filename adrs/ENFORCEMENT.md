@@ -4,7 +4,7 @@ This matrix links each ADR to its primary enforcement. Read the ADR before chang
 
 | ADR | Mode | Authority |
 | --- | --- | --- |
-| TECH-001 | Review | [`bin/norma`](../plugins/norma/bin/norma) version gate, [`hooks/run.sh`](../plugins/norma/hooks/run.sh), `network.hosts` in [`plugin.json`](../plugins/norma/.claude-plugin/plugin.json) |
+| TECH-001 | Review | [`bin/norma`](../solution/bin/norma) version gate, [`hooks/run.sh`](../solution/hooks/run.sh), `network.hosts` in [`plugin.json`](../solution/.claude-plugin/plugin.json) |
 | TECH-002 | Tested | [`test_hooks_and_cli.py`](../tests/test_hooks_and_cli.py), [`test_hold.py`](../tests/test_hold.py) |
 | TECH-003 | Tested | [`test_store_and_projections.py`](../tests/test_store_and_projections.py), [`test_claude_md.py`](../tests/test_claude_md.py), [`test_md_repair.py`](../tests/test_md_repair.py) |
 | TECH-004 | Tested | [`test_secrets.py`](../tests/test_secrets.py), [`test_lock_coordination.py`](../tests/test_lock_coordination.py), [`test_store_and_projections.py`](../tests/test_store_and_projections.py) |

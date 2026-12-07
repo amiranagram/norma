@@ -12,7 +12,7 @@ from norma.service import Norma
 
 import scratch
 
-BIN = str(Path(__file__).resolve().parents[1] / "plugins" / "norma" / "bin" / "norma")
+BIN = str(Path(__file__).resolve().parents[1] / "solution" / "bin" / "norma")
 REC = {"kind": "decision", "statement": "Use pnpm for package scripts, never npm", "rationale": "CI only has pnpm"}
 
 

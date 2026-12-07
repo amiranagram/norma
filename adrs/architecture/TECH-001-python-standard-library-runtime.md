@@ -12,8 +12,8 @@ Claude Code ships as a native binary, so Node is not guaranteed on a user's mach
 
 Norma runs on Python 3.9 or newer using only the standard library: no third-party packages, no build step, no network.
 
-- [`bin/norma`](../../plugins/norma/bin/norma) refuses an older Python; at session start it says so once and stays out of the way.
-- [`hooks/run.sh`](../../plugins/norma/hooks/run.sh) does the same when `python3` is missing.
+- [`bin/norma`](../../solution/bin/norma) refuses an older Python; at session start it says so once and stays out of the way.
+- [`hooks/run.sh`](../../solution/hooks/run.sh) does the same when `python3` is missing.
 - The manifest declares an empty `network.hosts` list.
 
 ## Consequences
@@ -30,7 +30,7 @@ Norma runs on Python 3.9 or newer using only the standard library: no third-part
 
 ## Enforcement
 
-Review, plus the version gate in `bin/norma` and `network.hosts: []` in [`plugin.json`](../../plugins/norma/.claude-plugin/plugin.json). See the [enforcement matrix](../ENFORCEMENT.md).
+Review, plus the version gate in `bin/norma` and `network.hosts: []` in [`plugin.json`](../../solution/.claude-plugin/plugin.json). See the [enforcement matrix](../ENFORCEMENT.md).
 
 ## References
 
